@@ -18,6 +18,16 @@ HITO=1 COLS=2 python dougu/bl.py dougu/look.py train/train.blend train/v.png 700
 | console | S082_starship_console_rebuilt.glb | scrap_starship_console |
 | train | S091_train_engine_front_rebuilt.glb | scrap_train |
 | chicken | P043_rubber_chicken_rebuilt.glb | scrap_chicken |
+| capsule | S093_space_capsule_rebuilt.glb | scrap_capsule |
+| kiosk | S060_news_kiosk_rebuilt.glb | scrap_kiosk |
+| bus | S090_bus_front_shell_rebuilt.glb | scrap_bus |
+| duck | P049_rubber_duck.glb | scrap_duck |
+| mushroom | S070_giant_mushroom_rebuilt.glb | scrap_mushroom |
+| tree | S066_broadleaf_tree_rebuilt.glb | scrap_tree |
+| cactus | S068_branch_cactus_rebuilt.glb | scrap_cactus |
+| column | S011_foam_column_rebuilt.glb | scrap_column |
+| fountain | S053_tiered_fountain_rebuilt.glb | scrap_fountain |
+| idol | P031_ancient_idol.glb | scrap_idol |
 
 - いちばん長い辺を、`production_scrap.gd` の `size` に合わせてゲームが伸び縮みさせる。
 - 処理券の場所は `kit.py` の `fuda()` が入れる空の物 `DisposalTicketAnchor`。
