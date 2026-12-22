@@ -30,7 +30,7 @@ const BACK_N := 14
 const MAX := WEST_N + BACK_N
 # 格の物の置き場所
 const CERT_AT := Vector3(76.7, 1.78, -7.875)      # 奥の壁の面、書類の棚の上（感謝状の額の中心）。東の壁は、機材の棚と机でふさがっている
-const TROPHY_AT := Vector3(77.45, 1.0, -5.75)     # 書類の棚の上
+const TROPHY_AT := Vector3(77.45, 1.0, -7.05)     # 書類の棚の上
 const CARDS_AT := Vector3(73.62, 0.96, 0.48)      # 机の東の端（電気スタンドの手前）
 const SCRIPTS_AT := [Vector3(75.05, 0.0, -7.4), Vector3(74.45, 0.0, -7.45), Vector3(75.1, 0.0, -6.8)]   # 書類の棚の西どなりの床（奥の壁ぎわ）
 

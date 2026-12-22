@@ -98,21 +98,22 @@ func run() -> void:
 		box.hook_f(me)
 	await frames(60)
 	check(box.line == -1 and not box._teacher.visible, "最後まで飛ばすと、講師は消える")
-	# ---- 箱は、空から落ちてくる ----
+	# ---- 箱は、道のほうから放り込まれる ----
 	me.global_position = Vector3(72.0, 0.1, 5.0)          # 起きる所（production_office.gd の SPAWN_POINT）
 	box.start(true)
 	await frames(5)
-	check(not box.landed and not box.box.visible and box.hook_hud(me, "", "").is_empty(), "落ちてくる前は、箱は見えず、開ける案内も出ない")
+	check(not box.landed and not box.box.visible and box.hook_hud(me, "", "").is_empty(), "放り込まれる前は、箱は見えず、開ける案内も出ない")
 	var waited := 0
 	while not box.box.visible and waited < 400:
 		await frames(1)
 		waited += 1
-	check(box.box.visible and box.box.global_position.y > 3.0 and not box.landed, "少しすると、箱が空の高い所に現れる（%d コマ待った・高さ %.1f）" % [waited, box.box.global_position.y])
+	check(box.box.visible and box.box.global_position.z > 12.0 and not box.landed, "少しすると、箱が道のほうに現れる（%d コマ待った・z %.1f）" % [waited, box.box.global_position.z])
 	await frames(24)
-	check(box.box.global_position.y > 0.5 and box.box.global_position.y < box.DROP_H, "箱は落ちている途中（高さ %.1f）" % box.box.global_position.y)
-	# 絵は、遊ぶ人の画面のまま撮る（床の近くまで落ちてきた所・床に当たった拍子）
-	while box.box.global_position.y > 1.7:
+	check(box.box.global_position.y > 3.0, "箱は弧を描いて飛んでいる途中（高さ %.1f）" % box.box.global_position.y)
+	# 正面の壁（z=4）を通る時、入口の上の端（2.75）より下をくぐる
+	while box.box.global_position.z > 4.1:
 		await frames(1)
+	check(box.box.global_position.y < 1.9, "箱は、入口をくぐる（高さ %.1f）" % box.box.global_position.y)
 	await shot(cam, box.AT + Vector3(-1.6, 1.5, 4.6), box.AT + Vector3(0, 2.6, 0), "box_falling")
 	while box.box.global_position.y > 0.02:
 		await frames(1)

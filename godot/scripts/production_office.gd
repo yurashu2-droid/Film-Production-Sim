@@ -1,19 +1,24 @@
 extends RefCounted
 ## Coordinates are in the shared world's space; this root remains at the origin.
 ## 拠点の事務所・駐車場・道・敷地の小物。見た目は production_look.gd の Batch でマテリアルごとにまとめる。
-##   ・事務所は屋根なしのまま（三人称カメラが入る）。入口の隙間 x 69.85..74.15（z=4）はそのまま
+##   ・事務所・街灯・机などの形は Blender で作った部品（map_parts.gd。assets/stage/places/ の sha_…・gaitou など）。ここは置き場所と当たり判定
+##   ・事務所は、屋根と2階のある本物の建物。入口の隙間 x 69.93..74.07（z=4）、高さ 2.75 は空けておく。2階の床は高さ 3.2（階段は東の壁ぞい）
 ##   ・小物は実体のある部品に当たり判定を付ける。入口・積込口・機材置場・道路の通路は空ける
 ##   ・文字の看板・路面の文字は置かない（浮いた文字は使わない）。札は板と色と絵記号（Look.picto）だけ。
-##     例外は、書割の社屋の社名（CompanyNameSign）。そのまま出す（会社の名前として呼ぶのは、入口の上に掛けた段ボールの看板。features/company_sign.gd）
+##     例外は、正面の壁の社名（CompanyNameSign）。そのまま出す（会社の名前として呼ぶのは、入口の上に掛けた段ボールの看板。features/company_sign.gd）
 const Look := preload("res://scripts/production_look.gd")
 const Foliage := preload("res://scripts/foliage.gd")
+const Parts := preload("res://scripts/map_parts.gd")
+const SUN_PATCH := preload("res://shaders/sun_patch.gdshader")
 const VENDING_MODEL := preload("res://assets/production/scrap/S059_vending_machine_jp.glb")
 const ALL := 63
 const GROUND := 55
 const FACADE := 23
-# 事務所の正面の「書割の社屋」（2階建てに見える正面だけの板）。事務所の中にいる人の視点からは、この層を映さない
-# （屋根の無い事務所に三人称のカメラが入るため。features/office_facade.gd）。撮影カメラには、いつでも映る
+# 正面の壁の、入口より上（2階）。中にいてカメラが外に出た人の視点からは、この層を映さない
+# （features/office_facade.gd）。撮影カメラには、いつでも映る
 const FACADE_LAYER := 1 << 14
+const FRONT_TOP := 2.75             # 入口の高さ。ここより上の正面の壁は OfficeFacade
+const OFFICE_AT := Vector3(72, 0, 4)     # 部品 sha_omote・sha_hako・sha_naka の原点（正面の壁のまん中の床）
 
 const CONTRACT_POINT := Vector3(72, 0, 1.5)
 const TRUCK_POINT := Vector3(82, 0, 18)
@@ -48,7 +53,7 @@ static func build(parent: Node3D, font: Font) -> Node3D:
 	_facade(root, font)
 	_lot(root, rng)
 	var road := Look.Batch.new()
-	_road(road)
+	_road(road, root)
 	_road_gate(road, root)
 	_road_end_wall(road)
 	road.build(root, "RoadDressing")
@@ -57,36 +62,6 @@ static func build(parent: Node3D, font: Font) -> Node3D:
 
 static func P(c: Color, rough := 0.85, metal := 0.0) -> Look.Tint:
 	return Look.plain(c, rough, metal)
-
-
-# 同じ高さに並ぶ窓の上下と間を板で組み、開口の深さを板厚で出す。
-static func _window_wall(b: Look.Batch, mat: Look.Tint, wall: Rect2, z: float, depth: float,
-		centers: Array, opening_y: float, opening: Vector2) -> void:
-	var low := opening_y - opening.y * 0.5
-	var high := opening_y + opening.y * 0.5
-	b.boxp(mat, Vector3(wall.get_center().x, (wall.position.y + low) * 0.5, z),
-			Vector3(wall.size.x, low - wall.position.y, depth), ALL)
-	b.boxp(mat, Vector3(wall.get_center().x, (high + wall.end.y) * 0.5, z),
-			Vector3(wall.size.x, wall.end.y - high, depth), ALL)
-	var left := wall.position.x
-	for x: float in centers:
-		var right := x - opening.x * 0.5
-		b.boxp(mat, Vector3((left + right) * 0.5, opening_y, z),
-				Vector3(right - left, opening.y, depth), ALL)
-		left = x + opening.x * 0.5
-	b.boxp(mat, Vector3((left + wall.end.x) * 0.5, opening_y, z),
-			Vector3(wall.end.x - left, opening.y, depth), ALL)
-
-
-static func _seated_window(b: Look.Batch, frame: Look.Tint, glass: Look.Tint, center: Vector3,
-		opening: Vector2, border: float, depth: float) -> void:
-	for side: float in [-1.0, 1.0]:
-		b.boxp(frame, center + Vector3(side * (opening.x - border) * 0.5, 0, 0),
-				Vector3(border, opening.y, depth), ALL)
-		b.boxp(frame, center + Vector3(0, side * (opening.y - border) * 0.5, 0),
-				Vector3(opening.x - 2.0 * border, border, depth), ALL)
-	b.boxp(glass, center - Vector3(0, 0, depth * 0.22),
-			Vector3(opening.x - 2.0 * border, opening.y - 2.0 * border, 0.014), ALL)
 
 
 # 棒に沿った箱。Batch.xf も適用されるので、倒して置く背景小物にも使える。
@@ -297,122 +272,32 @@ static func _crack(g: Look.Batch, m: Look.Tint, from: Vector3, length: float, rn
 		p = q
 
 
-# ---- 事務所の建物（屋根なし） ----
+# ---- 事務所の建物（屋根と2階のある、本物の建物） ----
 
+# 事務所：正面の壁（sha_omote）、横・裏の壁と屋根（sha_hako）、2階・階段・小屋組み（sha_naka）。
+# 正面の壁の当たり判定だけは、ここと _facade で付ける（入口の上は、カメラが通りぬける別の当たりにするため）
 static func _office(b: Look.Batch, root: Node3D) -> void:
-	var plaster := Look.mat("plaster", CREAM)
-	var teal := Look.mat("plaster", TEAL)
-	var wood := Look.mat("wood", WOOD)
-	var wood_d := Look.mat("wood", Color("6f5236"))
-	var rust := Look.mat("plaster", RUST)
-	var paper := P(PAPER)
-	var trim := P(Color("efe7d2"), 0.8)
 	# 床：板張り。奥の柄がわかるよう、少し暗めの木
 	b.quad_up(Look.mat("floor", Color("c9a574")), 65.0, 79.0, -8.0, 4.0, 0.015)
-	# 壁（当たり判定は従来どおり）
-	b.boxp(plaster, Vector3(72, 1.65, -8), Vector3(14, 3.3, 0.24), ALL)
-	b.solidp(Vector3(72, 1.65, -8), Vector3(14, 3.3, 0.24))
-	for x: float in [65.0, 79.0]:
-		b.boxp(plaster, Vector3(x, 1.2, -2), Vector3(0.24, 2.4, 12), ALL)
-		b.solidp(Vector3(x, 1.2, -2), Vector3(0.24, 2.4, 12))
 	for x: float in [67.5, 76.5]:
-		b.boxp(teal, Vector3(x, 0.75, 4), Vector3(5, 1.5, 0.24), ALL)
-		b.solidp(Vector3(x, 0.75, 4), Vector3(5, 1.5, 0.24))
-		var window_centers := [x - 1.6, x, x + 1.6]
-		var opening := Vector2(1.2, 0.62)
-		_window_wall(b, plaster, Rect2(x - 2.5, 1.5, 5.0, 0.9), 4.0, 0.1,
-				window_centers, 1.95, opening)
-		# 幅木・腰の見切り・笠木（前の壁）
-		b.boxp(trim, Vector3(x, 1.52, 4.0), Vector3(5.04, 0.08, 0.3), ALL)
-		b.boxp(trim, Vector3(x, 2.43, 4.0), Vector3(5.04, 0.1, 0.22), ALL)
-		b.boxp(Look.mat("concrete", Color("d8d2c2")), Vector3(x, 0.07, 4.0), Vector3(5.04, 0.14, 0.3), ALL)
-		# 縁日の窓：すりガラス風の小窓が3つ
-		for wx: float in window_centers:
-			_seated_window(b, trim, Look.mat("glass"), Vector3(wx, 1.95, 4.0), opening, 0.065, 0.068)
+		b.solidp(Vector3(x, FRONT_TOP * 0.5, 4), Vector3(5, FRONT_TOP, 0.24))
 	for x: float in [69.85, 74.15]:
-		b.boxp(wood, Vector3(x, 1.6, 4), Vector3(0.16, 3.2, 0.3), ALL)
-		b.solidp(Vector3(x, 1.6, 4), Vector3(0.16, 3.2, 0.3))
-	# 壁の上の笠木（側面と奥）
-	b.boxp(trim, Vector3(72, 3.36, -8), Vector3(14.2, 0.1, 0.4), ALL)
-	for x: float in [65.0, 79.0]:
-		b.boxp(trim, Vector3(x, 2.45, -2), Vector3(0.38, 0.1, 12.2), ALL)
-	# 内側の幅木と腰壁
-	var skirt := Look.mat("wood", Color("5e4630"))
-	b.boxp(skirt, Vector3(72, 0.08, -7.86), Vector3(13.76, 0.16, 0.05), ALL)
-	b.boxp(skirt, Vector3(65.14, 0.08, -2), Vector3(0.05, 0.16, 11.76), ALL)
-	b.boxp(skirt, Vector3(78.86, 0.08, -2), Vector3(0.05, 0.16, 11.76), ALL)
-	for wp: Array in [[67.45, 4.65], [76.55, 4.65]]:
-		b.boxp(skirt, Vector3(wp[0], 0.08, 3.86), Vector3(4.7, 0.16, 0.05), ALL)
-	b.boxp(teal, Vector3(72, 0.6, -7.86), Vector3(13.76, 1.0, 0.03), ALL)
-	b.boxp(teal, Vector3(65.14, 0.6, -2), Vector3(0.03, 1.0, 11.76), ALL)
-	b.boxp(teal, Vector3(78.86, 0.6, -2), Vector3(0.03, 1.0, 11.76), ALL)
-	b.boxp(trim, Vector3(72, 1.13, -7.85), Vector3(13.76, 0.06, 0.07), ALL)
-	b.boxp(trim, Vector3(65.15, 1.13, -2), Vector3(0.07, 0.06, 11.76), ALL)
-	b.boxp(trim, Vector3(78.85, 1.13, -2), Vector3(0.07, 0.06, 11.76), ALL)
+		b.solidp(Vector3(x, FRONT_TOP * 0.5, 4), Vector3(0.16, FRONT_TOP, 0.3))
+	var front := Parts.place(root, "sha_omote", OFFICE_AT)
+	_layer(front, "ue", FACADE_LAYER)
+	_layer(front, "garasu", FACADE_LAYER)
+	for mesh: MeshInstance3D in Parts.place(root, "sha_hako", OFFICE_AT).find_children("yane*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON      # 中は、窓から入る日の光だけが床に落ちる
+	Parts.place(root, "sha_naka", OFFICE_AT)
 	# 入口のたたき・ドアマット
 	b.boxp(Look.mat("concrete", Color("b9b4a6")), Vector3(72, 0.025, 4.0), Vector3(4.3, 0.05, 0.9), ALL)
 	b.boxp(Look.mat("rug", Color("cfd6cc")), Vector3(72, 0.04, 4.9), Vector3(1.6, 0.03, 0.9), ALL)
-	# 縞のひさし（左右の壁の上だけ。扉とカメラの視線は空ける）
-	for ax: float in [67.45, 76.55]:
-		_awning(b, ax, 4.35, 4.3)
-	# 入口まわり：旗の連なりと壁のランプ
-	_bunting(b, Vector3(65.2, 2.78, 4.45), Vector3(69.7, 3.0, 4.45))
-	_bunting(b, Vector3(74.3, 3.0, 4.45), Vector3(78.8, 2.78, 4.45))
-	var lamp := Look.mat("lit", Color("ffe3a0"))
-	var iron := P(Color("33373a"), 0.6, 0.4)
-	for lx: float in [69.55, 74.45]:
-		b.boxp(iron, Vector3(lx, 2.7, 4.3), Vector3(0.1, 0.1, 0.3), ALL)
-		b.boxp(lamp, Vector3(lx, 2.6, 4.45), Vector3(0.22, 0.2, 0.22), ALL)
-	# 扉の横の、掛け札の板（吊り紐つき）
-	b.boxp(wood_d, Vector3(69.7, 1.3, 4.22), Vector3(0.45, 0.22, 0.03), FACADE)
-	b.bar(P(Color("3a3f44"), 0.7), Vector3(69.55, 1.41, 4.22), Vector3(69.7, 1.52, 4.2), 0.012)
-	b.bar(P(Color("3a3f44"), 0.7), Vector3(69.85, 1.41, 4.22), Vector3(69.7, 1.52, 4.2), 0.012)
-	# 窓口の机と大きな掲示板
-	b.boxp(wood, Vector3(72, 0.907, 0.05), Vector3(3.8, 0.106, 1.4), ALL)
-	b.boxp(wood_d, Vector3(72, 0.826, 0.05), Vector3(3.68, 0.056, 1.28), ALL)
-	b.solidp(Vector3(72, 0.88, 0.05), Vector3(3.8, 0.16, 1.4))
-	for x: float in [70.5, 73.5]:
-		b.boxp(teal, Vector3(x, 0.49, 0.05), Vector3(0.25, 0.70, 1.1), ALL)
-		b.boxp(wood_d, Vector3(x, 0.07, 0.05), Vector3(0.22, 0.14, 0.95), ALL)
-		b.solidp(Vector3(x, 0.42, 0.05), Vector3(0.25, 0.84, 1.1))
-	b.boxp(teal, Vector3(72, 0.49, 0.56), Vector3(2.8, 0.70, 0.10), ALL)
-	# 掲示板の芯材を上下の桟と側枠で抱かせる。
-	b.boxp(wood, Vector3(72, 1.65, -0.72), Vector3(3.93, 1.93, 0.08), ALL)
-	for side: float in [-1.0, 1.0]:
-		b.boxp(wood_d, Vector3(72 + side * 2.005, 1.65, -0.72), Vector3(0.09, 2.1, 0.16), ALL)
-		b.boxp(wood_d, Vector3(72, 1.65 + side * 1.006, -0.72), Vector3(3.93, 0.087, 0.16), ALL)
-	b.solidp(Vector3(72, 1.65, -0.72), Vector3(4.1, 2.1, 0.16))
-	b.boxp(Look.mat("plaster", Color("42645b")), Vector3(72, 1.65, -0.61), Vector3(3.88, 1.9, 0.04), ALL)
-	for i in range(3):
-		b.boxp(P(Color("e5d5a5")), Vector3(70.75 + i * 1.25, 1.45, -0.56), Vector3(0.95, 0.78, 0.02), ALL)
-	# 掲示板の画びょうと貼り紙
-	for k in 6:
-		b.boxp(P([Color("c4503a"), Color("d9a441"), Color("7aa6c2")][k % 3]), Vector3(70.2 + k * 0.38, 0.85 + (k % 2) * 0.12, -0.57), Vector3(0.28, 0.2, 0.012), ALL)
-	# 机の上：電気スタンド・書類・マグカップ（西側は、のぞき箱と電話のために空けてある）
-	_desk_things(b)
-	# 椅子（待合）
-	for i in range(3):
-		_chair(b, Vector3(66.3, 0, -5.3 + i * 2), [TEAL, RUST, Color("7f8352")][i], 0.1 * (i - 1))
-	# 書類の棚
-	b.boxp(wood, Vector3(76.7, 0.5, -5.9), Vector3(2.3, 1, 1.2), ALL)
-	b.solidp(Vector3(76.7, 0.5, -5.9), Vector3(2.3, 1, 1.2))
-	for i in range(4):
-		b.boxp(P(Color("e8ddbf")), Vector3(76.3 + i * 0.13, 1.04 + i * 0.028, -5.9), Vector3(0.9, 0.028, 0.6), ALL)
-	b.boxp(wood, Vector3(68.2, 1.7, -7.81), Vector3(2.1, 1.3, 0.08), ALL)
-	for x: float in [67.45, 68.95]:
-		b.box(P(Color("b8a76e")), Transform3D(Basis(Vector3.BACK, 0.2), Vector3(x, 1.7, -7.7)), Vector3(0.18, 1.5, 0.025), ALL)
-	# 西の壁と、奥の壁の上の段は、空けておく：納品した作品のポスターが、1枚ずつ貼られていく（features/office_wall.gd）
-	# フィルム缶とクラッパーの棚（東の壁）
-	b.boxp(wood_d, Vector3(78.6, 1.45, 0.4), Vector3(0.5, 0.06, 2.4), ALL)
-	b.boxp(wood_d, Vector3(78.6, 1.95, 0.4), Vector3(0.5, 0.06, 2.4), ALL)
-	for k in 6:
-		var rz := -0.5 + k * 0.38
-		b.cylp(P(Color("8c9094"), 0.5, 0.6), Vector3(78.6, 1.48, 0.4 + rz), 0.17, 0.12, 12)
-		b.cylp(P(Color("2c2f33"), 0.6, 0.2), Vector3(78.6, 1.6, 0.4 + rz), 0.05, 0.01, 8)
-	b.boxp(P(Color("2d3035")), Vector3(78.62, 2.2, 0.0), Vector3(0.3, 0.3, 0.55), ALL)
-	for k in 4:
-		b.boxp(P(Color("f0ead6")), Vector3(78.6, 2.36, -0.17 + k * 0.12), Vector3(0.28, 0.03, 0.06), ALL)
-	b.boxp(P(Color("c4503a")), Vector3(78.5, 2.05, 1.2), Vector3(0.3, 0.2, 0.3), ALL)
+	# 中の家具。西の壁と、奥の壁の上の段は空けておく：納品した作品のポスターが貼られていく（features/office_wall.gd）
+	# 机の上の西側は、のぞき箱と電話（PEEP_BOX・ORDER_PHONE）の場所
+	Parts.place(root, "sha_tsukue", Vector3(72, 0, 0.05))
+	Parts.place(root, "sha_isu", Vector3(65.52, 0, -3.3), PI * 0.5)
+	Parts.place(root, "sha_hikidashi", Vector3(76.7, 0, -7.2))
+	Parts.place(root, "sha_tana", Vector3(78.87, 0, 1.9), -PI * 0.5, false)
 	# 敷物（机の前）。ケーブルとテープ
 	b.box(Look.mat("rug"), Transform3D(Basis.IDENTITY, Vector3(72, 0.022, 1.9)), Vector3(5.4, 0.02, 3.4), ALL)
 	var cable := P(Color("2a2c2e"), 0.5)
@@ -426,235 +311,77 @@ static func _office(b: Look.Batch, root: Node3D) -> void:
 	_plant(b, Vector3(65.8, 0, -7.3), 1.2, Color("9a7a4a"))
 	_plant(b, Vector3(69.5, 0, 4.75), 0.85, Color("b8643f"))
 	_plant(b, Vector3(74.5, 0, 4.75), 0.75, Color("d9a441"))
-	# 外側：エアコンの室外機・ガスメーター・配管
-	b.boxp(P(Color("c8ccce"), 0.6, 0.3), Vector3(68.5, 0.45, -8.55), Vector3(0.95, 0.9, 0.45), GROUND)
-	b.cylp(P(Color("3a3f44")), Vector3(68.5, 0.9, -8.55), 0.3, 0.03, 10)
-	b.boxp(P(Color("93989a"), 0.6, 0.4), Vector3(76.0, 0.8, -8.3), Vector3(0.5, 0.7, 0.2), GROUND)
-	b.cylp(P(Color("3a3f44"), 0.7, 0.3), Vector3(76.4, 0.0, -8.3), 0.07, 3.4, 8)
-	b.boxp(P(Color("3a3f44"), 0.7, 0.3), Vector3(75.0, 3.22, -8.3), Vector3(1.8, 0.14, 0.14), ALL)
 	# 駐車場・廃材置き場・スタジオへ向かう矢印看板（文字は書かず、矢印の絵だけ）
 	_sign(b, root, Vector3(76.8, 0, 6.5), TEAL, 1.0, "truck")
 	_sign(b, root, Vector3(66.5, 0, 12.2), RUST, -1.0, "box")
 	_sign(b, root, Vector3(87, 0, 33), TEAL, 1.0, "movie_camera")
-	# 事務所の明かり（従来のまま）
-	var light := OmniLight3D.new()
-	light.position = Vector3(72, 3, -2)
-	light.light_color = Color("ffe2a5")
-	light.light_energy = 1.2
-	light.omni_range = 13
-	light.shadow_enabled = false
-	root.add_child(light)
+	_office_lights(root)
 
 
-# ---- 書割の社屋：事務所の正面に立てた、2階建てに見える「正面だけ」の板 ----
-# 表は、2階の窓・社名の看板・カチンコの飾りのある、ちゃんとした社屋。裏は、ベニヤ板と斜めの支え（映画のセットと同じ作り）。
-# 低い壁の事務所が「柵で囲った場所」に見えないように、通りとCMの画に、建物の顔を作る
+# 事務所の中の明かり：電気の笠（sha_naka・sha_omote の光る玉の所）と、屋根のガラスから落ちる日の筋。
+# 屋根があるので、空からの明るさ（環境光）は、部屋の箱の中だけ弱める
+static func _office_lights(root: Node3D) -> void:
+	for spot: Array in [
+			[Vector3(-3.3, 2.5, -2.0), 6.0, 1.5], [Vector3(3.3, 2.5, -2.0), 6.0, 1.5],        # 2階の下
+			[Vector3(-2.8, 3.9, -8.1), 8.5, 1.0], [Vector3(2.8, 3.9, -8.1), 8.5, 1.25],        # 大部屋
+			[Vector3(-5.9, 4.75, -1.0), 4.5, 1.3], [Vector3(-5.6, 4.3, -2.8), 3.0, 0.8],      # 2階のスタンド・編集の机
+			[Vector3(2.2, 5.4, -1.6), 6.5, 1.1]]:
+		Parts.lamp(root, OFFICE_AT + spot[0], spot[1], spot[2], Color("ffd9a0"))
+	var probe := ReflectionProbe.new()
+	probe.name = "OfficeAir"
+	probe.position = OFFICE_AT + Vector3(0, 3.5, -6.0)
+	probe.size = Vector3(13.9, 7.4, 11.9)
+	probe.interior = true
+	probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	probe.ambient_color = Color("cdbfa6")
+	probe.ambient_color_energy = 0.34
+	probe.blend_distance = 0.4
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.intensity = 0.5
+	root.add_child(probe)
+	Parts.shafts(root, 6.95, 0.02, [Vector4(71.3, -1.7, 1.3, 0.5), Vector4(72.6, -2.6, 1.0, -0.3), Vector4(71.8, -3.9, 1.5, 0.8), Vector4(72.9, -4.6, 0.9, 0.2)])
+	# 天窓の日だまり。天窓（部品の x -1.18..1.18、奥行き 5.2..9.1、高さ 6.27）を、日の向きに床まで伸ばした所
+	var patch := MeshInstance3D.new()
+	patch.name = "SunPatch"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2.36, 3.3)
+	patch.mesh = plane
+	var sun := ShaderMaterial.new()
+	sun.shader = SUN_PATCH
+	sun.set_shader_parameter("panes", Vector2(2, 4))
+	sun.set_shader_parameter("size", plane.size)
+	patch.material_override = sun
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	patch.position = OFFICE_AT + Vector3(-2.07, 0.03, -10.18)
+	root.add_child(patch)
+
+
+# 部品の中の、名前が head で始まるメッシュだけを、描く層 layer へ移す
+static func _layer(part: Node3D, head: String, layer: int) -> void:
+	for mesh: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
+		if String(mesh.name).begins_with(head):
+			mesh.layers = layer
+
+
+# ---- 正面の壁の、入口より上（2階）。社名の看板と、夜の灯り ----
+# 体が中にあってカメラが外に出る時は、自分の視点からここだけ消える（FACADE_LAYER。features/office_facade.gd）
 static func _facade(root: Node3D, font: Font) -> void:
 	var b := Look.Batch.new()
-	var wall := Look.mat("plaster", Color("e6d9bb"))
-	var band := Look.mat("plaster", TEAL)
-	var trim := P(Color("f3ecd9"), 0.8)
-	var glass := P(Color("2f4766"), 0.15, 0.4)       # 外から見た窓：紺色、少し映り込む
-	var lit := Look.mat("lit", Color("ffd58a"))
-	var iron := P(Color("33373a"), 0.6, 0.4)
-	var ply := Look.mat("wood", Color("caa877"))
-	var lumber := Look.mat("wood", Color("9c7a52"))
-	var z := 4.0                         # 前の壁と同じ面
-	var y0 := 2.48                       # 1階の壁の上から
-	var y1 := 6.5                        # てっぺん
-	var mid := (y0 + y1) * 0.5
-	# 壁と、1階と2階の境の帯、両端の付け柱
-	var windows := [66.7, 69.3, 74.7, 77.3]
-	var opening := Vector2(1.72, 1.42)
-	_window_wall(b, wall, Rect2(64.8, y0, 14.4, y1 - y0), z, 0.16, windows, 3.85, opening)
-	b.solidp(Vector3(72, mid, z), Vector3(14.4, y1 - y0, 0.16))
-	b.boxp(band, Vector3(72, 2.62, z + 0.06), Vector3(14.6, 0.24, 0.3), ALL)
-	# 両端の木の柱（2本の柱に桟を渡す。左にはつたが絡む）
-	var post := Look.mat("wood", Color("8a5a32"))
-	for x: float in [64.95, 79.05]:
-		for dx: float in [-0.2, 0.2]:
-			b.boxp(post, Vector3(x + dx, mid + 0.1, z + 0.12), Vector3(0.14, y1 - y0 + 0.2, 0.16), ALL)
-		for k in 8:
-			b.boxp(post, Vector3(x, y0 + 0.3 + k * 0.5, z + 0.12), Vector3(0.5, 0.07, 0.1), ALL)
-	# 2階の窓（1つだけ明かりが点いている。誰かが残業している）
-	var frame := Look.mat("wood", Color("8a5a32"))
-	for i in windows.size():
-		var wx: float = windows[i]
-		_seated_window(b, frame, lit if i == 2 else glass, Vector3(wx, 3.85, z + 0.013), opening, 0.09, 0.092)
-		b.boxp(frame, Vector3(wx, 3.85, z + 0.016), Vector3(0.065, 1.24, 0.061), ALL)
-		b.boxp(frame, Vector3(wx, 3.9, z + 0.016), Vector3(1.54, 0.06, 0.061), ALL)
-		b.boxp(frame, Vector3(wx, 3.11, z + 0.093), Vector3(1.9, 0.09, 0.18), ALL)
-		b.boxp(frame, Vector3(wx, 4.62, z + 0.063), Vector3(1.86, 0.1, 0.095), ALL)
-	# 室外機と配管（2階の窓の下）
-	_outdoor_ac(b, Vector3(77.3, 2.98, z + 0.34))
-	b.bar(P(Color("e8e2d2"), 0.7), Vector3(77.75, 3.1, z + 0.2), Vector3(78.6, 3.1, z + 0.12), 0.05)
-	b.bar(P(Color("e8e2d2"), 0.7), Vector3(78.6, 3.1, z + 0.12), Vector3(78.6, 2.5, z + 0.12), 0.05)
-	# 社名の看板（枠つき）と、照らすランプ3つ
-	b.boxp(trim, Vector3(72, 5.45, z + 0.1), Vector3(12.0, 1.2, 0.08), ALL)
-	b.boxp(Look.mat("plaster", Color("97392b")), Vector3(72, 5.45, z + 0.15), Vector3(11.7, 0.95, 0.04), ALL)
-	b.boxp(Look.mat("plaster", Color("7a2c22")), Vector3(72, 5.45, z + 0.13), Vector3(11.84, 1.06, 0.03), ALL)
-	for lx: float in [68.0, 72.0, 76.0]:
-		b.bar(iron, Vector3(lx, 6.25, z + 0.1), Vector3(lx, 6.35, z + 0.7), 0.04)
-		b.boxp(iron, Vector3(lx, 6.3, z + 0.75), Vector3(0.28, 0.12, 0.2), ALL)
-		b.boxp(lit, Vector3(lx, 6.23, z + 0.75), Vector3(0.22, 0.03, 0.14), ALL)
-	# 軒下の木の持ち送り（笠木の下に、小さな梁が並ぶ）
-	for k in 9:
-		var bx: float = 65.6 + k * 1.6
-		b.boxp(post, Vector3(bx, y1 - 0.12, z + 0.3), Vector3(0.14, 0.14, 0.5), ALL)
-		b.bar(post, Vector3(bx, y1 - 0.5, z + 0.1), Vector3(bx, y1 - 0.18, z + 0.46), 0.07)
-	# 雨どい（右の柱の内側を、上から下まで）
-	var pipe := P(Color("9aa0a2"), 0.6, 0.3)
-	b.cylp(pipe, Vector3(78.45, y0, z + 0.16), 0.05, y1 - y0 - 0.1, 8)
-	b.boxp(pipe, Vector3(78.45, y1 - 0.12, z + 0.2), Vector3(0.3, 0.1, 0.18), ALL)
-	# つた：左の柱を登って、壁の上の端へ広がり、少し垂れる
-	var vz := z + 0.22
-	Foliage.ivy(b, [Vector3(64.9, y0, vz), Vector3(65.15, y0 + 1.4, vz), Vector3(64.95, y1 - 0.7, vz), Vector3(65.6, y1 - 0.15, vz),
-			Vector3(66.9, y1 - 0.2, vz), Vector3(67.8, y1 - 0.45, vz)], Vector3.BACK, 70, Vector3(64.9, 1, 4))
-	Foliage.ivy(b, [Vector3(66.2, y1 - 0.2, vz), Vector3(66.35, y1 - 1.0, vz), Vector3(66.2, y1 - 1.5, vz)], Vector3.BACK, 14, Vector3(66.2, 1, 4))
-	# 右柱から、撮影機の印を入れた看板を吊るす。
-	b.boxp(iron, Vector3(79.25, 4.69, z + 0.215), Vector3(0.14, 0.31, 0.115), ALL)
-	b.boxp(iron, Vector3(79.75, 4.75, z + 0.25), Vector3(1.3, 0.07, 0.07), ALL)
-	b.bar(iron, Vector3(79.2, 4.35, z + 0.25), Vector3(79.95, 4.74, z + 0.25), 0.04)
-	for cx: float in [79.6, 80.2]:
-		b.bar(iron, Vector3(cx, 4.72, z + 0.25), Vector3(cx, 4.42, z + 0.25), 0.022, ALL)
-		b.boxp(iron, Vector3(cx, 4.43, z + 0.25), Vector3(0.065, 0.082, 0.085), ALL)
-	b.boxp(band, Vector3(79.9, 4.16, z + 0.25), Vector3(0.86, 0.54, 0.066), ALL)
-	for side: float in [-1.0, 1.0]:
-		var face := Basis(Vector3.UP, PI if side < 0 else 0.0)
-		Look.picto(root, Transform3D(face, Vector3(79.9, 4.16, z + 0.25 + side * 0.034)),
-				"movie_camera", Vector2(0.39, 0.39), FACADE_LAYER)
-	# てっぺん：笠木と、真ん中のカチンコの飾り
-	b.boxp(trim, Vector3(72, y1 + 0.08, z + 0.05), Vector3(14.9, 0.18, 0.46), ALL)
-	b.boxp(P(Color("26272b"), 0.7), Vector3(72, y1 + 0.55, z), Vector3(2.4, 0.75, 0.14), ALL)
-	for k in 5:
-		b.box(P(Color("f4f1ea") if k % 2 == 0 else Color("26272b"), 0.7), Transform3D(Basis(Vector3.BACK, 0.5), Vector3(71.0 + k * 0.5, y1 + 1.06, z)), Vector3(0.42, 0.2, 0.14), ALL)
-	b.box(P(Color("26272b"), 0.7), Transform3D(Basis(Vector3.BACK, 0.12), Vector3(72, y1 + 1.04, z - 0.02)), Vector3(2.5, 0.28, 0.1), ALL)
-	# 裏：合板を桟の上で継ぎ、下の腰壁へ斜材の荷重を戻す。
-	for k in 12:
-		var panel_x := 65.4 + k * 1.2
-		for span: Vector2 in [Vector2(y0, 4.9), Vector2(4.9, y1)]:
-			b.boxp(ply, Vector3(panel_x, (span.x + span.y) * 0.5, z - 0.095),
-					Vector3(1.191, span.y - span.x - 0.006, 0.032), ALL)
-		if k < 11:
-			b.boxp(lumber, Vector3(panel_x + 0.6, mid, z - 0.135), Vector3(0.047, y1 - y0, 0.054), ALL)
-	var bracket := P(Color("52534b"), 0.58, 0.45)
-	for x: float in [66.0, 69.5, 74.5, 78.0]:
-		var heel := Vector3(x, y0 + 0.13, z - 1.42)
-		b.bar(lumber, Vector3(x, y1 - 0.4, z - 0.14), heel, 0.1)
-		b.bar(lumber, heel, Vector3(x, y0 + 0.13, z - 0.14), 0.09)
-		b.bar(lumber, heel, Vector3(x, 1.42, z - 0.13), 0.09)
-		for p: Vector3 in [heel, Vector3(x, 1.42, z - 0.13), Vector3(x, y1 - 0.4, z - 0.14)]:
-			b.boxp(bracket, p, Vector3(0.16, 0.16, 0.09), ALL)
-	for yy: float in [3.3, 4.9]:
-		b.boxp(lumber, Vector3(72, yy, z - 0.15), Vector3(14.2, 0.09, 0.06), ALL)
+	b.solidp(Vector3(72, (FRONT_TOP + 6.6) * 0.5, 4.0), Vector3(14.24, 6.6 - FRONT_TOP, 0.24))
+	b.build(root, "OfficeFacade")
 	var front := Look.Batch.new()
-	_bench(front, Vector3(67.6, 0, 6.05), 0.0)
 	_drum(front, Vector3(78.55, 0, 5.15), Color("a4532c"))
 	_bike(front, Vector3(79.9, 0, 5.4), 0.0, Color("7f8352"))
 	front.build(root, "OfficeFrontDressing")
-	var out := b.build(root, "OfficeFacade")
-	for node: Node in out.find_children("*", "VisualInstance3D", true, false):
-		(node as VisualInstance3D).layers = FACADE_LAYER
+	Parts.place(root, "nobori_bench", Vector3(67.6, 0, 6.05))
+	# 夜：社名の看板と、入口の灯り
+	for x: float in [68.4, 72.0, 75.6]:
+		Parts.lamp(root, Vector3(x, 6.0, 5.6), 4.5, 1.1)
+	Parts.lamp(root, Vector3(72, 2.5, 5.2), 5.0, 0.8)
 	# 表の社名（会社の名前。プレイヤーがスプレーで書き直す。features/spray_sign.gd）。ほかの文字は置かない
-	var sign := Look.label(root, Transform3D(Basis.IDENTITY, Vector3(72, 5.43, z + 0.18)), "格安アクション映画制作班", 0.011, 72, Color("f6e7c4"), font, false)
+	var sign := Look.label(root, Transform3D(Basis.IDENTITY, Vector3(72, 5.43, 4.18)), "格安アクション映画制作班", 0.011, 72, Color("f6e7c4"), font, false)
 	sign.layers = FACADE_LAYER
 	sign.name = "CompanyNameSign"
-
-
-static func _outdoor_ac(b: Look.Batch, p: Vector3) -> void:
-	var case := P(Color("c8ccce"), 0.58, 0.15)
-	var iron := P(Color("555d61"), 0.56, 0.45)
-	b.boxp(case, p - Vector3(0, 0, 0.04), Vector3(0.9, 0.50, 0.23), ALL)
-	for side: float in [-1.0, 1.0]:
-		b.boxp(case, p + Vector3(0, side * 0.224, 0.114), Vector3(0.90, 0.052, 0.091), ALL)
-		b.boxp(case, p + Vector3(side * 0.421, 0, 0.114), Vector3(0.058, 0.396, 0.091), ALL)
-		var mount := p + Vector3(side * 0.30, -0.27, 0)
-		b.boxp(iron, mount, Vector3(0.07, 0.045, 0.53), ALL)
-		b.boxp(iron, mount + Vector3(0, -0.1, -0.247), Vector3(0.07, 0.26, 0.035), ALL)
-		b.bar(iron, mount + Vector3(0, -0.013, 0.12), mount + Vector3(0, -0.17, -0.24), 0.033, ALL)
-	b.boxp(case, p + Vector3(0.29, 0, 0.115), Vector3(0.21, 0.396, 0.091), ALL)
-	var fan := p + Vector3(-0.09, 0, 0.082)
-	var axis := Basis(Vector3.RIGHT, PI * 0.5)
-	b.cyl(P(Color("333b3d")), Transform3D(axis, fan), 0.186, 0.012, 20)
-	for k in 5:
-		var vane := Basis(Vector3.BACK, TAU * k / 5.0)
-		b.box(iron, Transform3D(vane, fan + vane * Vector3(0.067, 0.035, 0.018)),
-				Vector3(0.13, 0.062, 0.014), ALL)
-	b.cyl(iron, Transform3D(axis, fan + Vector3(0, 0, 0.026)), 0.037, 0.022, 12)
-	for r: float in [0.063, 0.112, 0.161, 0.19]:
-		_ring(b, case, Transform3D(axis, fan + Vector3(0, 0, 0.065)), r, 0.011, false)
-	for side: float in [-1.0, 1.0]:
-		b.bar(case, fan + Vector3(-0.187, side * 0.037, 0.065),
-				fan + Vector3(0.187, side * 0.037, 0.065), 0.011, ALL)
-
-
-static func _desk_things(b: Look.Batch) -> void:
-	var y := 0.96
-	# 電気スタンド
-	b.cylp(P(Color("2f3438"), 0.5, 0.5), Vector3(73.3, y, 0.1), 0.12, 0.04, 10)
-	b.bar(P(Color("2f3438"), 0.5, 0.5), Vector3(73.3, y + 0.04, 0.1), Vector3(73.15, y + 0.5, 0.0), 0.03)
-	b.bar(P(Color("2f3438"), 0.5, 0.5), Vector3(73.15, y + 0.5, 0.0), Vector3(72.95, y + 0.62, -0.1), 0.03)
-	b.cyl(P(Color("d9a441"), 0.5, 0.3), Transform3D(Basis(Vector3.BACK, 0.7), Vector3(72.95, y + 0.64, -0.1)), 0.04, 0.2, 10, 0.12)
-	b.boxp(Look.mat("lit", Color("fff1c0")), Vector3(72.84, y + 0.54, -0.1), Vector3(0.1, 0.03, 0.1), ALL)
-	# 書類・マグカップ・印鑑。机の西側（のぞき箱と電話：PEEP_BOX・ORDER_PHONE）には置かない
-	for k in 3:
-		b.boxp(P(PAPER), Vector3(73.5, y + 0.015 + k * 0.03, -0.32), Vector3(0.5, 0.03, 0.36), ALL)
-	b.cylp(P(Color("c4503a"), 0.5), Vector3(70.36, y, 0.52), 0.06, 0.1, 10)
-	b.cylp(P(Color("c4503a"), 0.4), Vector3(72.4, y, 0.35), 0.03, 0.07, 8)
-	b.boxp(P(Color("2d3035")), Vector3(72.4, y + 0.1, -0.05), Vector3(0.5, 0.2, 0.1), ALL)
-
-
-static func _awning(b: Look.Batch, cx: float, z0: float, width: float) -> void:
-	var tealc := P(Color("4e777c"), 0.9)
-	var creamc := P(Color("efe3c0"), 0.9)
-	var metal := P(Color("505659"), 0.6, 0.4)
-	var n := 8
-	var w := width / n
-	var back_z := z0 - 0.15
-	var front_z := z0 + 1.0
-	for k in n:
-		var x0 := cx - width * 0.5 + k * w
-		var m := tealc if k % 2 == 0 else creamc
-		var rear := Vector3(x0, 2.62, back_z)
-		var mid := Vector3(x0, 2.305, lerpf(back_z, front_z, 0.5))
-		var tip := Vector3(x0, 2.06, front_z)
-		var across := Vector3(w, 0, 0)
-		for span: Array in [[rear, mid], [mid, tip]]:
-			var a: Vector3 = span[0]
-			var c: Vector3 = span[1]
-			var sail := [a, a + across, c + across, c]
-			b.poly_out(m, sail, Vector3.UP)
-			b.poly_out(m, sail, Vector3.DOWN)
-		# 帆の前端を巻いて留め、前垂れの縁はストライプごとに緩くたわませる。
-		var side := Vector3(0, -0.135, 0.023)
-		var hanging := [tip, tip + across, tip + across + side,
-				tip + across * 0.5 + side + Vector3(0, -0.036, 0.006), tip + side]
-		b.poly_out(m, hanging, Vector3.BACK)
-		b.poly_out(m, hanging, Vector3.FORWARD)
-	b.boxp(metal, Vector3(cx, 2.602, back_z), Vector3(width + 0.04, 0.042, 0.058), ALL)
-	b.boxp(metal, Vector3(cx, 2.031, front_z - 0.016), Vector3(width, 0.038, 0.041), ALL)
-	for sx: float in [cx - width * 0.5 + 0.1, cx + width * 0.5 - 0.1]:
-		var nose := Vector3(sx, 2.031, front_z - 0.016)
-		b.boxp(metal, Vector3(sx, 1.77, 4.05), Vector3(0.11, 0.19, 0.045), ALL)
-		b.bar(metal, Vector3(sx, 1.77, 4.07), nose, 0.033, ALL)
-		b.bar(metal, Vector3(sx, 2.59, back_z), nose, 0.027, ALL)
-
-
-# 三角旗の連なり（2点間に少したるませる）
-static func _bunting(b: Look.Batch, p: Vector3, q: Vector3) -> void:
-	var cols := [Color("c4503a"), Color("e8c24a"), Color("4e777c"), Color("efe3c0"), Color("7aa6c2")]
-	var rope := P(Color("3a3f44"), 0.7)
-	var prev := p
-	var n := 10
-	for k in range(1, n + 1):
-		var t := float(k) / n
-		var cur := p.lerp(q, t)
-		cur.y -= 0.28 * 4.0 * t * (1.0 - t)
-		b.bar(rope, prev, cur, 0.02)
-		var mid := (prev + cur) * 0.5
-		var flag := [mid + Vector3(-0.17, 0, 0), mid + Vector3(0.17, 0, 0), mid + Vector3(0, -0.34, 0)]
-		b.poly_out(P(cols[k % cols.size()], 0.9), flag, Vector3(0, 0, 1))
-		prev = cur
 
 
 static func _poster(b: Look.Batch, pos: Vector3, yaw: float, size: Vector2, bg: Color, fg: Color, art: int) -> void:
@@ -676,20 +403,6 @@ static func _poster(b: Look.Batch, pos: Vector3, yaw: float, size: Vector2, bg: 
 	# 題名の代わりに、下に太い帯と細い帯（刷った色の帯）
 	b.box(P(fg, 0.85), Transform3D(fwd, pos + fwd * Vector3(0, -size.y * 0.33, 0.014)), Vector3(size.x * 0.72, size.y * 0.075, 0.004), ALL)
 	b.box(P(fg.darkened(0.25), 0.85), Transform3D(fwd, pos + fwd * Vector3(0, -size.y * 0.43, 0.014)), Vector3(size.x * 0.5, size.y * 0.025, 0.004), ALL)
-
-
-static func _chair(b: Look.Batch, pos: Vector3, color: Color, yaw: float) -> void:
-	var seat := P(color)
-	var leg := P(Color("53534e"), 0.6, 0.4)
-	var at := Transform3D(Basis(Vector3.UP, yaw), pos)
-	b.box(seat, at * Transform3D(Basis.IDENTITY, Vector3(0, 0.5, 0)), Vector3(0.8, 0.12, 0.85), ALL)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.5, 0)), Vector3(0.8, 0.12, 0.85))
-	b.box(seat, at * Transform3D(Basis.IDENTITY, Vector3(0, 0.95, -0.35)), Vector3(0.8, 0.9, 0.1), ALL)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.95, -0.35)), Vector3(0.8, 0.9, 0.1))
-	for x: float in [-0.29, 0.29]:
-		for z: float in [-0.29, 0.29]:
-			b.box(leg, at * Transform3D(Basis.IDENTITY, Vector3(x, 0.23, z)), Vector3(0.08, 0.46, 0.08), ALL)
-			b.solid(at * Transform3D(Basis.IDENTITY, Vector3(x, 0.23, z)), Vector3(0.08, 0.46, 0.08))
 
 
 static func _plant(b: Look.Batch, pos: Vector3, s: float, pot: Color) -> void:
@@ -756,8 +469,7 @@ static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
 	b = Look.Batch.new()
 	zones.append(b)
 	# 北：事務所の裏手（ごみ置き場と資材）
-	_dumpster(b, Vector3(68.4, 0, -12.2), 0.0, Color("4c7a58"))
-	_dumpster(b, Vector3(70.8, 0, -12.2), 0.05, Color("3f6290"))
+	Parts.place(root, "gomi_okiba", Vector3(69.6, 0, -12.95))
 	_cardboard_pile(b, Vector3(75.0, 0, -12.2), rng)
 	_crate_stack(b, Vector3(79.6, 0, -12.0), rng)
 	for k in 4:
@@ -768,11 +480,11 @@ static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
 	# 東：自販機・ベンチ・自転車置き場・植え込み
 	_vending(b, Vector3(79.62, 0, -2.7), PI * 0.5, Color("c4503a"), root)
 	_vending(b, Vector3(79.62, 0, -1.55), PI * 0.5, Color("3b6ea5"), root)
-	_bench(b, Vector3(83.0, 0, -2.1), -PI * 0.5)
+	Parts.place(root, "jihanki_yane", Vector3(79.62, 0, -2.125), PI * 0.5)
+	Parts.lamp(root, Vector3(80.6, 2.5, -2.1), 4.0, 0.9)
+	Parts.place(root, "nobori_bench", Vector3(83.0, 0, -2.1), -PI * 0.5)
 	_bin(b, Vector3(81.5, 0, -4.3))
-	for k in 3:
-		_bike(b, Vector3(82.8, 0, 5.4 + k * 0.95), 0.0, [Color("c4503a"), Color("3b6ea5"), Color("d9a441")][k])
-	_bike_rack(b, Vector3(83.5, 0, 5.4))
+	Parts.place(root, "jitensha_okiba", Vector3(83.2, 0, 6.6), -PI * 0.5)
 	_planter(b, Vector3(67.6, 0, 5.15), 3.2, 9)
 	_planter(b, Vector3(76.6, 0, 5.15), 3.2, 9)
 	_tree(b, Vector3(89.6, 0, 3.6), 1.4)
@@ -788,11 +500,13 @@ static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
 	b = Look.Batch.new()
 	zones.append(b)
 	# 事務所と駐車場のあいだ
-	_bulletin(b, Vector3(69.2, 0, 9.8))
-	_lamp_post(b, Vector3(64.0, 0, 6.4), root, true)
-	_lamp_post(b, Vector3(84.2, 0, 11.0), root, true)
-	_lamp_post(b, Vector3(70.4, 0, 33.5), root, false)
-	_bench(b, Vector3(71.2, 0, 30.4), PI)
+	Parts.place(root, "keijiban", Vector3(69.2, 0, 9.8))
+	# 機材置き場の屋根と棚。黄色い枠（GEAR_YARD）の外に柱を立てる
+	Parts.place(root, "kizai_ya", Vector3(GEAR_YARD.get_center().x, 0, GEAR_YARD.get_center().y))
+	_lamp_post(Vector3(64.0, 0, 6.4), root, true)
+	_lamp_post(Vector3(84.2, 0, 11.0), root, true)
+	_lamp_post(Vector3(70.4, 0, 33.5), root, false)
+	Parts.place(root, "nobori_bench", Vector3(71.2, 0, 30.4), PI)
 	_tree(b, Vector3(68.4, 0, 31.8), 1.5)
 	for k in 3:
 		_crate(b, Vector3(64.6 + k * 1.05, 0.0, 33.0), Vector3(0.9, 0.7, 0.9), 0.1 * k)
@@ -809,8 +523,8 @@ static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
 	_pallet_stack(b, Vector3(34.6, 0, 32.2), 0.1, 3, false)
 	_pipes(b, Vector3(58.5, 0, 33.8))
 	_tires(b, Vector3(52.0, 0, 33.8), 4)
-	_lamp_post(b, Vector3(35.75, 0, 31.6), root, false)   # 区の門（x 39..45）と看板の前は空ける
-	_lamp_post(b, Vector3(57.0, 0, 31.6), root, false)
+	_lamp_post(Vector3(35.75, 0, 31.6), root, false)   # 区の門（x 39..45）と看板の前は空ける
+	_lamp_post(Vector3(57.0, 0, 31.6), root, false)
 	_bike(b, Vector3(66.0, 0, 35.0), 0.0, Color("7f8352"))
 	b = Look.Batch.new()
 	zones.append(b)
@@ -1112,32 +826,6 @@ static func _light_stand(b: Look.Batch, pos: Vector3, yaw: float) -> void:
 		b.box(dark, at * Transform3D(Basis(Vector3.RIGHT, 0.3) * Basis(Vector3.UP, sx * 1.4), Vector3(sx, 2.0, 0.28)), Vector3(0.02, 0.34, 0.18), ALL)
 
 
-static func _dumpster(b: Look.Batch, pos: Vector3, yaw: float, c: Color) -> void:
-	var at := Transform3D(Basis(Vector3.UP, yaw), pos)
-	var body := P(c, 0.55, 0.15)
-	var trim := P(c.darkened(0.26), 0.54, 0.2)
-	var steel := P(Color("515b60"), 0.54, 0.55)
-	var rubber := P(Color("24272a"), 0.92)
-	b.extrude(body, at, [Vector2(-0.83, 0.23), Vector2(0.83, 0.23), Vector2(0.94, 1.15),
-			Vector2(-0.94, 1.15)], 0.99)
-	b.box(trim, at * Transform3D(Basis.IDENTITY, Vector3(0, 1.125, 0)), Vector3(1.94, 0.07, 1.04), ALL)
-	for side: float in [-1.0, 1.0]:
-		var lid := at * Transform3D(Basis(Vector3.BACK, -side * 0.12), Vector3(side * 0.47, 1.187, 0))
-		b.box(trim, lid, Vector3(0.94, 0.06, 1.06), ALL)
-		b.cyl(steel, at * Transform3D(Basis(Vector3.BACK, -PI * 0.5),
-				Vector3(side * 0.48 - 0.117, 1.19, -0.528)), 0.036, 0.234, 10)
-		b.bar(steel, lid * Vector3(-0.105, 0.055, 0.42), lid * Vector3(0.105, 0.055, 0.42), 0.025, ALL)
-		for x: float in [-0.105, 0.105]:
-			b.bar(steel, lid * Vector3(x, 0.018, 0.42), lid * Vector3(x, 0.055, 0.42), 0.022, ALL)
-		for z: float in [-0.38, 0.38]:
-			var wheel := Vector3(side * 0.69, 0.098, z)
-			b.cyl(rubber, at * Transform3D(Basis(Vector3.BACK, -PI * 0.5), wheel - Vector3(0.043, 0, 0)),
-					0.098, 0.086, 12, -1.0, true, true)
-			b.box(steel, at * Transform3D(Basis.IDENTITY, wheel + Vector3(side * 0.056, 0.083, 0)),
-					Vector3(0.032, 0.17, 0.107), ALL)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.6, 0)), Vector3(1.9, 1.2, 1.0))
-
-
 static func _vending(b: Look.Batch, pos: Vector3, yaw: float, c: Color, root: Node3D) -> void:
 	var at := Transform3D(Basis(Vector3.UP, yaw), pos)
 	# 採用済みの日本型自販機。プロップ生成/ID登録を通さず、固定の背景として置く。
@@ -1169,32 +857,6 @@ static func _vending(b: Look.Batch, pos: Vector3, yaw: float, c: Color, root: No
 				mesh.set_surface_override_material(surface, painted)
 	model.add_child(glazing)
 	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.93, 0)), Vector3(0.9, 1.86, 0.78))
-
-
-static func _bench(b: Look.Batch, pos: Vector3, yaw: float) -> void:
-	var at := Transform3D(Basis(Vector3.UP, yaw), pos)
-	var w := Look.mat("wood", Color("a8845a"))
-	var iron := P(Color("33373a"), 0.6, 0.5)
-	for k in 3:
-		b.box(w, at * Transform3D(Basis.IDENTITY, Vector3(0, 0.46, -0.16 + k * 0.16)), Vector3(1.6, 0.05, 0.14), GROUND)
-		b.box(w, at * Transform3D(Basis(Vector3.RIGHT, -0.15), Vector3(0, 0.78 + k * 0.14, -0.28)), Vector3(1.6, 0.1, 0.04), ALL)
-		b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.46, -0.16 + k * 0.16)), Vector3(1.6, 0.05, 0.14))
-		b.solid(at * Transform3D(Basis(Vector3.RIGHT, -0.15), Vector3(0, 0.78 + k * 0.14, -0.28)), Vector3(1.6, 0.1, 0.04))
-	for sx: float in [-0.7, 0.7]:
-		b.box(iron, at * Transform3D(Basis.IDENTITY, Vector3(sx, 0.23, 0)), Vector3(0.06, 0.46, 0.5), GROUND)
-		b.box(iron, at * Transform3D(Basis(Vector3.RIGHT, -0.15), Vector3(sx, 0.7, -0.28)), Vector3(0.06, 0.6, 0.05), GROUND)
-		b.solid(at * Transform3D(Basis.IDENTITY, Vector3(sx, 0.23, 0)), Vector3(0.06, 0.46, 0.5))
-		b.solid(at * Transform3D(Basis(Vector3.RIGHT, -0.15), Vector3(sx, 0.7, -0.28)), Vector3(0.06, 0.6, 0.05))
-		# 座板を支える鋼の桟、地面に載る足、木を留めるボルト。
-		b.box(iron, at * Transform3D(Basis.IDENTITY, Vector3(sx, 0.41, 0)), Vector3(0.08, 0.06, 0.52), ALL)
-		b.box(iron, at * Transform3D(Basis.IDENTITY, Vector3(sx, 0.035, 0)), Vector3(0.18, 0.07, 0.56), ALL)
-		for z: float in [-0.16, 0, 0.16]:
-			b.cyl(P(Color("adae9c"), 0.45, 0.7), at * Transform3D(Basis.IDENTITY, Vector3(sx, 0.487, z)), 0.014, 0.006, 6)
-		b.box(iron, at * Transform3D(Basis.IDENTITY, Vector3(sx, 0.465, -0.246)), Vector3(0.12, 0.065, 0.057), ALL)
-		b.box(P(Color("292d30")), at * Transform3D(Basis.IDENTITY, Vector3(sx, 0.012, 0)),
-				Vector3(0.17, 0.024, 0.50), ALL)
-	b.box(iron, at * Transform3D(Basis.IDENTITY, Vector3(0, 0.24, -0.16)), Vector3(1.4, 0.05, 0.05), ALL)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.24, -0.16)), Vector3(1.4, 0.05, 0.05))
 
 
 static func _bin(b: Look.Batch, pos: Vector3) -> void:
@@ -1264,22 +926,6 @@ static func _bike(b: Look.Batch, pos: Vector3, yaw: float, c: Color) -> void:
 	b.box(P(Color("c8ccce"), 0.5, 0.5), at * Transform3D(Basis.IDENTITY, Vector3(-0.5, 0.55, 0)), Vector3(0.3, 0.04, 0.3), ALL)
 
 
-static func _bike_rack(b: Look.Batch, pos: Vector3) -> void:
-	var iron := P(Color("7a8084"), 0.4, 0.6)
-	b.bar(iron, pos + Vector3(0, 0.0, -0.2), pos + Vector3(0, 0.0, 3.0), 0.05)
-	_solid_bar(b, pos + Vector3(0, 0.025, -0.2), pos + Vector3(0, 0.025, 3.0), Vector2(0.05, 0.05))
-	for k in 4:
-		for side: float in [-1.0, 1.0]:
-			var z := k * 0.95 + side * 0.075
-			var a := pos + Vector3(-0.43, 0.025, z)
-			var d := pos + Vector3(0.23, 0.025, z)
-			var top_a := a + Vector3(0.14, 0.34, 0)
-			var top_d := d + Vector3(-0.06, 0.34, 0)
-			for pair: Array in [[a, top_a], [top_a, top_d], [top_d, d]]:
-				b.bar(iron, pair[0], pair[1], 0.029, ALL)
-				_solid_bar(b, pair[0], pair[1], Vector2(0.029, 0.029))
-
-
 static func _planter(b: Look.Batch, pos: Vector3, len: float, flowers := 0) -> void:
 	var concrete := Look.mat("concrete", Color("c4bfb0"))
 	b.boxp(concrete, pos + Vector3(0, 0.216, 0), Vector3(len - 0.05, 0.432, 0.55), GROUND)
@@ -1330,51 +976,14 @@ static func _flat(b: Look.Batch, pos: Vector3, k: int) -> void:
 			b.box(m, at * Transform3D(Basis.IDENTITY, Vector3(0.0, 1.5, -0.3 + t * 0.3)), Vector3(0.05, 0.26, 0.2), ALL)
 
 
-static func _bulletin(b: Look.Batch, pos: Vector3) -> void:
-	var post := Look.mat("wood", Color("7a5a3c"))
-	for x: float in [-0.85, 0.85]:
-		var bracket := P(Color("585c5b"), 0.62, 0.40)
-		b.boxp(bracket, pos + Vector3(x, 0.024, 0), Vector3(0.22, 0.048, 0.22), GROUND)
-		b.boxp(bracket, pos + Vector3(x, 0.11, 0), Vector3(0.15, 0.18, 0.15), GROUND)
-		for y: float in [1.01, 1.90]:
-			b.boxp(post, pos + Vector3(x, y, 0), Vector3(0.22, 0.082, 0.115), ALL)
-	b.boxp(post, pos + Vector3(-0.85, 1.1, 0), Vector3(0.12, 2.2, 0.12), GROUND)
-	b.solidp(pos + Vector3(-0.85, 1.1, 0), Vector3(0.12, 2.2, 0.12))
-	b.boxp(post, pos + Vector3(0.85, 1.1, 0), Vector3(0.12, 2.2, 0.12), GROUND)
-	b.solidp(pos + Vector3(0.85, 1.1, 0), Vector3(0.12, 2.2, 0.12))
-	b.extrude(Look.mat("wood", Color("6b4a30")), Transform3D(Basis.IDENTITY, pos + Vector3(0, 2.2, 0)), [Vector2(-1.1, 0), Vector2(1.1, 0), Vector2(0, 0.45)], 0.6)
-	b.boxp(Look.mat("wood", Color("b58a58")), pos + Vector3(0, 1.45, 0.02), Vector3(1.6, 1.05, 0.06), ALL)
-	b.boxp(Look.mat("wood", Color("7a5a3c")), pos + Vector3(0, 1.45, 0.0), Vector3(1.72, 1.17, 0.04), ALL)
-	b.solidp(pos + Vector3(0, 1.45, 0.02), Vector3(1.72, 1.17, 0.1))
-	var cols := [Color("efe6cc"), Color("e8c24a"), Color("8ec0e0"), Color("e8a28a")]
-	for k in 6:
-		b.boxy(P(cols[k % 4], 0.9), pos + Vector3(-0.55 + (k % 3) * 0.55, 1.2 + (k / 3) * 0.5, 0.06), Vector3(0.42, 0.34, 0.01), 0.0, ALL)
-
-
-static func _lamp_post(b: Look.Batch, pos: Vector3, root: Node3D, with_light: bool) -> void:
-	var iron := P(Color("2f3438"), 0.5, 0.5)
-	b.cylp(iron, pos, 0.1, 0.4, 8, 0.07)
-	b.cylp(iron, pos + Vector3(0, 0.4, 0), 0.06, 4.8, 8, 0.05)
-	b.solidp(pos + Vector3(0, 0.2, 0), Vector3(0.16, 0.4, 0.16))
-	b.solidp(pos + Vector3(0, 2.8, 0), Vector3(0.1, 4.8, 0.1))
-	b.bar(iron, pos + Vector3(0, 5.15, 0), pos + Vector3(0.7, 5.35, 0), 0.06)
-	b.boxp(iron, pos + Vector3(0.85, 5.38, 0), Vector3(0.6, 0.1, 0.28), ALL)
-	_solid_bar(b, pos + Vector3(0, 5.15, 0), pos + Vector3(0.7, 5.35, 0), Vector2(0.06, 0.06))
-	b.solidp(pos + Vector3(0.85, 5.38, 0), Vector3(0.6, 0.1, 0.28))
-	b.boxp(Look.mat("lit", Color("ffe8b0")), pos + Vector3(0.85, 5.31, 0), Vector3(0.5, 0.04, 0.2), ALL)
+# 街灯（gaitou）。腕は、向き 0 で東へ出る
+static func _lamp_post(pos: Vector3, root: Node3D, with_light: bool, yaw := 0.0) -> void:
+	Parts.place(root, "gaitou", pos, yaw)
 	if with_light:
-		var l := OmniLight3D.new()
-		l.position = pos + Vector3(0.85, 5.0, 0)
-		l.light_color = Color("ffe0a8")
-		l.light_energy = 0.35
-		l.omni_range = 7.0
-		l.shadow_enabled = false
-		root.add_child(l)
+		Parts.lamp(root, pos + Basis(Vector3.UP, yaw) * Vector3(1.15, 5.0, 0), 9.0, 1.1, Color("ffe0a8"))
 
 
-# ---- 道の演出：壁のポスター・落書き・街灯・信号 ----
-
-static func _road(b: Look.Batch) -> void:
+static func _road(b: Look.Batch, root: Node3D) -> void:
 	var cols := [Color("2f4b6e"), Color("a8442e"), Color("46704f"), Color("8a6940")]
 	# 柱と柱の間だけに、塀の面に接する掲示物を残す。
 	var bays := [[48.08, 56.78, 65.48, 74.18], [45.62, 53.87, 62.13, 74.51]]
@@ -1389,18 +998,9 @@ static func _road(b: Look.Batch) -> void:
 	var iron := P(Color("2f3438"), 0.5, 0.5)
 	for side in 2:
 		var px := 73.12 if side == 0 else 86.88
-		var dirx := 1.0 if side == 0 else -1.0
 		for k in 4:
 			var z := 41.0 + k * 12.0 + side * 6.0
-			b.cylp(iron, Vector3(px, 0.12, z), 0.09, 0.35, 8, 0.07)
-			b.cylp(iron, Vector3(px, 0.47, z), 0.06, 5.3, 8, 0.05)
-			b.solidp(Vector3(px, 0.295, z), Vector3(0.15, 0.35, 0.15))
-			b.solidp(Vector3(px, 3.12, z), Vector3(0.1, 5.3, 0.1))
-			b.bar(iron, Vector3(px, 5.65, z), Vector3(px + dirx * 1.1, 5.9, z), 0.06)
-			_solid_bar(b, Vector3(px, 5.65, z), Vector3(px + dirx * 1.1, 5.9, z), Vector2(0.06, 0.06))
-			b.boxp(iron, Vector3(px + dirx * 1.35, 5.92, z), Vector3(0.6, 0.1, 0.28), ALL)
-			b.solidp(Vector3(px + dirx * 1.35, 5.92, z), Vector3(0.6, 0.1, 0.28))
-			b.boxp(Look.mat("lit", Color("ffe8b0")), Vector3(px + dirx * 1.35, 5.85, z), Vector3(0.5, 0.04, 0.2), ALL)
+			_lamp_post(Vector3(px, 0.12, z), root, k % 2 == 0, 0.0 if side == 0 else PI)
 	# 信号機（道の奥、手前を向く）
 	var sp := Vector3(86.7, 0.12, 73.0)
 	b.cylp(iron, sp, 0.07, 4.2, 8, 0.06)
@@ -1477,9 +1077,5 @@ static func set_truck_exit_open(gate: Node3D, amount: float) -> void:
 
 
 static func _road_end_wall(b: Look.Batch) -> void:
-	# 公道の突き当たりは、路面が切れる手前で両脇の塀につなぐ。
-	var pos := Vector3(80, 1.29, ROAD_END - 0.16)
-	b.boxp(Look.mat("block", Color("b8af9c")), pos, Vector3(15.0, 2.58, 0.29), ALL)
-	b.solidp(pos, Vector3(15.0, 2.58, 0.29))
-	b.boxp(Look.mat("concrete", Color("aaa99a")), pos + Vector3(0, 1.32, 0),
-			Vector3(15.0, 0.10, 0.38), ALL)
+	# 公道の突き当たりは、大手の撮影所の正門（production_yard.gd の _landmarks）。ここは通れない壁だけ
+	b.solidp(Vector3(80, 1.29, ROAD_END - 0.16), Vector3(15.0, 2.58, 0.29))

@@ -9,10 +9,10 @@ const Slots := preload("res://scripts/production_yard_slots.gd")
 const Dump := preload("res://scripts/dump_dressing.gd")
 const Ward := preload("res://scripts/ward_lot.gd")
 const Look := preload("res://scripts/production_look.gd")
-const Office := preload("res://scripts/production_office.gd")
-const SHUTTER := preload("res://assets/production/shutter.glb")
+const Parts := preload("res://scripts/map_parts.gd")
 
 const YARD_PATH := "res://assets/stage/yard/dirty_yard_seed_41.glb"
+const SOIL := preload("res://shaders/location_soil.gdshader")
 const CONTAINER_PATH := "res://assets/stage/yard/L03_Container_Staged.glb"
 const CENTER := Vector3(48.0, 0.03, 16.0)     # ヤードの中心（ワールド）
 const YAW := PI * 0.5                         # 入口（ローカル+Z）を東の軽トラ側へ向ける
@@ -47,6 +47,7 @@ static func build(parent: Node3D) -> Node3D:
 	parent.add_child(root)
 	if ResourceLoader.exists(YARD_PATH):
 		var src: Node3D = (load(YARD_PATH) as PackedScene).instantiate()
+		_yard_ground(src)
 		# 門（扉・柱・蝶番）は、会社の側から南の区道の側へ移す。会社の側は、金網をペンチで切った穴（dump_dressing.gd）
 		# 店の看板と通路の白線は外し、となりの区の粗大ごみ置き場に見せる
 		_place(root, _merge(src, func(nm: String, box: AABB) -> bool: return not nm.begins_with("gate") and not Dump.hidden_part(nm) and not Dump.south_opening(nm, box), 0.9), xform())
@@ -177,6 +178,25 @@ static func _merge(src: Node3D, keep: Callable, min_solid: float) -> Array:
 	return [merged, faces]
 
 
+# 置き場の地面：ぼやけた絵のかわりに、砕石と油じみの塗り。古いコンクリートの通路も汚す
+static func _yard_ground(src: Node3D) -> void:
+	var gravel := ShaderMaterial.new()
+	gravel.shader = SOIL
+	gravel.set_shader_parameter("clay_dark", Vector3(0.225, 0.200, 0.165))
+	gravel.set_shader_parameter("clay_light", Vector3(0.36, 0.325, 0.265))
+	gravel.set_shader_parameter("verge_amount", 0.0)
+	gravel.set_shader_parameter("weed_amount", 0.75)
+	gravel.set_shader_parameter("oil", 1.0)
+	var slab := Parts.plain_paint(Color("a39e92"), 0.85, 1.6)
+	for mesh: MeshInstance3D in src.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh.mesh.get_surface_count():
+			var from := mesh.mesh.surface_get_material(i)
+			if from != null and from.resource_name == "Compacted reclaimed aggregate":
+				mesh.set_surface_override_material(i, gravel)
+			elif from != null and from.resource_name == "Old concrete":
+				mesh.set_surface_override_material(i, slab)
+
+
 static func _place(root: Node3D, made: Array, at: Transform3D) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
@@ -214,266 +234,88 @@ static func _surroundings(root: Node3D) -> void:
 	ground.no_shadow = true
 	ground.quad_up(Look.mat("asphalt", Color("4a4e50")), 31.4, 132.0, -40.0, 100.0, -0.2)
 	ground.build(dress, "OuterGround")
-	# 北・東・南・道沿い・突き当たりの建物。向きは「敷地のほうへ正面」
-	_row(dress, "RowNorth", Vector3(31.6, 0, -21.0), Vector3.RIGHT, 106.0, 0.0, rng)
-	_row(dress, "RowEast", Vector3(99.0, 0, -18.0), Vector3.BACK, 40.0, -PI * 0.5, rng)
-	# 南の列と道の西の列は、区道（ward_lot.gd）の分だけ下げる
-	_row(dress, "RowSouth", Vector3(31.6, 0, 50.2), Vector3.RIGHT, 62.0, PI, rng)
-	_row(dress, "RoadWest", Vector3(66.5, 0, 47.0), Vector3.BACK, 90.0, PI * 0.5, rng)
-	_row(dress, "RoadEast", Vector3(93.7, 0, 38.0), Vector3.BACK, 90.0, -PI * 0.5, rng)
-	_row(dress, "RowFar", Vector3(58.0, 0, 94.5), Vector3.RIGHT, 112.0, PI, rng)
+	# 北・東・南・道沿い・突き当たりの建物。向きは「敷地のほうへ正面」。南の列と道の西の列は、区道（ward_lot.gd）の分だけ下げる
+	_town(dress, Vector3(31.6, 0, -21.4), Vector3.RIGHT, 78.0, 0.0,
+			["koba", "apart", "renga", "zakkyo", "danchi", "kanban"])
+	_town(dress, Vector3(99.4, 0, -14.5), Vector3.BACK, 13.6, -PI * 0.5, ["renga"])
+	_town(dress, Vector3(99.4, 0, 15.6), Vector3.BACK, 26.0, -PI * 0.5, ["zakkyo", "apart"])
+	_town(dress, Vector3(31.6, 0, 50.6), Vector3.RIGHT, 38.0, PI, ["kanban", "apart", "zakkyo"])
+	_town(dress, Vector3(66.1, 0, 56.4), Vector3.BACK, 40.0, PI * 0.5, ["renga", "zakkyo", "koba"])
+	_town(dress, Vector3(94.1, 0, 40.4), Vector3.BACK, 45.0, -PI * 0.5, ["kanban", "danchi", "koba"])
+	_town(dress, Vector3(101.0, 0, 94.9), Vector3.RIGHT, 14.0, PI, ["koba"])
+	_landmarks(dress)
+	# 遠くのビルの並びは、前と同じ（この種の値から始める）
+	rng.state = 8620763731790484732
 	_skyline(dress, rng)
 	_poles(dress)
 
 
-# 塀：ブロック塀＋柱＋笠木。西は撮影現場側の高い塀（波板）
+# 塀：4 m ずつの部品（hei_a・b・c）を並べる。西は撮影現場側の高い塀（nishi_kabe）
 static func _perimeter(b: Look.Batch, dress: Node3D) -> void:
-	_wall(b, Vector3(62.0, 1.4, -14.4), Vector3(60.4, 2.8, 0.25))
-	_wall(b, Vector3(92.4, 1.4, 11.0), Vector3(0.25, 2.8, 50.4))
+	_wall(b, dress, Vector3(31.8, 0, -14.4), Vector3(92.2, 0, -14.4), 0.0)
+	_wall(b, dress, Vector3(92.4, 0, -14.2), Vector3(92.4, 0, 36.2), -PI * 0.5)
 	# 南の塀：区の入口（ward_lot.gd の引き戸の門）のところだけ開ける
 	var gx: Vector2 = Ward.GATE_X
-	_wall(b, Vector3((31.5 + gx.x) * 0.5, 1.4, 36.4), Vector3(gx.x - 31.5, 2.8, 0.25))
-	_wall(b, Vector3((gx.y + 72.5) * 0.5, 1.4, 36.4), Vector3(72.5 - gx.y, 2.8, 0.25))
-	_wall(b, Vector3(89.9, 1.4, 36.4), Vector3(5.0, 2.8, 0.25))
+	_wall(b, dress, Vector3(31.5, 0, 36.4), Vector3(gx.x, 0, 36.4), PI)
+	_wall(b, dress, Vector3(gx.y, 0, 36.4), Vector3(72.5, 0, 36.4), PI)
+	_wall(b, dress, Vector3(87.4, 0, 36.4), Vector3(92.4, 0, 36.4), PI)
 	# 道の両脇の塀。西側は、区道の出口（z 36.4〜45.6）を開ける
-	_wall(b, Vector3(72.6, 1.3, 63.3), Vector3(0.25, 2.6, 35.4))
-	_wall(b, Vector3(87.4, 1.3, 58.0), Vector3(0.25, 2.6, 46.0))
-	# 西の高い塀：波板と鉄骨の柱。撮影現場側へは何も出さない
-	var sheet := Look.mat("metal", Color("8f9aa0"))
-	var post := Look.mat("concrete", Color("74777a"))
-	b.boxp(sheet, Vector3(31.4, 3.5, 11.0), Vector3(0.5, 7.0, 51.0), Look.Batch.ALL)
-	b.solidp(Vector3(31.4, 3.5, 11.0), Vector3(0.5, 7.0, 51.0))
-	b.boxp(Look.mat("concrete", Color("8a8d8f")), Vector3(31.4, 7.12, 11.0), Vector3(0.5, 0.25, 51.0), Look.Batch.ALL)
-	for z in range(-12, 37, 4):
-		b.boxp(post, Vector3(31.77, 3.5, z), Vector3(0.22, 7.0, 0.3), Look.Batch.GROUND)
-	# 下の塗り帯と大きな看板（敷地側の面だけ）
-	b.boxp(Look.plain(Color("55797c"), 0.8), Vector3(31.69, 0.9, 11.0), Vector3(0.06, 1.8, 51.0), Look.Batch.GROUND)
-	# 塗り分けの帯（文字は書かない）
-	for bz: float in [16.0, -4.0]:
-		b.boxp(Look.plain(Color("e9dcb4"), 0.8), Vector3(31.69, 4.9, bz), Vector3(0.06, 1.7, 9.6), Look.Batch.GROUND)
-		b.boxp(Look.plain(Color("2f7d4f") if bz > 0.0 else Color("a85a3f"), 0.8), Vector3(31.73, 5.45, bz), Vector3(0.02, 0.24, 9.6), Look.Batch.GROUND)
+	_wall(b, dress, Vector3(72.6, 0, 45.6), Vector3(72.6, 0, 81.0), PI * 0.5)
+	_wall(b, dress, Vector3(87.4, 0, 35.0), Vector3(87.4, 0, 81.0), -PI * 0.5)
+	b.solidp(Vector3(31.4, 3.5, 11.0), Vector3(0.7, 7.0, 51.0))
+	for k in 5:
+		Parts.place(dress, "nishi_kabe_a" if k % 2 == 0 else "nishi_kabe_b", Vector3(31.4, 0, -9.4 + k * 10.2), PI * 0.5, false)
 
 
-static func _wall(b: Look.Batch, c: Vector3, size: Vector3) -> void:
-	var m := Look.mat("block", Color("b8af9c"))
-	var low := Look.mat("block", Color("5f8082"))
-	var cap := Look.mat("concrete", Color("bdb9b0"))
-	var along_x := size.x > size.z
-	var len := size.x if along_x else size.z
-	var th := size.z if along_x else size.x
-	b.boxp(m, c, size, Look.Batch.ALL)
-	b.solidp(c, size)
-	# 足元の青緑の塗り帯と笠木
-	var band := Vector3(len, 0.8, th + 0.04) if along_x else Vector3(th + 0.04, 0.8, len)
-	b.boxp(low, Vector3(c.x, 0.4, c.z), band, Look.Batch.GROUND)
-	var cap_count := ceili(len / 2.5)
-	var cap_length := len / cap_count
-	var cap_size := Vector3(cap_length - 0.011, 0.14, th + 0.22) if along_x else Vector3(th + 0.22, 0.14, cap_length - 0.011)
-	for k in cap_count:
-		var at := -len * 0.5 + (k + 0.5) * cap_length
-		var offset := Vector3(at, size.y * 0.5 + 0.07, 0) if along_x else Vector3(0, size.y * 0.5 + 0.07, at)
-		b.boxp(cap, c + offset, cap_size, Look.Batch.ALL)
-	# 4mごとの柱
-	var n := int(len / 4.0)
-	for k in n + 1:
-		var t := -len * 0.5 + 0.3 + k * (len - 0.6) / maxf(float(n), 1.0)
-		var psz := Vector3(0.5, size.y + 0.1, th + 0.18) if along_x else Vector3(th + 0.18, size.y + 0.1, 0.5)
-		var ppos := Vector3(c.x + t, c.y + 0.05, c.z) if along_x else Vector3(c.x, c.y + 0.05, c.z + t)
-		b.boxp(cap, ppos, psz, Look.Batch.GROUND)
-		var footing := Vector3(0.62, 0.19, th + 0.22) if along_x else Vector3(th + 0.22, 0.19, 0.62)
-		b.boxp(cap, Vector3(ppos.x, 0.095, ppos.z), footing, Look.Batch.GROUND)
-
-
-# 建物を一列に並べる。start：列の中心線の始点、dir：進む向き、yaw：正面を敷地へ向ける回転
-static func _row(dress: Node3D, nm: String, start: Vector3, dir: Vector3, end_coord: float, yaw: float, rng: RandomNumberGenerator) -> void:
-	var b := Look.Batch.new()
-	var t := 0.0
-	var pos := start
-	var limit := end_coord - (start.x if absf(dir.x) > 0.5 else start.z)
-	var idx := 0
-	while t < limit:
-		var w := rng.randf_range(9.0, 16.0)
-		if t + w > limit + 4.0:
-			break
-		var h := rng.randf_range(7.5, 13.5)
-		if rng.randf() < 0.22:
-			h = rng.randf_range(14.0, 17.5)
-		var d := 9.0
-		var back := rng.randf_range(0.0, 1.2)
-		var c := pos + dir * (t + w * 0.5)
-		# 奥行きの中心を後ろへずらす（正面を揃えすぎない）。正面はローカル+Z
-		var face_dir := Vector3(sin(yaw), 0.0, cos(yaw))
-		c -= face_dir * back
-		var at := Transform3D(Basis(Vector3.UP, yaw), c)
-		_warehouse(b, dress, at, Vector3(w, h, d), rng.randi() % 6, rng)
-		t += w + rng.randf_range(0.34, 1.48)
-		idx += 1
-	b.xf = Transform3D.IDENTITY
-	b.build(dress, nm)
-
-
-# 窓・看板・配管・屋根設備のある倉庫1棟（ローカル：正面が +Z、原点は足元の中心）
-static func _warehouse(b: Look.Batch, dress: Node3D, at: Transform3D, size: Vector3, style: int, rng: RandomNumberGenerator) -> void:
-	b.xf = at
-	var w := size.x
-	var h := size.y
-	var d := size.z
-	var hz := d * 0.5
-	var wall: Look.Tint
-	var accent: Color
-	match style:
-		0:
-			wall = Look.mat("metal", Color("9ab8b0"))
-			accent = Color("e8c24a")
-		1:
-			wall = Look.mat("metal", Color("d8c08e"))
-			accent = Color("3f6f78")
-		2:
-			wall = Look.mat("block", Color("e6dcc6"))
-			accent = Color("c0553d")
-		3:
-			wall = Look.mat("block", Color("c8806a"))
-			accent = Color("f0e6cc")
-		4:
-			wall = Look.mat("metal", Color("9aaecc"))
-			accent = Color("f0b64a")
-		_:
-			wall = Look.mat("block", Color("b4c4ae"))
-			accent = Color("d65a3c")
-	var concrete := Look.mat("concrete", Color("9a9a96"))
-	var trim := Look.plain(Color("e6e2d6"), 0.8)
-	var acc := Look.plain(accent, 0.75)
-	var dark := Look.plain(Color("3a3f44"), 0.7, 0.3)
-	const FRONT_DEPTH := 0.32
-	b.boxp(wall, Vector3(0, h * 0.5, -FRONT_DEPTH * 0.5), Vector3(w, h, d - FRONT_DEPTH), Look.Batch.GROUND)
-	b.solidp(Vector3(0, h * 0.5, 0), Vector3(w, h, d))
-	b.boxp(concrete, Vector3(0, 0.5, -FRONT_DEPTH * 0.5),
-			Vector3(w + 0.12, 1.0, d + 0.12 - FRONT_DEPTH), Look.Batch.GROUND)
-	# 軒（屋根の縁）。切妻屋根のものは三角の屋根を載せる
-	b.boxp(Look.mat("concrete", Color("85888a")), Vector3(0, h + 0.15, 0), Vector3(w + 0.5, 0.3, d + 0.5), Look.Batch.ALL)
-	var gable := style % 3 == 0 and w < 13.5
-	var roof_side := 0.0
-	if gable:
-		var rise := minf(2.4, w * 0.2)
-		b.extrude(Look.mat("metal", Color("6d7378")), Transform3D(Basis.IDENTITY, Vector3(0, h + 0.3, 0)),
-				[Vector2(-w * 0.5 - 0.3, 0.0), Vector2(w * 0.5 + 0.3, 0.0), Vector2(0.0, rise)], d + 0.5)
-	elif style == 1 or style == 4:
-		roof_side = -1.0 if style == 1 else 1.0
-		var shoulder := Vector3(w * roof_side * 0.23, h + 0.65, -0.78)
-		b.boxp(wall, shoulder, Vector3(w * 0.52, 0.7, d * 0.70), Look.Batch.GROUND)
-		b.boxp(Look.mat("metal", Color("767f83")), shoulder + Vector3(0, 0.40, 0),
-				Vector3(w * 0.52 + 0.32, 0.19, d * 0.70 + 0.36), Look.Batch.ALL)
-	# 窓の列
-	var rows := [h - 2.2]
-	if h > 10.5:
-		rows.append(h - 5.4)
-	var n := maxi(int((w - 1.6) / 2.7), 1)
-	var gap := (w - 1.6) / float(n)
-	var window_centers: Array[float] = []
+# まっすぐな塀。from から to まで。yaw：正面（会社・道の側）の向き。当たりは長い箱1つ
+static func _wall(b: Look.Batch, dress: Node3D, from: Vector3, to: Vector3, yaw: float) -> void:
+	var len := from.distance_to(to)
+	var dir := (to - from) / len
+	b.solidp((from + to) * 0.5 + Vector3(0, 1.4, 0), Vector3(absf(dir.x) * len + 0.3 * absf(dir.z), 2.8, absf(dir.z) * len + 0.3 * absf(dir.x)))
+	var n := maxi(roundi(len / 4.0), 1)
 	for k in n:
-		window_centers.append(-w * 0.5 + 0.8 + gap * (k + 0.5))
-	var window_opening := Vector2(1.7, 1.2)
-	# 窓の高さに帯が通るときは、開口の際で止める。
-	var stripe_y := h * 0.5 + 0.2
-	var stripe_left := -w * 0.5
-	for ry: float in rows:
-		if absf(stripe_y - ry) < 0.86:
-			for x: float in window_centers:
-				var stripe_right := x - 0.96
-				b.boxp(acc, Vector3((stripe_left + stripe_right) * 0.5, stripe_y, hz + 0.011),
-						Vector3(stripe_right - stripe_left, 0.5, 0.025), Look.Batch.FACADE)
-				stripe_left = x + 0.96
-	b.boxp(acc, Vector3((stripe_left + w * 0.5) * 0.5, stripe_y, hz + 0.011),
-			Vector3(w * 0.5 - stripe_left, 0.5, 0.025), Look.Batch.FACADE)
-	for ry: float in rows:
-		for x: float in window_centers:
-			var lit := rng.randf() < 0.14
-			Office._seated_window(b, trim, Look.mat("lit", Color("ffd98a")) if lit else Look.mat("glass"),
-					Vector3(x, ry, hz - 0.16), window_opening, 0.085, 0.13)
-			b.boxp(trim, Vector3(x, ry, hz - 0.15), Vector3(0.055, 1.03, 0.095), Look.Batch.ALL)
-			b.boxp(trim, Vector3(x, ry - 0.63, hz - 0.052), Vector3(1.92, 0.08, 0.15), Look.Batch.ALL)
-	# 窓列の上の外壁に、小さな社章の板をレールで取り付ける。
-	var sw := minf(w - 3.0, rng.randf_range(2.8, 4.5))
-	var sy := h - 0.88
-	var sx := rng.randf_range(-(w - sw) * 0.4, (w - sw) * 0.4)
-	var mark := Look.plain(accent.darkened(0.3), 0.8)
-	for offset: float in [-0.19, 0.19]:
-		b.boxp(dark, Vector3(sx, sy + offset, hz + 0.008), Vector3(sw - 0.17, 0.065, 0.067), Look.Batch.ALL)
-	b.boxp(Look.plain(Color("dcd7c7"), 0.8), Vector3(sx, sy, hz + 0.054),
-			Vector3(sw, 0.65, 0.033), Look.Batch.ALL)
-	b.cyl(mark, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(sx - sw * 0.5 + 0.49, sy, hz + 0.07)), 0.19, 0.008, 16)
-	for offset: float in [-0.105, 0.105]:
-		b.boxp(mark, Vector3(sx + 0.29, sy + offset, hz + 0.071), Vector3(sw - 1.41, 0.09, 0.006), Look.Batch.FACADE)
-	# 配管：縦の雨どいと軒どい
-	var px := w * 0.5 - 0.55
-	b.cylp(dark, Vector3(-px, 0.0, hz + 0.16), 0.09, h - 0.1, 8)
-	b.cylp(dark, Vector3(px, 0.0, hz + 0.16), 0.09, h - 0.1, 8)
-	b.cyl(dark, Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(-w * 0.5 - 0.2, h - 0.06, hz + 0.26)), 0.1, w + 0.4, 8)
-	# 壁の照明（足元の看板灯）
-	var lamp := Look.mat("lit", Color("ffe3a0"))
-	for lx: float in [-w * 0.3, w * 0.3]:
-		b.boxp(dark, Vector3(lx, 4.6, hz + 0.18), Vector3(0.5, 0.12, 0.3), Look.Batch.FACADE)
-		b.boxp(lamp, Vector3(lx, 4.52, hz + 0.2), Vector3(0.36, 0.05, 0.2), Look.Batch.FACADE)
-	# 荷揚げ用の梁（屋根の縁から突き出す）
-	if style % 2 == 1 and w > 10.0 and not gable:
-		var hx := rng.randf_range(-w * 0.3, w * 0.3)
-		b.boxp(dark, Vector3(hx, h + 0.55, hz + 0.3), Vector3(0.22, 0.22, 2.6), Look.Batch.ALL)
-		b.cylp(dark, Vector3(hx, h - 1.6, hz + 1.4), 0.03, 2.1, 5)
-		b.boxp(dark, Vector3(hx, h - 1.7, hz + 1.4), Vector3(0.3, 0.12, 0.3), Look.Batch.ALL)
-	if not gable:
-		_roof(b, w, h, d, rng, roof_side)
-	# 正面の面を区切って、シャッターと窓をそれぞれ壁厚の中に収める。
-	var face_z := hz - FRONT_DEPTH * 0.5
-	var band_bottom := 0.0
-	if rng.randf() < 0.7:
-		var sxx := rng.randf_range(-w * 0.25, w * 0.25)
-		band_bottom = 4.3
-		Office._window_wall(b, wall, Rect2(-w * 0.5, 0, w, band_bottom), face_z, FRONT_DEPTH,
-				[sxx], 2.02, Vector2(4.0, 3.96))
-		var shutter := SHUTTER.instantiate() as Node3D
-		shutter.name = "WarehouseShutter"
-		dress.add_child(shutter)
-		shutter.transform = at * Transform3D(Basis.from_scale(Vector3(1.21, 1.18, 0.56)),
-				Vector3(sxx, 0, hz - 0.10))
-	for k in range(rows.size() - 1, -1, -1):
-		var ry: float = rows[k]
-		var top := ry + 0.74 if k > 0 else h
-		Office._window_wall(b, wall, Rect2(-w * 0.5, band_bottom, w, top - band_bottom), face_z,
-				FRONT_DEPTH, window_centers, ry, window_opening)
-		band_bottom = top
+		var at := from + dir * (len * (k + 0.5) / n)
+		# ふつうの塀を多めに、傷んだ塀と透かしブロックを間に
+		var kind: String = ["hei_a", "hei_b", "hei_a", "hei_c", "hei_a", "hei_a", "hei_c", "hei_b"][(k * 3 + int(absf(from.x) + absf(from.z))) % 8]
+		Parts.place(dress, kind, at, yaw, false).scale.x = len / (n * 4.0)
 
 
-# 平らな屋根の上：室外機・換気口・給水タンク・アンテナ
-static func _roof(b: Look.Batch, w: float, h: float, d: float, rng: RandomNumberGenerator, raised_side: float) -> void:
-	var y := h + 0.3
-	var grey := Look.plain(Color("b8bcbc"), 0.6, 0.3)
-	var dark := Look.plain(Color("3a3f44"), 0.7, 0.3)
-	var xr := maxf(w * 0.5 - 1.4, 0.5)
-	var zr := maxf(d * 0.5 - 1.4, 0.5)
-	var origin_x := -raised_side * w * 0.27
-	var scale_x := 1.0 if raised_side == 0.0 else 0.23
-	for k in rng.randi_range(1, 3):
-		var p := Vector3(origin_x + rng.randf_range(-xr, xr) * scale_x, y, rng.randf_range(-zr, zr))
-		b.boxp(dark, p + Vector3(0, 0.10, 0), Vector3(1.63, 0.20, 1.13), Look.Batch.GROUND)
-		b.boxp(grey, p + Vector3(0, 0.54, 0), Vector3(1.5, 0.73, 1.0), Look.Batch.GROUND)
-		for x: float in [-0.37, 0.37]:
-			b.cylp(dark, p + Vector3(x, 0.906, 0), 0.28, 0.034, 12)
-	for k in rng.randi_range(1, 2):
-		var p := Vector3(origin_x + rng.randf_range(-xr, xr) * scale_x, y, rng.randf_range(-zr, zr))
-		b.cylp(grey, p, 0.17, 1.3, 8)
-		b.cylp(grey, p + Vector3(0, 1.3, 0), 0.34, 0.3, 8, 0.0)
-	if rng.randf() < 0.3:
-		var p := Vector3(origin_x + rng.randf_range(-xr, xr) * scale_x, y, rng.randf_range(-zr, zr))
-		for lx: float in [-0.7, 0.7]:
-			for lz: float in [-0.7, 0.7]:
-				b.boxp(dark, p + Vector3(lx, 0.6, lz), Vector3(0.1, 1.2, 0.1), Look.Batch.GROUND)
-		b.cylp(Look.mat("metal", Color("9aa6aa")), p + Vector3(0, 1.2, 0), 1.0, 1.8, 12)
-		b.cylp(dark, p + Vector3(0, 3.0, 0), 1.08, 0.5, 12, 0.0)
-	elif rng.randf() < 0.5:
-		var p := Vector3(origin_x + rng.randf_range(-xr, xr) * scale_x, y, rng.randf_range(-zr, zr))
-		b.cylp(dark, p, 0.03, 4.0, 5)
-		b.boxp(dark, p + Vector3(0, 3.4, 0), Vector3(1.4, 0.04, 0.04), Look.Batch.ALL)
-		b.boxp(dark, p + Vector3(0, 3.8, 0), Vector3(1.0, 0.04, 0.04), Look.Batch.ALL)
+# ---- 目じるしの建物（いつか追いつきたい所を、いつも見える所に） ----
+#   ・道の突きあたり：大手の撮影所の正門と給水塔（事務所の戸口から、道の先にまっすぐ見える）
+#   ・広場の向かい：町の名画座（会社の映画がかかる所）
+static func _landmarks(dress: Node3D) -> void:
+	Parts.place(dress, "machi_eigakan", Vector3(98.6, 0, 7.2), -PI * 0.5)
+	Parts.lamp(dress, Vector3(92.6, 4.6, 5.0), 10.0, 1.6)       # 絵看板を照らす灯り
+	Parts.lamp(dress, Vector3(92.6, 4.6, 10.0), 10.0, 1.6)
+	Parts.lamp(dress, Vector3(80.0, 3.4, 78.5), 13.0, 1.8)      # 正門
+	Parts.place(dress, "satsueijo_gate", Vector3(80.0, 0, 84.0), PI, true, false)
+	Parts.place(dress, "satsueijo_tower", Vector3(86.5, 0, 103.0), 0.4, false, false)
+	for spot: Array in [[Vector3(69.0, 0, 107.0), PI], [Vector3(97.0, 0, 109.0), PI]]:
+		Parts.place(dress, "satsueijo_hall", spot[0], spot[1], false, false)
+
+
+# 街の建物の部品（machi_…）の幅（m）。色は map_parts.gd の REPAINT で塗り替える
+const TOWN := {
+	"apart": 14.0, "zakkyo": 9.5, "koba": 15.0, "renga": 13.0, "danchi": 16.0, "kanban": 12.0,
+}
+
+
+# 建物を一列に並べる。start：列の中心線の始点、dir：進む向き、length：ここまでに入るだけ、yaw：正面を敷地へ向ける回転
+static func _town(dress: Node3D, start: Vector3, dir: Vector3, length: float, yaw: float, kinds: Array) -> void:
+	var t := 0.0
+	var face := Vector3(sin(yaw), 0.0, cos(yaw))
+	var k := 0
+	while k < 20:
+		var kind: String = kinds[k % kinds.size()]
+		var w: float = TOWN[kind]
+		if t + w > length + 0.5:
+			break
+		# 正面を、少しずつ前後にずらす
+		var back: float = [0.0, 0.7, 0.2, 1.1, 0.4][(k + int(absf(start.x))) % 5]
+		var at := start + dir * (t + w * 0.5) - face * back
+		Parts.place(dress, "machi_" + kind, at, yaw, true, true, k / kinds.size() + int(absf(start.x + start.z)) % 2)
+		t += w + [0.5, 1.2, 0.35, 0.9][k % 4]
+		k += 1
 
 
 # 遠くの高いビル（霧でかすむ）：窓の格子の絵だけ。西（撮影現場側）には置かない
@@ -503,10 +345,15 @@ static func _skyline(dress: Node3D, rng: RandomNumberGenerator) -> void:
 		var th := rng.randf_range(18.0, 34.0)
 		var td := rng.randf_range(9.0, 14.0)
 		var tint: Color = tints[rng.randi() % tints.size()]
+		var tank_box := rng.randf() < 0.6
+		var tank_at := Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)) if tank_box else Vector3.ZERO
+		# 道の突きあたりの上は空ける（大手の撮影所の給水塔を、空を背に見せる）
+		if s.z > 100.0 and s.x > 66.0 and s.x < 102.0:
+			continue
 		b.boxp(Look.mat("tower", tint), s + Vector3(0, th * 0.5, 0), Vector3(tw, th, td), Look.Batch.GROUND)
 		b.boxp(Look.plain(Color("8b8f92"), 0.8), s + Vector3(0, th + 0.2, 0), Vector3(tw + 0.4, 0.4, td + 0.4), Look.Batch.GROUND)
-		if rng.randf() < 0.6:
-			b.boxp(Look.plain(Color("a9adb0"), 0.7, 0.3), s + Vector3(rng.randf_range(-2, 2), th + 1.1, rng.randf_range(-2, 2)), Vector3(2.4, 1.4, 2.0), Look.Batch.GROUND)
+		if tank_box:
+			b.boxp(Look.plain(Color("a9adb0"), 0.7, 0.3), s + tank_at + Vector3(0, th + 1.1, 0), Vector3(2.4, 1.4, 2.0), Look.Batch.GROUND)
 	# 煙突（赤白）と給水塔：空の輪郭に変化をつける
 	var red := Look.plain(Color("b9543f"), 0.8)
 	var white := Look.plain(Color("ece6d6"), 0.8)

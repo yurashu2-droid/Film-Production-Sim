@@ -1,7 +1,7 @@
 extends Node
-## 1日目の始まり（docs/production/tutorial-cm.md）：空っぽの事務所に、代金引換の宅配の箱が落ちてくる。
+## 1日目の始まり（docs/production/tutorial-cm.md）：空っぽの事務所に、代金引換の宅配の箱が放り込まれる。
 ##   ・始まった時点の貯金は 1,000,600 コイン（ふだんの 600 ＋ 情報商材の代金 100万）
-##   ・動けるようになって少しすると、起きた所の目の前に、箱が空から落ちてくる（事務所は屋根なし）。ほこりが立ち、画面が少し揺れる
+##   ・動けるようになって少しすると、道のほうから箱が放り込まれる（雑な配達）。頭の横を越え、入口をくぐって、起きた所の目の前に落ちる。ほこりが立ち、画面が少し揺れる
 ##   ・落ちた箱は、開けるまでガタガタ動く。中からこもった声がして、ふたのすき間から青い光がもれる。
 ##     放っておくと、だんだん必死になる。みんなが離れると、いちばん近い人のほうへ跳ねてついて来る
 ##   ・箱を見て F で開けると、ふたが弾けて、代金が引き落とされる。
@@ -36,10 +36,11 @@ const LINES := [
 	"では、ついてきなさい。\nひとつずつ、教えます",
 ]
 # あいさつのあとは、features/day1_guide.gd の講師が、やる事を1つずつ教える（長ぜりふで全部を先に言わない）
-# ---- 落ちてくる ----
+# ---- 放り込まれる ----
 const DROP_WAIT := 2.2               # 動けるようになってから、箱が落ち始めるまでの秒数（空っぽの事務所を見せる間）
-const DROP_H := 11.0                 # 落ち始める高さ
-const DROP_SEC := 0.8                # 落ちるのにかかる秒数
+const DROP_FROM := Vector3(74.4, 0.6, 16.0)   # 投げ始める所（駐車場の手前。配達員は見えない）
+const DROP_PEAK := 4.0               # 弧のふくらみ。入口の上の端（高さ 2.75、z=4）と、ひさし（z=5 まで）をくぐる高さにする
+const DROP_SEC := 0.95               # 飛んでくる秒数
 const SHAKE_REACH := 14.0            # この距離までの人の画面が、落ちた拍子に揺れる
 # ---- 開けるまで、落ち着かない ----
 const URGENT_SEC := 45.0             # 落ちてからこの秒数で、いちばん必死になる
@@ -139,7 +140,7 @@ func setup() -> void:
 
 
 # 箱を届ける（ホスト。ふつうに遊ぶときは setup から、落ちてくる所から始める。確認では、ここを呼ぶ）
-#   drop：true なら、動けるようになって少ししてから、空から落ちてくる。false なら、はじめから床に置いてある
+#   drop：true なら、動けるようになって少ししてから、外から放り込まれる。false なら、はじめから床に置いてある
 func start(drop: bool = false) -> void:
 	var flow: Node = game.production
 	on = true
@@ -546,22 +547,22 @@ func _settle() -> void:
 	_pulse(0.0)
 
 
-# 空から落ちてくる（全員の画面）
+# 道のほうから放り込まれる（全員の画面）
 func _drop() -> void:
 	_await_drop = false
 	_kill_motion()
 	_moving = true
 	landed = false
 	_rest = AT
-	box.position = AT + Vector3(0.0, DROP_H, 0.0)
+	box.position = DROP_FROM
 	box.rotation = Vector3(0.0, YAW, 0.0)
 	box.visible = true
 	_set_solid(false)
 	_pulse(0.0)
-	_model.rotation = _rot0 + Vector3(0.5, 0.0, -0.35)       # 傾いたまま落ちてきて、床でまっすぐになる
-	Sfx.play("whoosh", AT + Vector3(0.0, 2.0, 0.0), -3.0)
+	_model.rotation = _rot0 + Vector3(-TAU, 0.0, -0.35)      # 前へ1回転しながら飛んできて、床でまっすぐになる
+	Sfx.play("whoosh", AT + Vector3(0.0, 2.0, 4.0), -3.0)
 	_motion = create_tween()
-	_motion.tween_property(box, "position:y", AT.y, DROP_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_motion.tween_method(_fly, 0.0, 1.0, DROP_SEC)
 	_motion.parallel().tween_property(_model, "rotation", _rot0, DROP_SEC)
 	_motion.tween_callback(_thud.bind(1.0))
 	# つぶれて、少し跳ねて、止まる
@@ -571,6 +572,11 @@ func _drop() -> void:
 	_motion.tween_property(box, "position:y", AT.y, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_motion.tween_callback(_thud.bind(0.3))
 	_motion.tween_callback(_settle)
+
+
+# 放り込まれる弧（k：0＝投げた所、1＝床）
+func _fly(k: float) -> void:
+	box.position = DROP_FROM.lerp(AT, k) + Vector3.UP * DROP_PEAK * 4.0 * k * (1.0 - k)
 
 
 # 床に当たった拍子：音・ほこり・青い光・画面の揺れ（power：1＝落ちてきた・小さいほど軽い）

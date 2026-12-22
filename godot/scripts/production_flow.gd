@@ -267,6 +267,7 @@ var _truck_exit_gate: Node3D
 var _trip_camera: Camera3D
 var _original_walls: Array[StaticBody3D] = []
 var _original_signs: Array[Label3D] = []
+var _original_floors: Array[StaticBody3D] = []
 var _warnings := [120.0, 60.0, 30.0]
 var _world_environment: Environment
 # 日替わりの廃材：廃材置き場に出るのは毎日この数だけ。残りは奥にしまってある
@@ -359,7 +360,7 @@ func setup(owner_game: Node, incremental: bool = false) -> void:
 	if incremental:
 		await get_tree().process_frame
 	var decor := Assets.decorate(_office_root, "office")
-	decor.position = Vector3(74, 0, -4)
+	decor.position = Vector3(73.4, 0, -4)
 	if incremental:
 		await get_tree().process_frame
 	for child in game.stage.get_children():
@@ -381,6 +382,8 @@ func setup(owner_game: Node, incremental: bool = false) -> void:
 			_world_environment.background_mode = Environment.BG_SKY
 		if child is StaticBody3D and child.position.y > 0.1:
 			_original_walls.append(child)
+		elif child is StaticBody3D:
+			_original_floors.append(child)
 		elif child is Label3D:
 			_original_signs.append(child)
 	# 拠点の絵作り（空・もや・色味）。空ともやを上書きするので、上の設定のあとに呼ぶ
@@ -2077,17 +2080,17 @@ func _configure_site() -> void:
 	_site_root = Node3D.new()
 	_site_root.name = "JobLocation"
 	game.add_child(_site_root)
+	# もとの灰色の箱は、当たり判定だけ使う。見た目は production_location.gd が現場ごとに作る
+	for floor_body in _original_floors:
+		floor_body.visible = false
 	for wall in _original_walls:
-		wall.visible = site == 0
+		wall.visible = false
 		for collider in wall.get_children():
 			if collider is CollisionShape3D:
 				collider.set_deferred("disabled",site != 0)
 	for sign in _original_signs:
-		sign.visible = site == 0
+		sign.visible = false
 	if site == 1:
 		var studio := Assets.decorate(_site_root,"studio")
 		studio.position = Vector3(0,0,-2)
-	elif site == 2:
-		var yard := Assets.decorate(_site_root,"yard")
-		yard.position = Vector3(10.6,0,-6)
 	Location.build(_site_root,game.font,site)

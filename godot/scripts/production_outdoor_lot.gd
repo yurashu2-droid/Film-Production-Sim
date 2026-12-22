@@ -1,5 +1,5 @@
 extends RefCounted
-## 土の空き地と、北のフェンス越しに見える工事現場。
+## 土の空き地と、北のフェンス越しに見える工事現場。西の端は、のぼれる土手（上から撮れる・夕日に向かって走れる）。
 const Look := preload("res://scripts/production_look.gd")
 const Foliage := preload("res://scripts/foliage.gd")
 const SOIL := preload("res://shaders/location_soil.gdshader")
@@ -15,12 +15,87 @@ static func build(root: Node3D) -> void:
 	ground.solidp(Vector3(-6, -0.235, -9), Vector3(68, 0.48, 78))
 	ground.boxp(Look.mat("asphalt", Color("8c8981")), Vector3(16, 0.01, 6.5), Vector3(11.8, 0.03, 17.5))
 	ground.build(root, "DirtLot")
+	_bank(root, soil)
 	_grass(root)
 	_pipes(root)
 	_construction(root)
 	_horizon(root)
 	_neighborhood(root)
 	_planting(root)
+
+
+# ---- 西の土手 ----
+# 上の道は高さ BANK_H、西のフェンスぎわ。東の斜面はどこからでも駆け上がれる（27度）。北の端も坂で、道のままのぼれる
+const BANK_H := 2.2
+const BANK_X := Vector3(-21.86, -19.1, -14.9)   # 西の端・道の端・斜面のすそ
+const BANK_Z := Vector3(-4.8, -0.4, 17.86)      # 北の坂の始まり・道の始まり・南の端
+
+
+static func bank_y(x: float, z: float) -> float:
+	var up := clampf((BANK_X.z - x) / (BANK_X.z - BANK_X.y), 0.0, 1.0)
+	var along := clampf((z - BANK_Z.x) / (BANK_Z.y - BANK_Z.x), 0.0, 1.0)
+	return BANK_H * minf(up, along)
+
+
+static func _bank(root: Node3D, soil: ShaderMaterial) -> void:
+	var land := Look.Batch.new()
+	var dirt := Look.Tint.new(soil, Color.WHITE)
+	var a := Vector3(BANK_X.x, 0.0, BANK_Z.x)
+	var b := Vector3(BANK_X.z, 0.0, BANK_Z.x)
+	var c := Vector3(BANK_X.x, BANK_H, BANK_Z.y)
+	var d := Vector3(BANK_X.y, BANK_H, BANK_Z.y)
+	var e := Vector3(BANK_X.z, 0.0, BANK_Z.z)
+	var f := Vector3(BANK_X.y, BANK_H, BANK_Z.z)
+	var g := Vector3(BANK_X.x, BANK_H, BANK_Z.z)
+	land.poly_out(dirt, [c, d, f, g], Vector3.UP)                                    # 道
+	land.poly_out(dirt, [Vector3(BANK_X.z, 0, BANK_Z.y), d, f, e], Vector3(1, 1, 0))   # 東の斜面
+	land.poly_out(dirt, [a, Vector3(BANK_X.y, 0, BANK_Z.x), d, c], Vector3(0, 1, -1))  # 北の坂
+	land.poly_out(dirt, [Vector3(BANK_X.y, 0, BANK_Z.x), b, d], Vector3(0, 1, -1))     # 北東の角
+	land.poly_out(dirt, [b, Vector3(BANK_X.z, 0, BANK_Z.y), d], Vector3(1, 1, 0))
+	land.poly_out(dirt, [e, f, g, Vector3(BANK_X.x, 0, BANK_Z.z)], Vector3.BACK)       # 南の切り口
+	land.poly_out(dirt, [a, c, g, Vector3(BANK_X.x, 0, BANK_Z.z)], Vector3.LEFT)       # フェンスの外側の切り口
+	var built := land.build(root, "RiverBank")
+	(built.get_node("Mesh") as MeshInstance3D).create_trimesh_collision()
+	var dress := Look.Batch.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	# 踏み固められた道と、斜面のコンクリートの階段（見た目だけ。足は斜面の上を歩く）
+	dress.quad_up(Look.mat("asphalt", Color("9b8f76")), -20.75, -19.55, -0.2, BANK_Z.z, BANK_H + 0.012)
+	var stone := Look.mat("concrete", Color("b4b0a2"))
+	var steps := 9
+	for k in steps:
+		var x0 := lerpf(BANK_X.z, BANK_X.y, float(k) / steps)
+		var x1 := lerpf(BANK_X.z, BANK_X.y, float(k + 1) / steps)
+		var top := BANK_H * (k + 0.62) / steps
+		dress.boxp(stone, Vector3((x0 + x1) * 0.5, top - 0.15, 5.4), Vector3(absf(x1 - x0) + 0.05, 0.3, 1.9), Look.Batch.ALL)
+	for z: float in [4.35, 6.45]:
+		dress.bar(stone, Vector3(BANK_X.z + 0.1, 0.05, z), Vector3(BANK_X.y, BANK_H + 0.05, z), 0.2, 63)
+	# 道の外側のガードレール。その向こうへは出られない（見えない壁は、フェンスの線の上に）
+	var white := Look.plain(Color("e8e5da"), 0.55, 0.15)
+	var rust := Look.plain(Color("a86f45"), 0.9)
+	for k in 10:
+		var z := 0.2 + k * 1.92
+		dress.cylp(white, Vector3(-21.55, BANK_H, z), 0.06, 0.78, 8)
+		if k % 4 == 1:
+			dress.cylp(rust, Vector3(-21.55, BANK_H, z), 0.066, 0.13, 8)
+	for y: float in [0.50, 0.68]:
+		dress.boxp(white, Vector3(-21.47, BANK_H + y, 8.84), Vector3(0.05, 0.13, 17.6), Look.Batch.ALL)
+	dress.solidp(Vector3(-21.5, BANK_H + 0.4, 8.84), Vector3(0.16, 0.8, 17.7))
+	dress.solidp(Vector3(-22.0, BANK_H + 2.6, 6.5), Vector3(0.22, 5.2, 23.0))
+	dress.solidp(Vector3(-20.0, BANK_H + 2.6, 18.0), Vector3(4.4, 5.2, 0.22))
+	# 道の上のベンチと、傾いた街灯
+	var plank := Look.mat("wood", Color("9c7a54"))
+	for k in 3:
+		dress.boxp(plank, Vector3(-21.05 + k * 0.17, BANK_H + 0.44, 11.6), Vector3(0.15, 0.05, 1.7), Look.Batch.ALL)
+	for z: float in [11.0, 12.2]:
+		dress.boxp(stone, Vector3(-20.88, BANK_H + 0.2, z), Vector3(0.44, 0.42, 0.16), Look.Batch.ALL)
+	dress.solidp(Vector3(-20.88, BANK_H + 0.22, 11.6), Vector3(0.52, 0.5, 1.7))
+	var iron := Look.plain(Color("6a7674"), 0.6, 0.3)
+	dress.bar(iron, Vector3(-21.2, BANK_H, 7.6), Vector3(-21.02, BANK_H + 4.0, 7.72), 0.1, 63)
+	dress.bar(iron, Vector3(-21.02, BANK_H + 3.95, 7.72), Vector3(-20.1, BANK_H + 4.2, 7.72), 0.07, 63)
+	dress.boxp(iron, Vector3(-19.95, BANK_H + 4.16, 7.72), Vector3(0.62, 0.12, 0.24), Look.Batch.ALL)
+	dress.boxp(Look.mat("lit", Color("ffe3a0")), Vector3(-19.95, BANK_H + 4.09, 7.72), Vector3(0.48, 0.03, 0.18), Look.Batch.ALL)
+	dress.build(root, "RiverBankDressing")
 
 
 static func _grass(root: Node3D) -> void:
@@ -33,13 +108,17 @@ static func _grass(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 132
 	# 草は外周と土管の根元へ寄せ、中央と搬入側は歩きやすい土のままにする。
-	var patches := [Vector4(-20, -2, 1.8, 14), Vector4(0, 16, 19, 1.4),
+	var patches := [Vector4(-20, -11, 1.8, 6), Vector4(-17.0, 2.0, 2.1, 6.4), Vector4(-17.0, 12.0, 2.1, 5.6), Vector4(-16.2, 7.0, 1.6, 10.0), Vector4(0, 16, 19, 1.4),
 			Vector4(-5, -16.5, 15, 1.4), Vector4(-12, -7, 4.0, 1.8),
 			Vector4(19, -11, 2.0, 3.5)]
 	for patch in patches:
 		for clump in 70:
 			var spot := Vector3(patch.x + rng.randf_range(-patch.z, patch.z), 0.02,
 					patch.y + rng.randf_range(-patch.w, patch.w))
+			spot.y += bank_y(spot.x, spot.z)
+			# 土手の道と階段の上には生やさない
+			if spot.x < BANK_X.z and spot.z > BANK_Z.x and (spot.x < BANK_X.y + 0.1 or absf(spot.z - 5.4) < 1.3):
+				continue
 			var height := rng.randf_range(0.12, 0.40)
 			var width := rng.randf_range(0.16, 0.42)
 			var color := Color("707f46").lerp(Color("a0a16a"), rng.randf())
@@ -47,6 +126,19 @@ static func _grass(root: Node3D) -> void:
 				var right := Vector3(cos(angle), 0, sin(angle))
 				batch.card(grass, spot + Vector3.UP * height * 0.5, right * width * 0.5,
 						Vector3.UP * height * 0.5, right.cross(Vector3.UP), color)
+	# 土手の草：背が高く、びっしり。道のふちと階段のわきは、よけて生える
+	for clump in 1500:
+		var z := rng.randf_range(BANK_Z.x + 0.4, BANK_Z.z - 0.2)
+		var x := rng.randf_range(BANK_X.y - 0.1, BANK_X.z + 0.7)
+		if absf(z - 5.4) < 1.25:
+			continue
+		var h := rng.randf_range(0.22, 0.62) * (0.7 + 0.5 * absf(sin(z * 0.9 + x)))
+		var w := rng.randf_range(0.28, 0.60)
+		var tint := Color("5f7a34").lerp(Color("a3a558"), rng.randf() * rng.randf_range(0.4, 1.0))
+		var turn := rng.randf() * PI
+		for angle: float in [turn, turn + 1.57]:
+			var side := Vector3(cos(angle), 0, sin(angle))
+			batch.card(grass, Vector3(x, bank_y(x, z) + h * 0.46, z), side * w * 0.5, Vector3.UP * h * 0.5, side.cross(Vector3.UP), tint)
 	batch.build(root, "LotGrass").add_to_group("location_wind_grass")
 
 
@@ -272,7 +364,7 @@ static func _house(batch: Look.Batch, wall_color: Color, roof_color: Color) -> v
 
 static func _planting(root: Node3D) -> void:
 	var batch := Look.Batch.new()
-	for p in [Vector3(-19, 0.005, -9), Vector3(-19, 0.005, 12), Vector3(17, 0.005, -14), Vector3(20, 0.005, -10)]:
+	for p in [Vector3(-19, 0.005, -9), Vector3(17, 0.005, -14), Vector3(20, 0.005, -10)]:
 		Foliage.pit(batch, p, 1.3 * 1.16)
 		var tree := Look.Batch.new()
 		tree.xf.origin = -p

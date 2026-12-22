@@ -488,11 +488,12 @@ static func _gen_concrete() -> Dictionary:
 	# 継ぎ目（端でまわり込む）
 	for edge: int in [0, 256]:
 		for im: Image in [a, hm]:
-			var c := Color(0.42, 0.42, 0.42, 1.0) if im == a else Color(0, 0, 0, 1)
-			_rect_wrap(im, edge - 2, 0, 5, s, c)
-			im.fill_rect(Rect2i(0, maxi(edge - 2, 0), s, 5 if edge > 0 else 3), c)
+			# 目地は細く、床より少しだけ暗く（太い黒だと、床に引いた線に見える）
+			var c := Color(0.60, 0.60, 0.60, 1.0) if im == a else Color(0.25, 0.25, 0.25, 1)
+			_rect_wrap(im, edge - 1, 0, 3, s, c)
+			im.fill_rect(Rect2i(0, maxi(edge - 1, 0), s, 3 if edge > 0 else 2), c)
 			if edge == 0:
-				im.fill_rect(Rect2i(0, s - 2, s, 2), c)
+				im.fill_rect(Rect2i(0, s - 1, s, 1), c)
 	var nrm := _normal_of(hm, 1.2)
 	var r := a.duplicate() as Image
 	_lift(r, 0.7)
