@@ -57,6 +57,13 @@ const NEAR := {
 		"minami": [Vector3(66, EYE, 20), Vector3(62, 1.2, 32)],
 		"mon": [Vector3(80, EYE, 24), Vector3(80, 2.0, 36.4)],
 		"ana": [Vector3(66.5, EYE, 14), Vector3(60, 1.2, 14)],
+		"ki_hiroba": [Vector3(84.0, EYE, 1.0), Vector3(89.9, 2.8, -1.6)],      # 木・茂み・草
+		"ki_yori": [Vector3(68.2, EYE, 13.0), Vector3(64.9, 2.5, 8.6)],
+		"ki_minami": [Vector3(74.0, EYE, 27.0), Vector3(68.4, 3.0, 31.8)],
+		"ue_yori": [Vector3(69.0, 1.35, 7.6), Vector3(67.4, 0.7, 5.15)],
+		"ue_minami": [Vector3(42.0, EYE, 31.6), Vector3(47.3, 0.7, 35.2)],
+		"hachi": [Vector3(67.4, 1.35, 1.6), Vector3(65.75, 0.7, 3.3)],
+		"kusa_yori": [Vector3(56.0, 1.1, 34.6), Vector3(58.6, 0.3, 37.6)],
 	},
 	"site0": {
 		"kabe_n": [Vector3(0, EYE, -1), Vector3(0, 3.2, -12)],
@@ -79,6 +86,8 @@ const NEAR := {
 		"soto_b": [Vector3(-10.5, EYE, 6), Vector3(0, 2.6, -3)],
 		"soto_c": [Vector3(8, EYE, -14), Vector3(0, 2.6, -4)],
 		"soto_d": [Vector3(0, EYE, 12.5), Vector3(0, 2.8, 0)],
+		"ki_e": [Vector3(14, EYE, 6), Vector3(25.4, 3.4, 12.0)],
+		"ki_s": [Vector3(3, EYE, 12.0), Vector3(3.0, 3.6, 21.6)],
 	},
 	"site2": {
 		"kasha_a": [Vector3(8.4, EYE, -2.6), Vector3(10.6, 1.6, -8.6)],
@@ -90,6 +99,10 @@ const NEAR := {
 		"ki_ue": [Vector3(-6.2, 2.3 + EYE, 10.4), Vector3(0, 0.6, -2)],
 		"dote": [Vector3(-9.0, EYE, 2.0), Vector3(-19.5, 2.2, 6.0)],
 		"dote_ue": [Vector3(-20.2, 2.2 + EYE, 14.0), Vector3(-4, 0.8, -4)],
+		"ki_kado": [Vector3(4.0, EYE, 9.0), Vector3(-8.0, 2.6, 17.5)],
+		"ki_n": [Vector3(-2.0, EYE, -9.0), Vector3(4.0, 2.4, -19.0)],
+		"shigemi": [Vector3(6.0, EYE, 11.0), Vector3(12.0, 0.8, 16.5)],
+		"kusa_dote": [Vector3(-12.0, 1.2, 1.0), Vector3(-17.5, 0.9, 3.0)],
 	},
 }
 var out := ""

@@ -3,7 +3,6 @@ extends RefCounted
 const Look := preload("res://scripts/production_look.gd")
 const Foliage := preload("res://scripts/foliage.gd")
 const SOIL := preload("res://shaders/location_soil.gdshader")
-const GRASS_WIND := preload("res://shaders/location_grass_wind.gdshader")
 const CAMERA_FAR := 400.0
 
 
@@ -100,11 +99,7 @@ static func _bank(root: Node3D, soil: ShaderMaterial) -> void:
 
 static func _grass(root: Node3D) -> void:
 	var batch := Look.Batch.new()
-	var grass_material := ShaderMaterial.new()
-	grass_material.shader = GRASS_WIND
-	var grass_source := Look.mat("grass").mat as StandardMaterial3D
-	grass_material.set_shader_parameter("grass_texture", grass_source.albedo_texture)
-	var grass := Look.Tint.new(grass_material)
+	var grass := Foliage.new_paint("grass")      # 突風（vfx_site_gust.gd）で倒れるので、この場所だけの材質
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 132
 	# 草は外周と土管の根元へ寄せ、中央と搬入側は歩きやすい土のままにする。
@@ -119,13 +114,7 @@ static func _grass(root: Node3D) -> void:
 			# 土手の道と階段の上には生やさない
 			if spot.x < BANK_X.z and spot.z > BANK_Z.x and (spot.x < BANK_X.y + 0.1 or absf(spot.z - 5.4) < 1.3):
 				continue
-			var height := rng.randf_range(0.12, 0.40)
-			var width := rng.randf_range(0.16, 0.42)
-			var color := Color("707f46").lerp(Color("a0a16a"), rng.randf())
-			for angle in [0.35, 1.92]:
-				var right := Vector3(cos(angle), 0, sin(angle))
-				batch.card(grass, spot + Vector3.UP * height * 0.5, right * width * 0.5,
-						Vector3.UP * height * 0.5, right.cross(Vector3.UP), color)
+			Foliage.tuft(batch, spot, rng.randf_range(0.14, 0.40), rng, 0.35, grass)
 	# 土手の草：背が高く、びっしり。道のふちと階段のわきは、よけて生える
 	for clump in 1500:
 		var z := rng.randf_range(BANK_Z.x + 0.4, BANK_Z.z - 0.2)
@@ -133,12 +122,8 @@ static func _grass(root: Node3D) -> void:
 		if absf(z - 5.4) < 1.25:
 			continue
 		var h := rng.randf_range(0.22, 0.62) * (0.7 + 0.5 * absf(sin(z * 0.9 + x)))
-		var w := rng.randf_range(0.28, 0.60)
-		var tint := Color("5f7a34").lerp(Color("a3a558"), rng.randf() * rng.randf_range(0.4, 1.0))
-		var turn := rng.randf() * PI
-		for angle: float in [turn, turn + 1.57]:
-			var side := Vector3(cos(angle), 0, sin(angle))
-			batch.card(grass, Vector3(x, bank_y(x, z) + h * 0.46, z), side * w * 0.5, Vector3.UP * h * 0.5, side.cross(Vector3.UP), tint)
+		# 枯れ草は、ところどころにかたまって生える
+		Foliage.tuft(batch, Vector3(x, bank_y(x, z) - 0.02, z), h, rng, clampf(0.35 + 0.55 * sin(z * 0.55 + x * 0.8), 0.0, 0.85), grass)
 	batch.build(root, "LotGrass").add_to_group("location_wind_grass")
 
 
@@ -368,7 +353,7 @@ static func _planting(root: Node3D) -> void:
 		Foliage.pit(batch, p, 1.3 * 1.16)
 		var tree := Look.Batch.new()
 		tree.xf.origin = -p
-		Foliage.tree(tree, p, 1.16, "street", false)
+		Foliage.tree(tree, p, 1.16, "ki_b" if p.x < 0.0 else "ki_a", false)
 		var trunk := tree.build(root, "WindTree")
 		trunk.position = p
 		trunk.add_to_group("location_wind_tree")
@@ -386,7 +371,7 @@ static func _planting(root: Node3D) -> void:
 	for i in shrubs.size():
 		var spot: Vector2 = shrubs[i]
 		var radius := 1.4 + 0.24 * (i % 4)
-		Foliage.bush(batch, Vector3(spot.x, radius * 0.63, spot.y), radius, "hedge")
+		Foliage.bush(batch, Vector3(spot.x, 0, spot.y), radius)
 	var trees := [Vector3(-27, 0, -15), Vector3(-30, 0, -5), Vector3(-27, 0, 4), Vector3(-31, 0, 13),
 			Vector3(-21, 0, 24), Vector3(-12, 0, 24), Vector3(-3, 0, 23), Vector3(7, 0, 24), Vector3(18, 0, 24),
 			Vector3(26, 0, 14), Vector3(26, 0, 3), Vector3(26, 0, -9), Vector3(25, 0, -17),
@@ -394,5 +379,5 @@ static func _planting(root: Node3D) -> void:
 			Vector3(-36, -0.15, -40), Vector3(-42, -0.15, -33), Vector3(-37, -0.15, -54),
 			Vector3(9, -0.15, -50), Vector3(-18, -0.15, 46)]
 	for i in trees.size():
-		Foliage.tree(batch, trees[i], 1.32 + 0.14 * (i % 4), "young" if i % 3 == 0 else "street")
+		Foliage.tree(batch, trees[i], 1.32 + 0.14 * (i % 4), "far", i < 16)
 	batch.build(root, "ExistingStreetTreesAndShrubs")

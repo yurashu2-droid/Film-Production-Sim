@@ -339,7 +339,7 @@ const ITEMS := [
 	{"kind": "scrap_layered_pine", "file": "S067_layered_pine_rebuilt", "label": "モミの木（張りぼて）", "size": 2.0, "mass": 7.0,
 		"tags": [], "shape": "box", "com": 0.22, "pos": Vector2(220, 232), "yaw": PI, "bag": "large"},
 	{"kind": "scrap_hedge_arch", "file": "S069_hedge_arch_rebuilt", "label": "生け垣のアーチ", "size": 2.1, "mass": 9.0,
-		"leaves": {"hide": ["Broad_leaf_midgreen", "Young_leaf_lighter_green"], "arch": [1.0, 1.52, 0.3, 0.48]},
+		"leaves": {"hide": ["Broad_leaf_midgreen", "Young_leaf_lighter_green"], "shape": "ike_arch"},
 		"tags": [], "shape": "arch", "com": 0.35, "pos": Vector2(224, 232), "yaw": PI, "bag": "large"},
 	{"kind": "scrap_scenic_pond", "file": "S071_scenic_pond", "label": "池の書割", "size": 1.9, "mass": 6.0,
 		"tags": [], "shape": "box", "com": 0.35, "pos": Vector2(228, 232), "yaw": PI, "bag": "large"},

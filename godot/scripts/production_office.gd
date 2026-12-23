@@ -306,11 +306,11 @@ static func _office(b: Look.Batch, root: Node3D) -> void:
 	b.bar(cable, Vector3(77.3, 0.03, 0.9), Vector3(78.7, 0.03, 0.4), 0.04)
 	b.boxp(P(Color("e0b43a")), Vector3(75.6, 0.026, 1.15), Vector3(0.1, 0.01, 0.8), ALL)
 	# 観葉植物
-	_plant(b, Vector3(65.75, 0, 3.3), 1.0, Color("b8643f"))
-	_plant(b, Vector3(78.3, 0, 3.3), 0.9, Color("4e777c"))
-	_plant(b, Vector3(65.8, 0, -7.3), 1.2, Color("9a7a4a"))
-	_plant(b, Vector3(69.5, 0, 4.75), 0.85, Color("b8643f"))
-	_plant(b, Vector3(74.5, 0, 4.75), 0.75, Color("d9a441"))
+	_plant(b, Vector3(65.75, 0, 3.3), 1.0, "hachi_monstera")
+	_plant(b, Vector3(78.3, 0, 3.3), 0.9, "hachi_ken")
+	_plant(b, Vector3(65.8, 0, -7.3), 1.2, "hachi_yashi")
+	_plant(b, Vector3(69.5, 0, 4.75), 0.85, "hachi_gomu")
+	_plant(b, Vector3(74.5, 0, 4.75), 0.85, "hachi_kare")      # 水をやり忘れて、残りは1枚
 	# 駐車場・廃材置き場・スタジオへ向かう矢印看板（文字は書かず、矢印の絵だけ）
 	_sign(b, root, Vector3(76.8, 0, 6.5), TEAL, 1.0, "truck")
 	_sign(b, root, Vector3(66.5, 0, 12.2), RUST, -1.0, "box")
@@ -405,11 +405,9 @@ static func _poster(b: Look.Batch, pos: Vector3, yaw: float, size: Vector2, bg: 
 	b.box(P(fg.darkened(0.25), 0.85), Transform3D(fwd, pos + fwd * Vector3(0, -size.y * 0.43, 0.014)), Vector3(size.x * 0.5, size.y * 0.025, 0.004), ALL)
 
 
-static func _plant(b: Look.Batch, pos: Vector3, s: float, pot: Color) -> void:
-	b.cylp(P(pot, 0.7), pos, 0.28 * s, 0.4 * s, 10, 0.22 * s)
+static func _plant(b: Look.Batch, pos: Vector3, s: float, kind: String) -> void:
+	Foliage.put(b, kind, pos, 0.0, s)
 	b.solidp(pos + Vector3(0, 0.2 * s, 0), Vector3(0.44, 0.4, 0.44) * s)
-	b.cylp(P(Color("3a2a20"), 0.95), pos + Vector3(0, 0.4 * s, 0), 0.22 * s, 0.02, 10)
-	Foliage.bush(b, pos + Vector3(0, 0.72 * s, 0), 0.34 * s)
 
 
 # 矢印看板。arrow：+1 で右（+x）、−1 で左を指す絵を、板の表（+z）にぴったり貼る
@@ -465,7 +463,7 @@ static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
 	_tires(b, Vector3(35.4, 0, -5.4), 3)
 	_tires(b, Vector3(36.5, 0, -4.8), 2)
 
-	_tree(b, Vector3(33.9, 0, -2.0), 1.2)
+	_tree(b, Vector3(33.9, 0, -2.0), 1.2, "ki_b")
 	b = Look.Batch.new()
 	zones.append(b)
 	# 北：事務所の裏手（ごみ置き場と資材）
@@ -485,11 +483,12 @@ static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
 	Parts.place(root, "nobori_bench", Vector3(83.0, 0, -2.1), -PI * 0.5)
 	_bin(b, Vector3(81.5, 0, -4.3))
 	Parts.place(root, "jitensha_okiba", Vector3(83.2, 0, 6.6), -PI * 0.5)
-	_planter(b, Vector3(67.6, 0, 5.15), 3.2, 9)
-	_planter(b, Vector3(76.6, 0, 5.15), 3.2, 9)
-	_tree(b, Vector3(89.6, 0, 3.6), 1.4)
-	_tree(b, Vector3(90.2, 0, -8.5), 1.2)
-	_tree(b, Vector3(64.4, 0, 8.6), 1.2)
+	_planter(b, Vector3(67.6, 0, 5.15), 3.2, "ue_hana")
+	_planter(b, Vector3(76.6, 0, 5.15), 3.2, "ue_kaiju")
+	_tree(b, Vector3(89.6, 0, 3.6), 1.4, "ki_a")
+	_tree(b, Vector3(90.2, 0, -8.5), 1.2, "ki_icho")
+	_tree(b, Vector3(64.4, 0, 8.6), 1.2, "ki_matsu")            # 監督ご自慢の松
+	Foliage.put(b, "su", Vector3(65.55, 3.80, 8.90), 0.35, 1.25)     # 松の枝に、フィルムで編んだ鳥の巣
 	# 班の照明（出しっぱなし）。書割の立てかけの横
 	_light_stand(b, Vector3(88.9, 0, -1.4), 0.5)
 	_light_stand(b, Vector3(87.7, 0, 4.6), 2.0)
@@ -507,7 +506,7 @@ static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
 	_lamp_post(Vector3(84.2, 0, 11.0), root, true)
 	_lamp_post(Vector3(70.4, 0, 33.5), root, false)
 	Parts.place(root, "nobori_bench", Vector3(71.2, 0, 30.4), PI)
-	_tree(b, Vector3(68.4, 0, 31.8), 1.5)
+	_tree(b, Vector3(68.4, 0, 31.8), 1.5, "ki_a")
 	for k in 3:
 		_crate(b, Vector3(64.6 + k * 1.05, 0.0, 33.0), Vector3(0.9, 0.7, 0.9), 0.1 * k)
 	_crate(b, Vector3(65.65, 0.7, 33.0), Vector3(0.8, 0.6, 0.8), 0.4)
@@ -518,7 +517,7 @@ static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
 	# 南：生け垣と照明、パレットとパイプ
 	for k in 5:
 		if k != 1:            # 区の入口（ward_lot.gd）の前は空ける
-			_planter(b, Vector3(36.5 + k * 5.4, 0, 35.2), 4.0)
+			_planter(b, Vector3(36.5 + k * 5.4, 0, 35.2), 4.0, "ue_naga", PI if k % 2 == 0 else 0.0)
 	_pallet_stack(b, Vector3(33.2, 0, 32.0), 0.0, 5, true)
 	_pallet_stack(b, Vector3(34.6, 0, 32.2), 0.1, 3, false)
 	_pipes(b, Vector3(58.5, 0, 33.8))
@@ -533,7 +532,7 @@ static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
 	_pallet_stack(b, Vector3(90.3, 0, 14.0), 1.57, 2, true)
 	for k in 5:
 		_drum(b, Vector3(90.6, 0, 22.5 + (k % 2) * 0.62 + (k / 2) * 0.0 + (k / 3) * 0.9), [Color("d9a441"), Color("4e777c")][k % 2])
-	_tree(b, Vector3(90.4, 0, 31.4), 1.3)
+	_tree(b, Vector3(90.4, 0, 31.4), 1.3, "ki_c")
 	_tires(b, Vector3(89.8, 0, 26.6), 3)
 	for k in 3:
 		_cone(b, Vector3(88.9, 0, 28.6 + k * 0.7))
@@ -926,7 +925,7 @@ static func _bike(b: Look.Batch, pos: Vector3, yaw: float, c: Color) -> void:
 	b.box(P(Color("c8ccce"), 0.5, 0.5), at * Transform3D(Basis.IDENTITY, Vector3(-0.5, 0.55, 0)), Vector3(0.3, 0.04, 0.3), ALL)
 
 
-static func _planter(b: Look.Batch, pos: Vector3, len: float, flowers := 0) -> void:
+static func _planter(b: Look.Batch, pos: Vector3, len: float, kind: String, yaw := 0.0) -> void:
 	var concrete := Look.mat("concrete", Color("c4bfb0"))
 	b.boxp(concrete, pos + Vector3(0, 0.216, 0), Vector3(len - 0.05, 0.432, 0.55), GROUND)
 	b.solidp(pos + Vector3(0, 0.25, 0), Vector3(len, 0.5, 0.6))
@@ -935,15 +934,12 @@ static func _planter(b: Look.Batch, pos: Vector3, len: float, flowers := 0) -> v
 		b.boxp(concrete, pos + Vector3(side * (len - 0.075) * 0.5, 0.455, 0),
 				Vector3(0.075, 0.09, 0.463), ALL)
 	b.boxp(P(Color("3a2a20"), 0.95), pos + Vector3(0, 0.436, 0), Vector3(len - 0.14, 0.019, 0.47), ALL)
-	Foliage.hedge(b, pos + Vector3(0, 0.445, 0), Vector3(len - 0.25, 0.65, 0.5), flowers)
+	Foliage.put(b, kind, pos + Vector3(0, 0.445, 0), yaw)
 
 
-static func _tree(b: Look.Batch, pos: Vector3, s: float) -> void:
-	Foliage.tree(b, pos, s)
-	# 葉は通し、幹と植えますだけを実体にする。幹の傾きは Foliage.tree と同じ seed。
-	var rng := Foliage._rng(pos)
-	var fork := pos + Vector3(rng.randf_range(-0.12, 0.12) * s, 1.6 * s, rng.randf_range(-0.12, 0.12) * s)
-	_solid_bar(b, pos + Vector3(0, 0.1 * s, 0), fork, Vector2(0.24, 0.24) * s)
+static func _tree(b: Look.Batch, pos: Vector3, s: float, kind := "street") -> void:
+	Foliage.tree(b, pos, s, kind)
+	Foliage.tree_solid(b, pos, s, kind)
 	b.solidp(pos + Vector3(0, 0.07, 0), Vector3(1.3 * s, 0.14, 1.3 * s))
 
 

@@ -144,7 +144,7 @@ static func _studio(root: Node3D) -> void:
 	Parts.place(root, "satsueijo_tower", Vector3(-28.0, 0, -31.0), 0.5, false)
 	for at: Vector3 in [Vector3(-25.0, 0, -13.0), Vector3(-25.4, 0, 12.0), Vector3(-18.0, 0, 21.5), Vector3(-9.0, 0, 22.0),
 			Vector3(3.0, 0, 21.6), Vector3(12.0, 0, 22.2), Vector3(20.0, 0, 21.4), Vector3(17.0, 0, -21.0), Vector3(25.2, 0, -8.0), Vector3(25.4, 0, 12.0)]:
-		Foliage.tree(far, at, 1.25, "street")
+		Foliage.tree(far, at, 1.25, "far")
 	far.build(root, "BacklotTrees")
 	_table(root, Vector3(10.4, 0, -4.4))
 	_bench(root, Vector3(10.4, 0, -6.4), Color("76634c"))
@@ -156,7 +156,11 @@ static func _yard(root: Node3D) -> void:
 	OutdoorLot.build(root)
 	Parts.lamp(root, Vector3(-19.95, 6.0, 7.72), 8.0, 1.6)      # 土手の街灯
 	Parts.place(root, "akichi_kasha", Vector3(10.6, 0, -8.6))
-	Parts.place(root, "akichi_ki", Vector3(-6.6, 0, 12.8), PI)
+	var big := Parts.place(root, "akichi_ki", Vector3(-6.6, 0, 12.8), PI)
+	big.get_node("Model").find_child("happa*", true, false).free()      # 葉は、ほかの木と同じ作り（風でゆれる）に替える
+	var leaves := Look.Batch.new()
+	Foliage.put(leaves, "ki_himitsu", Vector3.ZERO)
+	leaves.build(big, "Leaves")
 	_bench(root, Vector3(12.5, 0, -2.8), Color("7b684b"))
 	_parking(root, Vector3(16.0, 0, 6.5), Vector2(6, 6), Color("ded8bc"))
 

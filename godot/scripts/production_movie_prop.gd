@@ -130,18 +130,16 @@ func _build_scrap(d: Dictionary) -> void:
 	if not d.has("bag"):
 		Dump.sticker_on(self, visual)
 
-## 葉の付いた物：模型の平たい緑の部品を隠し、ゲーム内の植え込みと同じ作り（foliage.gd の葉の房）に置き換える。
-## 表（production_scrap.gd）の "leaves"：{"hide": 隠す部品の名前, "arch": [足の中心の x, 半円の中心の高さ, 太さ, 奥行きの半分]}（模型の寸法）
+## 葉の付いた物：模型の平たい緑の部品を隠し、町の植え込みと同じ作りの葉（foliage.gd の形）に置き換える。
+## 表（production_scrap.gd）の "leaves"：{"hide": 隠す部品の名前, "shape": 葉の形の名前}
 func _dress_leaves(spec: Dictionary) -> void:
 	for nm: String in spec.get("hide", []):
 		var part := visual.get_node_or_null(nm) as Node3D
 		if part:
 			part.visible = false
-	if spec.has("arch"):
-		var a: Array = spec["arch"]
-		var b := Look.Batch.new()
-		Foliage.hedge_arch(b, Vector3.ZERO, a[0], a[1], a[2], a[3])
-		b.build(visual, "Leaves")
+	var b := Look.Batch.new()
+	Foliage.put(b, spec["shape"], Vector3.ZERO)
+	b.build(visual, "Leaves")
 
 func _add_collider(shape: Shape3D, at: Vector3) -> void:
 	var collider := CollisionShape3D.new()
