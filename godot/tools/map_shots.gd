@@ -57,8 +57,25 @@ const NEAR := {
 		"minami": [Vector3(66, EYE, 20), Vector3(62, 1.2, 32)],
 		"mon": [Vector3(80, EYE, 24), Vector3(80, 2.0, 36.4)],
 		"ana": [Vector3(66.5, EYE, 14), Vector3(60, 1.2, 14)],
+		"gomi": [Vector3(66.8, EYE, -9.6), Vector3(69.8, 1.0, -13.0)],        # 事務所の裏のごみ置き場
+		"ura_shizai": [Vector3(80.6, EYE, -8.4), Vector3(83.0, 0.6, -12.6)],
+		"shushusha": [Vector3(53.4, EYE, 29.2), Vector3(47.9, 1.3, 33.4)],    # 区のゴミ収集車
+		"shushusha_ushiro": [Vector3(42.4, EYE, 29.6), Vector3(47.0, 1.3, 33.4)],
+		"fork": [Vector3(53.8, EYE, -1.4), Vector3(50.4, 1.0, -4.6)],
+		"shako": [Vector3(47.0, EYE, -3.6), Vector3(46.0, 1.4, -12.0)],
+		"shako_e": [Vector3(52.0, EYE, -6.0), Vector3(58.0, 1.4, -12.0)],
+		"yama": [Vector3(57.0, EYE, 22.0), Vector3(46.0, 1.6, 12.0)],         # 粗大ごみの山
+		"yama_nishi": [Vector3(36.0, EYE, 14.0), Vector3(48.0, 1.6, 12.0)],
+		"keitora": [Vector3(83.0, EYE, 23.4), Vector3(80.0, 1.0, 17.0)],
+		"kaimono": [Vector3(83.4, EYE, -0.2), Vector3(79.6, 1.2, -2.2)],
+		"higashi_haji": [Vector3(86.0, EYE, 18.0), Vector3(90.6, 0.8, 14.0)],
+		"higashi_minami": [Vector3(85.0, EYE, 25.0), Vector3(90.4, 1.0, 27.6)],
+		"kakiwari": [Vector3(86.6, EYE, 1.0), Vector3(91.2, 1.4, 1.6)],
+		"minami_nishi": [Vector3(38.0, EYE, 29.6), Vector3(33.6, 0.8, 33.6)],
+		"minami_naka": [Vector3(60.6, EYE, 30.0), Vector3(55.0, 0.6, 34.4)],
+		"shuseki": [Vector3(37.8, EYE, 40.6), Vector3(35.4, 0.6, 37.4)],      # 通りのゴミ集積所
+		"mon_soto": [Vector3(80.0, EYE, 44.0), Vector3(80.0, 2.0, 34.0)],
 		"ki_hiroba": [Vector3(84.0, EYE, 1.0), Vector3(89.9, 2.8, -1.6)],      # 木・茂み・草
-		"ki_yori": [Vector3(68.2, EYE, 13.0), Vector3(64.9, 2.5, 8.6)],
 		"ki_minami": [Vector3(74.0, EYE, 27.0), Vector3(68.4, 3.0, 31.8)],
 		"ue_yori": [Vector3(69.0, 1.35, 7.6), Vector3(67.4, 0.7, 5.15)],
 		"ue_minami": [Vector3(42.0, EYE, 31.6), Vector3(47.3, 0.7, 35.2)],

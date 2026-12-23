@@ -487,8 +487,6 @@ static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
 	_planter(b, Vector3(76.6, 0, 5.15), 3.2, "ue_kaiju")
 	_tree(b, Vector3(89.6, 0, 3.6), 1.4, "ki_a")
 	_tree(b, Vector3(90.2, 0, -8.5), 1.2, "ki_icho")
-	_tree(b, Vector3(64.4, 0, 8.6), 1.2, "ki_matsu")            # 監督ご自慢の松
-	Foliage.put(b, "su", Vector3(65.55, 3.80, 8.90), 0.35, 1.25)     # 松の枝に、フィルムで編んだ鳥の巣
 	# 班の照明（出しっぱなし）。書割の立てかけの横
 	_light_stand(b, Vector3(88.9, 0, -1.4), 0.5)
 	_light_stand(b, Vector3(87.7, 0, 4.6), 2.0)

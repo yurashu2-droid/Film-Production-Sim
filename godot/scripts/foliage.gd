@@ -22,8 +22,6 @@ const TRUNK := {
 	"ki_b": [[Vector3(0, 0, 0), Vector3(0.0, 2.0, 0), 0.24]],
 	"ki_c": [[Vector3(0, 0, 0), Vector3(-0.02, 1.72, 0), 0.24], [Vector3(-0.45, 0, -0.10), Vector3(-0.42, 1.17, -0.10), 0.09], [Vector3(0.45, 0, -0.10), Vector3(0.42, 1.17, -0.10), 0.09]],
 	"ki_icho": [[Vector3(0, 0, 0), Vector3(0, 1.5, 0), 0.24]],
-	"ki_matsu": [[Vector3(0, 0, 0), Vector3(0.16, 0.5, 0), 0.30], [Vector3(0.16, 0.45, 0), Vector3(0.10, 0.95, 0), 0.28], [Vector3(0.10, 0.95, 0), Vector3(-0.27, 1.6, 0), 0.26],
-			[Vector3(1.23, 0, -0.05), Vector3(1.22, 1.34, -0.05), 0.09]],
 	"ki_sugi": [[Vector3(0, 0, 0), Vector3(0, 1.2, 0), 0.26]],
 }
 static var _meshes := {}
@@ -65,12 +63,12 @@ static func put(b: Look.Batch, nm: String, pos: Vector3, yaw := 0.0, s: Variant 
 static func tree(b: Look.Batch, pos: Vector3, s: float, kind := "street", with_pit := true) -> void:
 	if with_pit:
 		pit(b, pos, 1.3 * s)
-	put(b, _pick(pos, kind), pos + Vector3(0, 0.08 * s if with_pit else 0.0, 0), _yaw(pos, kind), s)
+	put(b, _pick(pos, kind), pos + Vector3(0, 0.08 * s if with_pit else 0.0, 0), _yaw(pos), s)
 
 
 # 木の幹と支えの当たり判定（葉は通り抜ける）
 static func tree_solid(b: Look.Batch, pos: Vector3, s: float, kind := "street") -> void:
-	var turn := Basis(Vector3.UP, _yaw(pos, kind))
+	var turn := Basis(Vector3.UP, _yaw(pos))
 	for bar: Array in TRUNK[_pick(pos, kind)]:
 		var p: Vector3 = pos + turn * (bar[0] as Vector3) * s
 		var q: Vector3 = pos + turn * (bar[1] as Vector3) * s
@@ -120,9 +118,9 @@ static func _pick(pos: Vector3, kind: String) -> String:
 	return list[_rng(pos).randi() % list.size()]
 
 
-# 松は正面（+Z）のまま。ほかの木は場所ごとに向きを変える
-static func _yaw(pos: Vector3, kind: String) -> float:
-	return 0.0 if kind == "ki_matsu" else _rng(pos + Vector3(3, 0, 7)).randf() * TAU
+# 木は場所ごとに向きを変える（毎回同じ）
+static func _yaw(pos: Vector3) -> float:
+	return _rng(pos + Vector3(3, 0, 7)).randf() * TAU
 
 
 # 置き場所ごとに決まった乱数（毎回同じ形になる）

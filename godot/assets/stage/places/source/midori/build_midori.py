@@ -188,7 +188,6 @@ def leaf(m, p, d, n, L, W, shape, cb, ct, cn, ph, a, fold=.35, droop=.18, soft=.
 # ================================================================ 枝と葉（芯は無い。すき間から見えるのは、枝と奥の葉だけ）
 TAMAGO = [(0, 0), (.30, .42), (.70, .34), (1, 0)]
 KAWA = [(0, 0), (.45, .5), (1, 0)]
-HARI = [(0, .5), (1, 0)]
 
 
 def inside_pts(blobs, gap, floor=None, bite=.0):
@@ -345,13 +344,6 @@ class Ha:
         lo, hi = C[:, 2].min(), C[:, 2].max()
         for i, (p, d, n, L, W, shape, ph, fold, droop, tone) in enumerate(self.l):
             o = V(out[i])
-            if shape is HARI:
-                d = d.normalized()
-                s = d.cross(n).normalized() * W * .5
-                t = .10 + .60 * rank[i] + R.uniform(-.10, .10) + self.tone + tone
-                cn = (o.normalized() * .5 + UP * .5 + d * .5).normalized()
-                self.m.face([p - s, p + s, p + d * L], [ramp(self.cols, t - .22)] * 2 + [ramp(self.cols, t + .16)], cn, [(ph, 0), (ph, 0), (ph, 1)], [self.a[0] * .4] * 2 + [self.a[1]])
-                continue
             cn = (o.normalized() * .8 + UP * .45 + n * .35).normalized() if o.length > 1e-6 else UP
             t = .02 + .58 * rank[i] ** 1.45 + .10 * (C[i, 2] - lo) / max(hi - lo, .01) + R.uniform(-.09, .09) + self.tone + tone - self.dark * (1 - rank[i])
             h = (C[i, 2] - lo) / max(hi - lo, .01)
@@ -524,52 +516,6 @@ def ki_icho():
     e.line(tr, .2)
     B = [Blob((0, 0, 4.78), (.42, .42, .62)), Blob((0, 0, 3.90), (.72, .72, .66)), Blob((0, 0, 3.05), (.96, .96, .62)), Blob((0, 0, 2.30), (1.10, 1.10, .50))]
     crown(m, e, B, .265, .235, .27, OGI, ICHO, 5, G, start=7, pull=(0, 0, .30), most=.045, hang=.10, flat=.55, twig=.6, reach=1.3)
-
-
-def ki_matsu():
-    """庭の松：曲がった幹。枝は平たく広がり、小枝の先ごとに針の葉の束が立つ。のびた枝は竹の棒で支える"""
-    m = Mesh("ki_matsu")
-    tr = [(0, 0, 0), (.16, 0, .45), (.10, .02, .95), (-.24, .02, 1.45), (-.30, 0, 1.95), (.06, 0, 2.42), (.20, 0, 2.92), (.08, 0, 3.32)]
-    trunk(m, tr, [.21, .165, .145, .13, .115, .095, .075, .045], AKA, 8, 6, .40, .45)
-    m.tube([(1.24, .06, 0), (1.22, .05, 1.34)], [.04, .034], TAKE, 6, .04, .6)
-    m.tube([(1.00, .05, 1.33), (1.44, .05, 1.33)], [.034, .034], TAKE, 6, .04, .7)
-    m.tube([(1.22, .05, 1.26), (1.22, .05, 1.38)], .055, NAWA, 6, .05)
-    P = [((.08, 0, 3.46), (.74, .68), 7), ((.96, -.12, 2.78), (.74, .58), 6), ((-.78, .20, 2.60), (.70, .58), 5), ((-1.28, -.15, 1.98), (.78, .62), 4), ((.84, .32, 2.08), (.64, .52), 5),
-         ((.10, -.72, 2.30), (.56, .50), 5), ((1.20, .05, 1.42), (.62, .52), 2), ((-.20, .78, 1.74), (.54, .48), 3)]
-    h = Ha(m, MATSU, .30, .02, (.15, .5), .35)
-    for (c, r, k) in P:
-        c, f = V(c), V(tr[k])
-        e = Eda()
-        inn = c + (f - c) * .35 if k < 7 else c - V((0, 0, .12))
-        q = [f, f.lerp(inn, .55) + V((0, 0, .04)), V((inn.x, inn.y, c.z - .06)), c + (c - f) * V((1, 1, 0)).length * .0]
-        e.line(q, .14)
-        m.tube(q, [.070, .055, .042, .022], AKA, 6, .08, .45, ends=False)
-        goal = []                                                       # 平たい棚：ふちが少し下がる
-        for _ in range(500):
-            a, t = R.random() * 6.283, math.sqrt(R.random())
-            g = c + V((math.cos(a) * r[0] * t, math.sin(a) * r[1] * t, .10 - .16 * t * t + R.uniform(-.03, .03)))
-            if all((g - o).length > .135 for o in goal):
-                goal.append(g)
-        e.grow(goal, .105, .5, .085, (0, 0, .02), start=max(0, len(e.p) - 7))
-        e.draw(m, .010, .036, AKA, tone=.45, a=.15)
-        ends = [e.p[i] for i in e.tips()]
-        for i in range(e.given, len(e.p)):
-            if min([(e.p[i] - o).length for o in ends] or [9]) > .10:
-                ends.append(e.p[i])
-        for p in ends:
-            o = V(((p.x - c.x) / r[0], (p.y - c.y) / r[1], 0))
-            ax = (UP + o * .85 + V((R.uniform(-.2, .2), R.uniform(-.2, .2), 0))).normalized()
-            s = ax.orthogonal().normalized()
-            w = ax.cross(s)
-            ph, a0 = R.random(), R.random() * 6.28
-            for lay, (cnt, ang, ln) in enumerate(((6, 16, .27), (9, 46, .26), (10, 80, .23))):        # 立つ葉・開く葉・横へ寝る葉
-                for i in range(cnt):
-                    b = a0 + lay * .5 + 6.283 * i / cnt + R.uniform(-.25, .25)
-                    g = math.radians(ang + R.uniform(-9, 9))
-                    v = s * math.cos(b) + w * math.sin(b)
-                    d = ax * math.cos(g) + v * math.sin(g)
-                    h.add(p, d, ax * math.sin(g) - v * math.cos(g), ln * R.uniform(.82, 1.18), .042, HARI, ph, tone=(.16, .04, -.10)[lay])
-    h.draw()
 
 
 def ki_sugi():
@@ -973,47 +919,9 @@ def kusa():
         m.tube([P[2], P[2] + e * .06 + UP * .12, P[2] + e * .16 + UP * .18, P[2] + e * .27 + UP * .15], [.022, .046, .042, .010], pal("9aa04a", "c9c06a", "e6dc92"), 6, .15, .6, a=1.0)
 
 
-# ================================================================ おまけ：映画のフィルムで編んだ鳥の巣
-def su():
-    m = Mesh("su")
-    F = pal("2a2f3a", "3a4150", "4a5364")
-    for i in range(26):                                               # 輪に巻いたフィルム
-        a, z = R.random() * 6.28, R.uniform(-.05, .09)
-        r = .155 + .5 * z + R.uniform(-.02, .02)
-        l, tilt = R.uniform(.5, .95), R.uniform(-.05, .05)
-        P = [V((math.cos(a + l * t) * r, math.sin(a + l * t) * r, z + tilt * (t - .5))) for t in (0, .33, .67, 1)]
-        for p, q in zip(P, P[1:]):
-            o = V((p.x, p.y, 0)).normalized()
-            nn = (o + UP * .3).normalized()
-            m.face([p, q, q + UP * .042, p + UP * .042], ramp(F, R.uniform(.1, .9)), nn)
-            c, t = p.lerp(q, .5) + o * .004, (q - p).normalized() * .011
-            for h in (.006, .031):
-                m.face([c - t + UP * h, c + t + UP * h, c + t + UP * (h + .007), c - t + UP * (h + .007)], hexa("cfd3cc"), nn)
-    m.face([V((math.cos(i * .785) * .14, math.sin(i * .785) * .14, -.02)) for i in range(8)], F[0], UP)
-    P = [V((.13, -.13, .0)), V((.17, -.19, -.16)), V((.12, -.20, -.34)), V((.17, -.19, -.52)), V((.13, -.21, -.68))]  # たれたフィルム
-    nn = V((.5, -.8, .2)).normalized()
-    for i, (p, q) in enumerate(zip(P, P[1:])):
-        s = V((.030, .012, 0))
-        s.rotate(Matrix.Rotation(i * .5, 3, "Z"))
-        m.face([p - s, p + s, q + s, q - s], F[1 + i % 2], nn, (.2, i / 4), i * .25)
-        for f in (.2, .5, .8):
-            c = p.lerp(q, f) + V((.004, -.006, 0))
-            m.face([c - s * .55 + UP * .03, c + s * .55 + UP * .03, c + s * .55 - UP * .02, c - s * .55 - UP * .02], hexa("c98a4a"), nn, (.2, i / 4), i * .25)
-    Y, O, K = hexa("f0b83a"), hexa("e07a2c"), hexa("1f2228")          # 小鳥：まるい体。サングラス（監督のまね）
-    m.ball((0, 0, .12), .115, Y, 4, squash=(1, 1, .95))
-    m.ball((0, -.025, .265), .088, hexa("f6c74c"), 4)
-    m.face([V((-.026, -.10, .262)), V((.026, -.10, .262)), V((0, -.165, .250))], O, V((0, -.4, 1)).normalized())
-    m.face([V((-.026, -.10, .250)), V((.026, -.10, .250)), V((0, -.150, .238))], O * .8, V((0, -.6, -1)).normalized())
-    for s in (-1, 1):
-        c = V((.040 * s, -.112, .290))
-        m.face([c + V((.032 * math.cos(i * 1.047), .014 if s * math.cos(i * 1.047) > .4 else 0, .024 * math.sin(i * 1.047))) for i in range(6)], K, V((s * .2, -1, .2)).normalized())
-        m.tube([(.068 * s, -.095, .295), (.088 * s, -.01, .29)], .006, [K, K * 1.4], 4, .0)
-        leaf(m, V((.10 * s, .02, .15)), V((.25 * s, .9, -.25)), V((s, 0, .3)), .15, .11, DAEN, Y * .85, Y * .7, V((s, 0, .3)).normalized(), 0, 0, .1, .1, .2)
-    for i in range(3):
-        leaf(m, V((.012 * (i - 1), -.01, .345)), V((.3 * (i - 1), .35, 1)), V((0, -1, .3)), .07, .03, HOSO, Y, O, UP, 0, 0)
-
-
-for i, fn in enumerate((ki_a, ki_b, ki_c, ki_icho, ki_matsu, ki_sugi, ki_himitsu, shige_a, shige_b, shige_c, ue_hana, ue_naga, ue_kaiju, ike_arch, hachi_gomu, hachi_ken, hachi_monstera, hachi_yashi, hachi_kare, kusa, su)):
+# 数字は形を決める乱数の番号。形を足す・外す時も、ほかの番号は変えない（変えると、ほかの木の形まで変わる）
+for i, fn in ((0, ki_a), (1, ki_b), (2, ki_c), (3, ki_icho), (5, ki_sugi), (6, ki_himitsu), (7, shige_a), (8, shige_b), (9, shige_c), (10, ue_hana), (11, ue_naga), (12, ue_kaiju),
+              (13, ike_arch), (14, hachi_gomu), (15, hachi_ken), (16, hachi_monstera), (17, hachi_yashi), (18, hachi_kare), (19, kusa)):
     R.seed(100 + i)
     fn()
 
