@@ -5,11 +5,12 @@ extends RefCounted
 ##   ・会社の側（東。ローカル +Z）には入口が無い。金網をペンチで切った穴があり、制作班はそこから入る。
 ##     依頼を受けている間は、切った網をめくって開けておき、それ以外は元に戻して針金で留めておく（set_hole）
 ##   ・文字の看板は置かない。札は板と色の帯と絵記号（Look.picto）だけ
-##   ・外のフェンス際：ゴミ集積所（袋とカラス除けネット）と、処理券を貼った粗大ごみ
+##   ・中の棚・屋根・ごみの山・囲いと、外のフェンス際の集積所・粗大ごみは、Blender で作った部品（map_parts.gd。oki_…・yama_…・shuuseki_…・sodai_…）
 ##   ・拾ってきた廃材には、黄色い「粗大ごみ処理券」が貼ったままになっている（sticker_on）
 ## 位置はヤードのローカル座標（x：横 −15 〜 15、z：奥 −12 〜 会社の側 +12。+z が会社の側、−x が南の区道の側）
 const Look := preload("res://scripts/production_look.gd")
-const Office := preload("res://scripts/production_office.gd")
+const Parts := preload("res://scripts/map_parts.gd")
+const Foliage := preload("res://scripts/foliage.gd")
 
 const TICKET := Color("f2d23c")          # 処理券の黄色
 const TICKET_RED := Color("c8352b")
@@ -23,7 +24,6 @@ const FLAP_OPEN := 2.45                  # めくった網の開き（ラジア�
 const FLAP_TIP := 0.85                   # めくった網の先の、反り返った部分の幅
 
 static var _net_mat: ShaderMaterial
-static var _crow_mat: ShaderMaterial
 
 
 # 会社の側の門の場所（モデルの門）を、南の区道の側へ移す変換。
@@ -32,37 +32,102 @@ static func south_gate() -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-3.0, 0.0, -6.0))
 
 
-# ヤードの部品のうち、外す物（店の看板・通路の白線・コンテナの置き場の印・前の看板の柱）
+# ヤードのモデルのうち、外す物。店の看板・白線のほか、棚・屋根・ごみの山・囲いは、作り直した部品（FURNITURE・HEAPS・_fence）に替えた。
+# モデルから使うのは、砕石の地面・通路・柱の飾り・排水の格子・会社の側の金網・門だけ
+const HIDDEN := ["zone title", "zone subtitle", "zone bolt", "materials title", "materials subtitle", "materials bolt",
+		"second take salvage", "crosswalk edge", "faded aisle boundary", "aisle 5_5m clear", "aisle 3m clear", "pad stencil",
+		"container bay side marking", "container optional pad", "twistlock corner landing marker", "entry public apron",
+		"main sign timber upright",
+		"pile_", "ground scar pile", "loose ground offcut", "rooted weed blade", "reclaimed plywood back",
+		"timber rack", "reclaimed long plank", "timber bundle webbing", "pipe rack", "open end reclaimed pipe", "second layer nested pipe",
+		"metal sorting worktop", "sorting bench legs", "cut angle offcut", "metal bin", "bin front toe", "saved metal sheet",
+		"fabric ", "folded fabric", "hung canvas", "dry bay", "old corrugated canopy", "roof repaired patch", "foam",
+		"lean-to", "roof purlin", "roof longitudinal", "door ", "reclaimed door leaf", "window ", "dusty glass", "old brass knob",
+		"rear fence bay", "side fence bay", "pallet"]
+
+
 static func hidden_part(nm: String) -> bool:
-	for key: String in ["zone title", "zone subtitle", "zone bolt", "materials title", "materials subtitle", "materials bolt",
-			"second take salvage title", "second take salvage subtitle", "second take salvage bolt", "fabric rack label",
-			"crosswalk edge", "faded aisle boundary", "aisle 5_5m clear", "aisle 3m clear", "pad stencil",
-			"container bay side marking", "container optional pad", "twistlock corner landing marker", "entry public apron",
-			"main sign timber upright"]:
+	for key: String in HIDDEN:
 		if nm.contains(key):
 			return true
+	if nm.begins_with("p") and nm.contains("_"):          # 作業台の上の撮影機の細かい部品（p05_socket など）
+		return nm.get_slice("_", 0).substr(1).is_valid_int()
 	return false
 
 
-# 南の金網のうち、門にする2区画（z −9..−3）の網・桟・留め具・真ん中の柱
-static func south_opening(nm: String, box: AABB) -> bool:
-	if not nm.begins_with("side fence bay"):
-		return false
-	var c := box.get_center()
-	return c.x < 0.0 and c.z > -8.95 and c.z < -3.05
+# 置く物の表：[部品, x, z, 向き（0 で会社の側＝+z 向き）]。形と当たりは map_shapes.gd・assets/stage/places/
+const FURNITURE := [
+	["oki_yane_e", 9.5, 5.75, 0.0], ["oki_yane_n", 0.75, -9.0, 0.0],            # 屋根2つ（発泡スチロールの小物・戸と窓）
+	["oki_tana_ki", -10.0, 6.25, 0.0], ["oki_tana_kan", -10.0, -6.75, 0.0],     # 木の棚・管の棚
+	["oki_sagyou", -10.0, -4.35, 0.0], ["oki_nuno", -5.55, 0.85, 0.0],          # 作業台・幕かけ
+	["paretto_kara", -5.4, 6.5, 0.05], ["paretto_ni", -5.1, -8.2, 0.1],
+	# 会社の側の金網の外：集積所と、処理券を貼った粗大ごみ（テレビは _tv）
+	["shuuseki_b", -11.4, 12.88, 0.0], ["shuuseki_a", 10.0, 12.88, 0.0],
+	["sodai_matto", 5.6, 12.2, 0.0], ["sodai_sentaku", 7.3, 12.95, -0.15],
+	["sodai_sofa", 12.7, 12.75, 0.08], ["sodai_jitensha", 14.6, 13.7, 0.35],
+]
+# ごみの山：[部品, x, z, 向き, 大きさ]。前と同じ場所と広さ（廃材の置き場所 production_yard_slots.gd をふさがない）。見せ場は通路と穴の側へ
+const HEAPS := [
+	["yama_happo", -5.63, 10.05, 0.8, 1.05], ["yama_hako", -9.88, 1.68, 0.6, 1.15], ["yama_kuzu", 9.75, 0.98, -0.8, 1.0],
+	["yama_happo", 7.7, 6.2, -1.2, 0.8], ["yama_kuzu", -12.3, -10.05, 0.8, 1.1], ["yama_ita", 6.18, -7.3, -0.5, 0.95],
+	["yama_fukuro", -5.68, -10.4, 0.2, 0.92], ["yama_ita", -10.36, -9.67, 0.5, 0.8], ["yama_ita", -11.4, 10.06, 0.9, 1.05],
+	["yama_fukuro", -8.11, 10.37, 0.5, 0.72], ["yama_hako", 6.24, -9.2, -0.4, 0.74], ["yama_fukuro", -12.18, 1.1, 1.3, 1.1],
+	["yama_hako", 5.13, 0.85, -0.9, 0.92], ["yama_ita", 7.67, 4.67, -1.0, 0.8], ["yama_kuzu", -11.78, 3.02, 1.2, 0.8],
+	["yama_fukuro", 7.18, 0.6, -0.6, 0.85], ["yama_hako", -8.47, -10.6, 0.2, 0.68], ["yama_ita", 11.82, 0.8, -0.7, 0.9],
+	["yama_kuzu", -9.4, 9.7, 0.6, 0.7],
+]
 
 
 static func build(root: Node3D, xf: Transform3D) -> void:
+	var things := Node3D.new()
+	things.name = "DumpFurniture"
+	things.transform = xf
+	root.add_child(things)
+	for row: Array in FURNITURE:
+		Parts.place(things, row[0], Vector3(row[1], 0, row[2]), row[3])
+	for row: Array in HEAPS:
+		Parts.place(things, row[0], Vector3(row[1], 0, row[2]), row[3], true, true, 0, row[4])
+	_fence(things)
+	Parts.lamp(things, Vector3(9.5, 2.4, 6.4), 6.5, 1.0)          # 屋根の下の電球
+	Parts.lamp(things, Vector3(0.6, 2.5, -8.0), 6.0, 0.9)
+	Parts.lamp(things, Vector3(-10.0, 1.9, -4.0), 3.5, 0.7)       # 作業台の電気スタンド
 	var b := Look.Batch.new()
 	b.xf = xf
-	_bay_signs(b)
-	_collection_point(b, root, xf, Vector3(-11.4, 0, 12.95), 9)
-	_collection_point(b, root, xf, Vector3(10.6, 0, 12.95), 6)
-	_junk(b)
+	_weeds(b)
+	crt_tv(b, Transform3D(Basis(Vector3.UP, 0.25), Vector3(-8.9, 0.0, 13.15)), true)      # ブラウン管テレビ（集積所の横、少し斜め）
 	_front_notice(b, root, xf)
 	b.build(root, "DumpDressing")
 	_south_entrance(root, xf)
 	_front_fence(root, xf)
+
+
+# 囲い：古い波板・戸・看板の寄せ集め。3 m の板を並べる（板の柱は、板の −x の端に付いている）。内側がこちら（+Z）を向く。
+# 奥（z −12）、南の区道の側（x −15。門の2枚ぶんは空ける）、北の側（x +15）
+static func _fence(things: Node3D) -> void:
+	var kinds := ["oki_saku_a", "oki_saku_b", "oki_saku_a", "oki_saku_c", "oki_saku_a", "oki_saku_a", "oki_saku_b"]
+	for k in 10:
+		Parts.place(things, kinds[(k + 2) % 7], Vector3(-13.5 + k * 3.0, 0, -12.0))
+	for k in 8:
+		var z := -10.5 + k * 3.0
+		if k != 1 and k != 2:
+			Parts.place(things, kinds[(k * 2 + 1) % 7], Vector3(-15.0, 0, z), PI * 0.5)
+		Parts.place(things, kinds[(k + 4) % 7], Vector3(15.0, 0, z), -PI * 0.5)
+
+
+# 囲いの根もとと、棚の足もとの雑草
+static func _weeds(b: Look.Batch) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 909
+	for k in 44:
+		var p := Vector3(rng.randf_range(-14.6, 14.6), 0, -11.75)
+		match k % 4:
+			1:
+				p = Vector3(-14.75, 0, rng.randf_range(-2.5, 11.5))
+			2:
+				p = Vector3(14.75, 0, rng.randf_range(-11.5, 11.5))
+			3:
+				p = Vector3(rng.randf_range(-14.5, -3.2), 0, 11.8)
+		Foliage.tuft(b, p, rng.randf_range(0.16, 0.36), rng, rng.randf() * 0.7)
 
 
 # ---- 本当の入口（南の区道の側）：門の鎖と南京錠、区の看板、防犯カメラ ----
@@ -287,18 +352,6 @@ static func set_hole(root: Node3D, open: float) -> void:
 
 # ---- 札（文字なし。板と色の帯と絵記号） ----
 
-# 分別の札（店の「01 / TIMBER」などの代わり。板と金具はそのまま使う）。色の帯で分ける
-static func _bay_signs(b: Look.Batch) -> void:
-	for s: Array in [[Vector3(-10.0, 2.95, 5.2), Color("8a5a32")],
-			[Vector3(-10.0, 2.95, -6.1), Color("3b6ea5")],
-			[Vector3(0.75, 3.0, -6.85), Color("d0782e")],
-			[Vector3(9.5, 2.8, 8.5), Color("4e9a8a")],
-			[Vector3(-5.5, 2.88, 0.95), Color("8a5a8f")]]:
-		var c: Vector3 = s[0]
-		b.boxp(Look.plain(Color("f4f2ea"), 0.6), c, Vector3(2.5, 0.62, 0.03), Look.Batch.ALL)
-		b.boxp(Look.plain(s[1], 0.6), c + Vector3(0, 0.0, 0.017), Vector3(2.5, 0.3, 0.01), Look.Batch.ALL)
-		b.boxp(Look.plain(GREEN, 0.6), c + Vector3(0, 0.25, 0.017), Vector3(2.5, 0.08, 0.01), Look.Batch.ALL)
-
 
 # 会社の側の金網の札：進入禁止の絵（穴の左の、切られていない網に、針金で四隅を留める）
 static func _front_notice(b: Look.Batch, root: Node3D, xf: Transform3D) -> void:
@@ -311,13 +364,6 @@ static func _front_notice(b: Look.Batch, root: Node3D, xf: Transform3D) -> void:
 	Look.picto(root, xf * Transform3D(Basis.IDENTITY, p + Vector3(0, -0.04, 0.0068)), "no_entry", Vector2(0.32, 0.32))
 
 
-# ---- ゴミ集積所（フェンスの外。袋の山とカラス除けネット、収集日の札） ----
-
-# 区道に面したゴミ集積所（ワールド座標。札は塀の面 wall_z に、南向きに貼る）
-static func street_point(b: Look.Batch, root: Node3D, at: Vector3, wall_z: float) -> void:
-	_collection_point(b, root, Transform3D.IDENTITY, at, 8, wall_z)
-
-
 # 金網フェンスの網（ひし形。遠くでも透けて消えない）
 static func net_mat() -> ShaderMaterial:
 	if _net_mat == null:
@@ -328,96 +374,6 @@ static func net_mat() -> ShaderMaterial:
 # 溶接金網（縦長の格子。ヤードのモデルの金網に合わせる）
 static func grid_mat() -> ShaderMaterial:
 	return Look.chain_link(Vector2(0.05, 0.2), 0.005, false)
-
-
-static func _crow_net() -> ShaderMaterial:
-	if _crow_mat == null:
-		_crow_mat = Look.chain_link(Vector2(0.045, 0.045), 0.0025, false)
-	return _crow_mat
-
-
-static func _collection_point(b: Look.Batch, root: Node3D, xf: Transform3D, at: Vector3, bags: int, sign_z := 12.06) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(Vector2i(roundi(at.x * 10.0), roundi(at.z * 10.0)))
-	var spots: Array = []
-	for k in bags:
-		var row := k % 3
-		var col := k / 3
-		var p := at + Vector3(-1.1 + col * 0.72 + rng.randf_range(-0.12, 0.12), 0.0, -0.35 + row * 0.42 + rng.randf_range(-0.08, 0.08))
-		if k >= bags - 2:
-			p.y = 0.42             # 上に積んだ袋
-			p.x -= 0.3
-		spots.append(p)
-	var peaks: Array[Vector3] = []
-	for k in spots.size():
-		peaks.append(_bag(b, spots[k], rng, [Color("e6eef2"), Color("f0dc84"), Color("d9e4ea")][k % 3]))
-	_drape_net(b, peaks, at.y)
-	# 収集日の札（フェンスに結び付けた）。緑の帯と、ごみ袋の絵
-	var s := Vector3(at.x + 0.1, 1.35, sign_z)
-	b.boxp(Look.plain(Color("f4f2ea"), 0.6), s, Vector3(0.95, 0.62, 0.02), Look.Batch.ALL)
-	b.boxp(Look.plain(GREEN, 0.6), s + Vector3(0, 0.23, 0.012), Vector3(0.95, 0.16, 0.01), Look.Batch.ALL)
-	Look.picto(root, xf * Transform3D(Basis.IDENTITY, s + Vector3(0, -0.06, 0.0105)), "bag", Vector2(0.36, 0.36))
-
-
-# ゴミ袋：ふくらんだ袋と、上の結び目
-static func _bag(b: Look.Batch, p: Vector3, rng: RandomNumberGenerator, c: Color) -> Vector3:
-	# 中身で角ばった、地面でつぶれた袋。上をしぼって結んである
-	var r := rng.randf_range(0.27, 0.35)
-	var bag := Look.plain(c.darkened(rng.randf_range(0.0, 0.08)), 0.22)
-	var c0 := p + Vector3(0, r * 0.72, 0)
-	b.lump(bag, c0, Vector3(r * 1.12, r * 0.76, r * 1.02), c0 - Vector3(0, r * 0.5, 0), rng, 0.3, 6, 10, 0.32)
-	# 袋のふくらみごとに当てる。山全体やネットの下の隙間は埋めない。
-	b.solidp(c0, Vector3(r * 1.72, r * 1.45, r * 1.6))
-	var neck := c0 + Vector3(rng.randf_range(-0.05, 0.05), r * 0.72, rng.randf_range(-0.04, 0.04))
-	b.lump(bag, neck, Vector3(0.09, 0.11, 0.09), neck - Vector3(0, 0.1, 0), rng, 0.15, 4, 6, 0.15)
-	var top := neck + Vector3(0, 0.1, 0)
-	b.lump(bag, top, Vector3(0.05, 0.045, 0.05), top, rng, 0.1, 4, 6, 0.1)
-	for s: float in [-1.0, 1.0]:
-		b.box(bag, Transform3D(Basis(Vector3.BACK, s * 0.9 + rng.randf_range(-0.25, 0.25)), top + Vector3(s * 0.08, 0.05, 0)), Vector3(0.15, 0.025, 0.06), Look.Batch.ALL)
-	return top + Vector3(0, 0.10, 0)
-
-
-static func _drape_net(b: Look.Batch, peaks: Array[Vector3], ground: float) -> void:
-	var first := Vector2(peaks[0].x, peaks[0].z)
-	var bounds := Rect2(first, Vector2.ZERO)
-	for p: Vector3 in peaks:
-		bounds = bounds.expand(Vector2(p.x, p.z))
-	bounds = bounds.grow(0.57)
-	var net := Look.Tint.new(_crow_net(), Color("2f6fd0"))
-	var hem := Look.plain(Color("315b93"), 0.78)
-	var normal := b.xf.basis.y
-	var axes := [b.xf.basis.x, b.xf.basis.z]
-	const COLS := 14
-	const ROWS := 10
-	var previous: Array[Vector3] = []
-	for row in ROWS + 1:
-		var line: Array[Vector3] = []
-		for col in COLS + 1:
-			var p := bounds.position + bounds.size * Vector2(float(col) / COLS, float(row) / ROWS)
-			var height := ground + 0.023
-			for peak: Vector3 in peaks:
-				var distance := p.distance_to(Vector2(peak.x, peak.z))
-				height = maxf(height, lerpf(ground + 0.023, peak.y, 1.0 - smoothstep(0.21, 0.53, distance)))
-			line.append(Vector3(p.x, height, p.y))
-			if col > 0:
-				if row == 0 or row == ROWS:
-					b.bar(hem, line[col - 1], line[col], 0.012, Look.Batch.ALL)
-				if row > 0:
-					b.poly_out(net, [b.xf * previous[col - 1], b.xf * line[col - 1], b.xf * line[col]], normal, axes)
-					b.poly_out(net, [b.xf * previous[col - 1], b.xf * line[col], b.xf * previous[col]], normal, axes)
-		if row > 0:
-			b.bar(hem, previous[0], line[0], 0.012, Look.Batch.ALL)
-			b.bar(hem, previous[COLS], line[COLS], 0.012, Look.Batch.ALL)
-		previous = line
-
-
-# ---- 粗大ごみ（処理券つき）：テレビ・洗濯機・マットレス・ソファ・自転車 ----
-
-static func _junk(b: Look.Batch) -> void:
-	var dark := Look.plain(Color("3a3d40"), 0.5)
-	# ブラウン管テレビ（集積所の横、少し斜め）
-	crt_tv(b, Transform3D(Basis(Vector3.UP, 0.25), Vector3(-8.9, 0.0, 13.15)), true)
-	_junk_rest(b, dark)
 
 
 # ブラウン管テレビ（原点は底のまん中、＋Z が画面の側）。事務所に置く1台も、同じ作り（features/opening_movie.gd）。
@@ -475,95 +431,6 @@ static func crt_tv(b: Look.Batch, tv: Transform3D, ticket: bool) -> void:
 		b.bar(Look.plain(Color("c8ccce"), 0.3, 0.8), ant, tv * Vector3(0.05 + s * 0.28, 0.98, -0.12), 0.012)
 	if ticket:
 		_ticket(b, tv * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(-0.17, 0.562, 0.08)))
-
-
-static func _junk_rest(b: Look.Batch, dark: Look.Tint) -> void:
-	# 縦型の洗濯機（フタが半開き）
-	var wm := Transform3D(Basis(Vector3.UP, -0.15), Vector3(8.4, 0.0, 13.1))
-	var enamel := Look.plain(Color("e9ebea"), 0.42)
-	var trim := Look.plain(Color("c3cccb"), 0.48)
-	# 空洞のある上部と、薄い鉄板を折った箱。フタの下に洗濯槽が見える。
-	for side: float in [-1.0, 1.0]:
-		var side_at := wm * Transform3D(Basis.IDENTITY, Vector3(side * 0.265, 0.45, 0))
-		b.box(enamel, side_at, Vector3(0.05, 0.8, 0.58), Look.Batch.ALL)
-		b.solid(side_at, Vector3(0.05, 0.8, 0.58))
-	for side: float in [-1.0, 1.0]:
-		var face_at := wm * Transform3D(Basis.IDENTITY, Vector3(0, 0.45, side * 0.265))
-		b.box(enamel, face_at, Vector3(0.48, 0.8, 0.05), Look.Batch.ALL)
-		b.solid(face_at, Vector3(0.48, 0.8, 0.05))
-	b.box(trim, wm * Transform3D(Basis.IDENTITY, Vector3(0, 0.09, 0)), Vector3(0.53, 0.14, 0.53), Look.Batch.ALL)
-	b.solid(wm * Transform3D(Basis.IDENTITY, Vector3(0, 0.09, 0)), Vector3(0.53, 0.14, 0.53))
-	b.cyl(dark, wm * Transform3D(Basis.IDENTITY, Vector3(0, 0.61, 0)), 0.213, 0.024, 24)
-	var basin := Look.plain(Color("687074"), 0.54, 0.48)
-	var tub := b.xf * wm
-	for k in 24:
-		var angle := TAU * k / 24.0
-		var next_angle := TAU * (k + 1) / 24.0
-		var a := Vector3(cos(angle), 0, sin(angle))
-		var d := Vector3(cos(next_angle), 0, sin(next_angle))
-		var top_a := a * 0.219 + Vector3.UP * 0.871
-		var top_d := d * 0.219 + Vector3.UP * 0.871
-		var rim_a := a * (0.289 / maxf(absf(a.x), absf(a.z))) + Vector3.UP * 0.847
-		var rim_d := d * (0.289 / maxf(absf(d.x), absf(d.z))) + Vector3.UP * 0.847
-		b.poly_out(trim, [tub * rim_a, tub * rim_d, tub * top_d, tub * top_a], tub.basis.y)
-		b.poly_out(basin, [tub * top_a, tub * top_d, tub * (d * 0.213 + Vector3.UP * 0.63),
-				tub * (a * 0.213 + Vector3.UP * 0.63)], tub.basis * -(a + d))
-	b.box(trim, wm * Transform3D(Basis.IDENTITY, Vector3(0, 0.95, -0.22)), Vector3(0.58, 0.12, 0.14), Look.Batch.ALL)
-	b.solid(wm * Transform3D(Basis.IDENTITY, Vector3(0, 0.95, -0.22)), Vector3(0.58, 0.12, 0.14))
-	b.box(dark, wm * Transform3D(Basis.IDENTITY, Vector3(-0.12, 1.015, -0.22)), Vector3(0.16, 0.015, 0.06), Look.Batch.ALL)
-	for x: float in [0.08, 0.17]:
-		b.cyl(Look.plain(Color("5a797d"), 0.42), wm * Transform3D(Basis.IDENTITY, Vector3(x, 1.015, -0.22)), 0.025, 0.012, 10)
-	var lid := wm * Transform3D(Basis(Vector3.RIGHT, -0.65), Vector3(0, 1.105, 0.007))
-	for x: float in [-0.18, 0.18]:
-		b.box(trim, wm * Transform3D(Basis.IDENTITY, Vector3(x, 0.997, -0.17)), Vector3(0.078, 0.055, 0.096), Look.Batch.ALL)
-		b.cyl(basin, wm * Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(x - 0.038, 1.027, -0.158)),
-				0.021, 0.076, 12)
-	b.box(enamel, lid, Vector3(0.5, 0.035, 0.44), Look.Batch.ALL)
-	b.solid(lid, Vector3(0.5, 0.035, 0.44))
-	b.box(trim, lid * Transform3D(Basis.IDENTITY, Vector3(0, 0.022, 0.16)), Vector3(0.19, 0.015, 0.035), Look.Batch.ALL)
-	for x: float in [-0.22, 0.22]:
-		for zz: float in [-0.22, 0.22]:
-			b.box(dark, wm * Transform3D(Basis.IDENTITY, Vector3(x, 0.025, zz)), Vector3(0.07, 0.05, 0.07), Look.Batch.ALL)
-	_ticket(b, wm * Transform3D(Basis.IDENTITY, Vector3(-0.14, 0.62, 0.292)))
-	# マットレス（フェンスに立てかけた。縞の布）
-	var mt := Transform3D(Basis(Vector3.RIGHT, -0.18), Vector3(5.6, 0.92, 12.42))
-	b.box(Look.plain(Color("e8e1cf"), 0.95), mt, Vector3(1.0, 1.85, 0.2), Look.Batch.ALL)
-	b.solid(mt, Vector3(1.0, 1.85, 0.2))
-	for k in 6:
-		b.box(Look.plain(Color("9fb4c4"), 0.95), mt * Transform3D(Basis.IDENTITY, Vector3(-0.375 + k * 0.15, 0, 0.101)), Vector3(0.05, 1.85, 0.005), Look.Batch.ALL)
-	b.box(Look.plain(Color("c9b48a"), 0.95), mt * Transform3D(Basis.IDENTITY, Vector3(0.18, -0.3, 0.104)), Vector3(0.36, 0.28, 0.003), Look.Batch.ALL)
-	_ticket(b, mt * Transform3D(Basis.IDENTITY, Vector3(-0.25, 0.55, 0.106)))
-	# 二人がけのソファ（座面のクッションが1つ無い）
-	var sf := Transform3D(Basis(Vector3.UP, 0.1), Vector3(12.3, 0.0, 12.85))
-	var cloth := Look.plain(Color("6f8a6a"), 0.95)
-	b.box(cloth, sf * Transform3D(Basis.IDENTITY, Vector3(0, 0.22, 0)), Vector3(1.5, 0.3, 0.8), Look.Batch.ALL)
-	b.solid(sf * Transform3D(Basis.IDENTITY, Vector3(0, 0.22, 0)), Vector3(1.5, 0.3, 0.8))
-	b.solid(sf * Transform3D(Basis.IDENTITY, Vector3(0, 0.55, -0.32)), Vector3(1.5, 0.66, 0.18))
-	# 台輪と短い木脚で床へ接続。無くなったクッションの下には座枠が残る。
-	var wood := Look.mat("wood", Color("534335"))
-	for x: float in [-0.58, 0.58]:
-		for zz: float in [-0.27, 0.27]:
-			b.box(wood, sf * Transform3D(Basis.IDENTITY, Vector3(x, 0.055, zz)), Vector3(0.09, 0.11, 0.09), Look.Batch.ALL)
-	for k in 4:
-		b.box(wood, sf * Transform3D(Basis.IDENTITY, Vector3(0.13 + k * 0.12, 0.385, 0.05)), Vector3(0.045, 0.045, 0.56), Look.Batch.ALL)
-	b.box(cloth, sf * Transform3D(Basis.IDENTITY, Vector3(0, 0.55, -0.32)), Vector3(1.5, 0.66, 0.18), Look.Batch.ALL)
-	for s: float in [-1.0, 1.0]:
-		var arm := sf * Transform3D(Basis.IDENTITY, Vector3(s * 0.68, 0.45, 0.02))
-		b.extrude(cloth, arm, [Vector2(-0.08, -0.25), Vector2(0.08, -0.25), Vector2(0.08, 0.19), Vector2(0.045, 0.25), Vector2(-0.045, 0.25), Vector2(-0.08, 0.19)], 0.8)
-		b.solid(arm, Vector3(0.16, 0.5, 0.8))
-		b.bar(Look.plain(Color("82977d"), 0.95), sf * Vector3(s * 0.68, 0.7, -0.31), sf * Vector3(s * 0.68, 0.7, 0.35), 0.012)
-	b.box(Look.plain(Color("7d977a"), 0.95), sf * Transform3D(Basis(Vector3.BACK, 0.05), Vector3(-0.32, 0.44, 0.05)), Vector3(0.58, 0.14, 0.62), Look.Batch.ALL)
-	b.solid(sf * Transform3D(Basis(Vector3.BACK, 0.05), Vector3(-0.32, 0.44, 0.05)), Vector3(0.58, 0.14, 0.62))
-	# 座面の縁の縫い目と、背クッションの分割。布の色差は面単位に絞る。
-	for zz: float in [-0.25, 0.35]:
-		b.bar(Look.plain(Color("92a28a"), 0.95), sf * Vector3(-0.6, 0.5, zz), sf * Vector3(-0.04, 0.5, zz), 0.012)
-	for x: float in [-0.32, 0.32]:
-		b.box(Look.plain(Color("7d9375"), 0.95), sf * Transform3D(Basis(Vector3.RIGHT, -0.08), Vector3(x, 0.66, -0.209)), Vector3(0.58, 0.37, 0.06), Look.Batch.ALL)
-	_ticket(b, sf * Transform3D(Basis.IDENTITY, Vector3(-0.4, 0.62, -0.225)))
-	# さびた自転車（タイヤの空気が抜けている）
-	var bike := Transform3D(Basis(Vector3.UP, 0.12), Vector3(14.2, 0.0, 12.75))
-	Office._bike(b, bike.origin, 0.12, Color("8a6a4a"))
-	_ticket(b, bike * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(-0.5, 0.575, 0.0)))
 
 
 # 粗大ごみ処理券（黄色い紙。at の +Z が表）。文字は書かず、赤い帯だけ

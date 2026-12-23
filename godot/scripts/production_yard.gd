@@ -2,7 +2,7 @@ extends RefCounted
 # 会社の拠点に置く「廃材置き場」と、まわりの景色。
 #   ・ユーザー作成の廃材置き場（L01）とコンテナ（L03）を、そのままの形で置く
 #   ・部品が千個以上あるので、同じ材質どうしを1つにまとめて描画を軽くする
-#   ・歩ける床・囲い・棚など大きい物にだけ当たり判定を付ける（細かい廃材は素通り）
+#   ・モデルから使うのは、地面・通路・会社の側の金網・門だけ。棚・屋根・ごみの山・囲いは作り直した部品（dump_dressing.gd）
 #   ・拠点のまわりを倉庫と塀で囲み、地平線が見えないようにする
 
 const Slots := preload("res://scripts/production_yard_slots.gd")
@@ -50,7 +50,7 @@ static func build(parent: Node3D) -> Node3D:
 		_yard_ground(src)
 		# 門（扉・柱・蝶番）は、会社の側から南の区道の側へ移す。会社の側は、金網をペンチで切った穴（dump_dressing.gd）
 		# 店の看板と通路の白線は外し、となりの区の粗大ごみ置き場に見せる
-		_place(root, _merge(src, func(nm: String, box: AABB) -> bool: return not nm.begins_with("gate") and not Dump.hidden_part(nm) and not Dump.south_opening(nm, box), 0.9), xform())
+		_place(root, _merge(src, func(nm: String, _box: AABB) -> bool: return not nm.begins_with("gate") and not Dump.hidden_part(nm), 0.9), xform())
 		_gate(root, src)
 		src.free()
 	if ResourceLoader.exists(CONTAINER_PATH):

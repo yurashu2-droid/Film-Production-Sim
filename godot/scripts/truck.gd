@@ -4,6 +4,7 @@ extends "res://scripts/prop.gd"
 
 # 道路とキャラクターに対して存在感を出す。見た目・荷台・当たり判定を同じ倍率に揃える。
 const VEHICLE_SCALE := 1.55
+const Parts := preload("res://scripts/map_parts.gd")
 var _travel_state := -1
 var _cargo_panels: Array = []
 
@@ -80,6 +81,7 @@ func _setup_kei() -> void:
 	var tail: Node3D = visual.find_child("TAILGATE_HINGE_X", true, false)
 	if tail:
 		tail.rotate_object_local(Vector3.RIGHT, -PI * 0.5)
+	Parts.place(visual, "kei_kazari", Vector3.ZERO, 0.0, false)      # 屋根の飾りと、口ひげ・テープ（屋根の当たりは _rebuild_shapes）
 
 
 func _setup_van() -> void:
@@ -508,6 +510,7 @@ func _rebuild_shapes() -> void:
 	else:
 		_box(Vector3(0, 0.88, 1.0), Vector3(1.7, 1.76, 1.45))
 		_box(Vector3(0, 0.44, -0.72), Vector3(1.5, 0.44, 1.95))
+		_box(Vector3(0, 2.03, 0.78), Vector3(1.2, 0.56, 0.98))      # 屋根の飾り（kei_kazari）
 	_build_cargo_walls()
 
 

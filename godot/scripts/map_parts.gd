@@ -24,7 +24,8 @@ static func has(part: String) -> bool:
 	return Shapes.TABLE.has(part)
 
 
-static func place(parent: Node3D, part: String, at: Vector3, yaw := 0.0, solid := true, shadow := true, look := 0) -> Node3D:
+# size：大きさ（当たり判定も合わせる）
+static func place(parent: Node3D, part: String, at: Vector3, yaw := 0.0, solid := true, shadow := true, look := 0, size := 1.0) -> Node3D:
 	var root := StaticBody3D.new() if solid else Node3D.new()
 	root.name = "Place_" + part
 	root.transform = Transform3D(Basis(Vector3.UP, yaw), at)
@@ -37,6 +38,7 @@ static func place(parent: Node3D, part: String, at: Vector3, yaw := 0.0, solid :
 		return root
 	var model := (load(PATH % part) as PackedScene).instantiate() as Node3D
 	model.name = "Model"
+	model.scale = Vector3.ONE * size
 	root.add_child(model)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		_paint(mesh, part, look)
@@ -50,7 +52,7 @@ static func place(parent: Node3D, part: String, at: Vector3, yaw := 0.0, solid :
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if solid:
 		for row: Array in Shapes.TABLE[part]:
-			PropShapes.add(root, row)
+			PropShapes.add(root, row, size)
 	return root
 
 

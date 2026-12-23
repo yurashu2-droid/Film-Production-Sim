@@ -33,12 +33,6 @@ const DESK_TOP := 0.96
 const PEEP_BOX := Vector3(70.95, 0.96, 0.14)
 const ORDER_PHONE := Vector3(71.9, 0.96, 0.3)
 
-const TEAL := Color("4e777c")
-const CREAM := Color("d4c4a1")
-const WOOD := Color("94704a")
-const RUST := Color("8f5943")
-const PAPER := Color("e8ddbf")
-
 
 static func build(parent: Node3D, font: Font) -> Node3D:
 	var root := Node3D.new()
@@ -51,10 +45,10 @@ static func build(parent: Node3D, font: Font) -> Node3D:
 	_office(office, root)
 	office.build(root, "OfficeBuilding")
 	_facade(root, font)
-	_lot(root, rng)
+	_lot(root)
 	var road := Look.Batch.new()
 	_road(road, root)
-	_road_gate(road, root)
+	_road_gate(root)
 	_road_end_wall(road)
 	road.build(root, "RoadDressing")
 	return root
@@ -62,25 +56,6 @@ static func build(parent: Node3D, font: Font) -> Node3D:
 
 static func P(c: Color, rough := 0.85, metal := 0.0) -> Look.Tint:
 	return Look.plain(c, rough, metal)
-
-
-# 棒に沿った箱。Batch.xf も適用されるので、倒して置く背景小物にも使える。
-static func _solid_bar(b: Look.Batch, p: Vector3, q: Vector3, thickness: Vector2) -> void:
-	var delta := q - p
-	var up := Vector3.UP if absf(delta.normalized().y) < 0.99 else Vector3.RIGHT
-	b.solid(Transform3D(Basis.looking_at(delta, up), (p + q) * 0.5), Vector3(thickness.x, thickness.y, delta.length()))
-
-
-# 中央をふさがない12角の輪。タイヤ・車輪・縁の、厚みのある部材だけを作る。
-static func _ring(b: Look.Batch, material: Look.Tint, at: Transform3D, radius: float, thickness: float, collides: bool) -> void:
-	for k in 12:
-		var a := TAU * k / 12.0
-		var next := TAU * (k + 1) / 12.0
-		var p := at * Vector3(cos(a) * radius, 0, sin(a) * radius)
-		var q := at * Vector3(cos(next) * radius, 0, sin(next) * radius)
-		b.bar(material, p, q, thickness, ALL)
-		if collides:
-			_solid_bar(b, p, q, Vector2(thickness, thickness))
 
 
 # ---- 地面：コンクリートの敷地、駐車場のアスファルト、道、白線、染み、水たまり ----
@@ -312,9 +287,9 @@ static func _office(b: Look.Batch, root: Node3D) -> void:
 	_plant(b, Vector3(69.5, 0, 4.75), 0.85, "hachi_gomu")
 	_plant(b, Vector3(74.5, 0, 4.75), 0.85, "hachi_kare")      # 水をやり忘れて、残りは1枚
 	# 駐車場・廃材置き場・スタジオへ向かう矢印看板（文字は書かず、矢印の絵だけ）
-	_sign(b, root, Vector3(76.8, 0, 6.5), TEAL, 1.0, "truck")
-	_sign(b, root, Vector3(66.5, 0, 12.2), RUST, -1.0, "box")
-	_sign(b, root, Vector3(87, 0, 33), TEAL, 1.0, "movie_camera")
+	_sign(root, Vector3(76.8, 0, 6.5), 1.0, "truck")
+	_sign(root, Vector3(66.5, 0, 12.2), -1.0, "box")
+	_sign(root, Vector3(87, 0, 33), 1.0, "movie_camera")
 	_office_lights(root)
 
 
@@ -369,10 +344,6 @@ static func _facade(root: Node3D, font: Font) -> void:
 	var b := Look.Batch.new()
 	b.solidp(Vector3(72, (FRONT_TOP + 6.6) * 0.5, 4.0), Vector3(14.24, 6.6 - FRONT_TOP, 0.24))
 	b.build(root, "OfficeFacade")
-	var front := Look.Batch.new()
-	_drum(front, Vector3(78.55, 0, 5.15), Color("a4532c"))
-	_bike(front, Vector3(79.9, 0, 5.4), 0.0, Color("7f8352"))
-	front.build(root, "OfficeFrontDressing")
 	Parts.place(root, "nobori_bench", Vector3(67.6, 0, 6.05))
 	# 夜：社名の看板と、入口の灯り
 	for x: float in [68.4, 72.0, 75.6]:
@@ -411,416 +382,106 @@ static func _plant(b: Look.Batch, pos: Vector3, s: float, kind: String) -> void:
 
 
 # 矢印看板。arrow：+1 で右（+x）、−1 で左を指す絵を、板の表（+z）にぴったり貼る
-static func _sign(b: Look.Batch, root: Node3D, pos: Vector3, color: Color, arrow: float, destination: String) -> void:
-	var metal := P(Color("555c5b"), 0.63, 0.32)
-	for x: float in [-0.57, 0.57]:
-		var foot := pos + Vector3(x, 0.05, 0)
-		b.boxp(Look.mat("concrete", Color("aaa394")), foot, Vector3(0.21, 0.10, 0.23), ALL)
-		b.boxp(metal, pos + Vector3(x, 0.75, 0), Vector3(0.08, 1.5, 0.08), ALL)
-		b.solidp(pos + Vector3(x, 0.75, 0), Vector3(0.08, 1.5, 0.08))
+static func _sign(root: Node3D, pos: Vector3, arrow: float, destination: String) -> void:
+	Parts.place(root, "yajirushi", pos)
 	var board := pos + Vector3(0, 1.41, 0)
-	b.boxp(metal, board, Vector3(1.65, 0.61, 0.078), ALL)
-	b.solidp(board, Vector3(1.65, 0.61, 0.10))
 	for side: float in [-1.0, 1.0]:
 		var face := Basis(Vector3.UP, PI if side < 0.0 else 0.0)
-		b.boxp(P(color, 0.74), board + Vector3(0, 0, side * 0.041), Vector3(1.58, 0.54, 0.008), ALL)
-		var target := board + face * Vector3(-0.36, 0, 0.0458)
-		if destination == "box":
-			b.box(P(Color("efe3c0")), Transform3D(face, target),
-					Vector3(0.38, 0.38, 0.004), ALL)
-			target += face.z * 0.0028
+		var target := board + face * Vector3(-0.36, 0, 0.0468)
+		if destination == "box":              # 段ボールの絵は茶色なので、明るい紙の上に
+			var card := MeshInstance3D.new()
+			var paper := QuadMesh.new()
+			paper.size = Vector2(0.38, 0.38)
+			card.mesh = paper
+			card.material_override = Parts.plain_paint(Color("efe3c0"), 0.85)
+			card.transform = Transform3D(face, target)
+			card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(card)
+			target += face.z * 0.002
 		Look.picto(root, Transform3D(face, target), destination, Vector2(0.36, 0.36))
 		var flip := Basis(Vector3.BACK, PI) if arrow * side < 0.0 else Basis.IDENTITY
-		Look.picto(root, Transform3D(face * flip, board + face * Vector3(0.32, 0, 0.0458)),
+		Look.picto(root, Transform3D(face * flip, board + face * Vector3(0.32, 0, 0.0468)),
 				"arrow", Vector2(0.53, 0.43))
 
 
 # ---- 敷地の小物（部品に沿った当たり判定。脚の間や機材の開口部はふさがない） ----
 
-static func _lot(root: Node3D, rng: RandomNumberGenerator) -> void:
-	# 場所ごとに別メッシュにして、見えない場所は描かないようにする（Batch ごとに視錐台で間引かれる）
-	var zones: Array = []
-	var b := Look.Batch.new()
-	zones.append(b)
-	# 北西：区の清掃事務所の車庫（差し掛け小屋とフォークリフト。粗大ごみを運ぶ）。ここから西は区の土地（ward_lot.gd）
-	_shed(b, 38.0, 60.0, -13.8, -9.5)
-	_forklift(b, Vector3(50.5, 0, -4.4), 0.45, Color("3f8a5a"))
-	# 清掃車庫の札を屋根下の梁に固定する。
-	var garage_sign := Vector3(49.0, 2.84, -9.40)
-	for x: float in [-0.67, 0.67]:
-		b.boxp(P(Color("555c5b"), 0.6, 0.4), garage_sign + Vector3(x, 0.15, -0.04),
-				Vector3(0.065, 0.24, 0.10), ALL)
-	b.boxp(P(Color("e6e4d5"), 0.64), garage_sign, Vector3(1.66, 0.41, 0.035), ALL)
-	b.boxp(P(Color("2f7d4f"), 0.68), garage_sign + Vector3(0.22, 0, 0.018), Vector3(0.94, 0.10, 0.006), ALL)
-	Look.picto(root, Transform3D(Basis.IDENTITY, garage_sign + Vector3(-0.5, 0, 0.0184)),
-			"bag", Vector2(0.30, 0.30))
-	_pallet_stack(b, Vector3(44.0, 0, -5.9), 0.1, 4, true)
-	_pallet_stack(b, Vector3(45.4, 0, -6.1), -0.2, 2, false)
-	for k in 5:
-		_cone(b, Vector3(39.5 + k * 1.1, 0, -1.6 + (k % 2) * 0.25))
-	for k in 6:
-		_drum(b, Vector3(57.5 + (k % 3) * 0.65, 0, -5.2 + (k / 3) * 0.65), [Color("3b6ea5"), Color("c4503a"), Color("d9a441")][k % 3])
-	_tires(b, Vector3(35.4, 0, -5.4), 3)
-	_tires(b, Vector3(36.5, 0, -4.8), 2)
-
-	_tree(b, Vector3(33.9, 0, -2.0), 1.2, "ki_b")
-	b = Look.Batch.new()
-	zones.append(b)
-	# 北：事務所の裏手（ごみ置き場と資材）
-	Parts.place(root, "gomi_okiba", Vector3(69.6, 0, -12.95))
-	_cardboard_pile(b, Vector3(75.0, 0, -12.2), rng)
-	_crate_stack(b, Vector3(79.6, 0, -12.0), rng)
-	for k in 4:
-		_drum(b, Vector3(84.2 + (k % 2) * 0.65, 0, -12.4 + (k / 2) * 0.65), [Color("c4503a"), Color("3b6ea5")][k % 2])
-	_pipes(b, Vector3(88.2, 0, -11.2))
-	b = Look.Batch.new()
-	zones.append(b)
-	# 東：自販機・ベンチ・自転車置き場・植え込み
-	_vending(b, Vector3(79.62, 0, -2.7), PI * 0.5, Color("c4503a"), root)
-	_vending(b, Vector3(79.62, 0, -1.55), PI * 0.5, Color("3b6ea5"), root)
-	Parts.place(root, "jihanki_yane", Vector3(79.62, 0, -2.125), PI * 0.5)
-	Parts.lamp(root, Vector3(80.6, 2.5, -2.1), 4.0, 0.9)
-	Parts.place(root, "nobori_bench", Vector3(83.0, 0, -2.1), -PI * 0.5)
-	_bin(b, Vector3(81.5, 0, -4.3))
-	Parts.place(root, "jitensha_okiba", Vector3(83.2, 0, 6.6), -PI * 0.5)
-	_planter(b, Vector3(67.6, 0, 5.15), 3.2, "ue_hana")
-	_planter(b, Vector3(76.6, 0, 5.15), 3.2, "ue_kaiju")
-	_tree(b, Vector3(89.6, 0, 3.6), 1.4, "ki_a")
-	_tree(b, Vector3(90.2, 0, -8.5), 1.2, "ki_icho")
-	# 班の照明（出しっぱなし）。書割の立てかけの横
-	_light_stand(b, Vector3(88.9, 0, -1.4), 0.5)
-	_light_stand(b, Vector3(87.7, 0, 4.6), 2.0)
-	for k in 5:
-		_flat(b, Vector3(91.35, 0, -0.5 + k * 1.15), k)
-	_light_stand(b, Vector3(88.0, 0, 1.6), 2.4)
-	_light_stand(b, Vector3(88.4, 0, 3.0), 2.8)
-	b = Look.Batch.new()
-	zones.append(b)
+# 置く物の表：[部品, x, z, 向き（0 で南向き、+90 度で東向き）]。形と当たりは map_shapes.gd・assets/stage/places/
+const LOT := [
+	# 北西：区の清掃事務所の車庫と、粗大ごみを運ぶフォークリフト。ここから西は区の土地（ward_lot.gd）
+	["ku_shako", 49.0, -11.65, 0.0],
+	["ku_forklift", 50.6, -4.6, 0.45],
+	["paretto_ni", 34.1, -8.3, 1.45],
+	["paretto_kara", 34.2, -10.6, 1.7],
+	["taiya_b", 35.6, -5.0, 0.7],
+	["koon_saku", 41.7, -1.6, 0.05],
+	["koon", 44.5, -1.3, 0.4],
+	["doramu_yama", 59.3, -5.6, -0.35],
+	# 北：事務所の裏手（ごみ置き場と資材、缶の風呂）
+	["gomi_okiba", 69.6, -12.95, 0.0],
+	["danboru_yama", 75.0, -12.4, 0.06],
+	["paretto_kara", 79.4, -12.6, -0.08],
+	["doramu_furo", 84.3, -12.3, 0.0],
+	["paipu_dana", 89.1, -11.9, PI + 0.3],
+	# 東：自販機・ベンチ・自転車置き場。書割の立てかけと、出しっぱなしの照明
+	["jihanki_yane", 79.62, -2.125, PI * 0.5],
+	["nobori_bench", 83.0, -2.1, -PI * 0.5],
+	["gomibako", 81.5, -4.3, 0.5],
+	["jitensha_okiba", 83.2, 6.6, -PI * 0.5],
+	["kakiwari_tate", 91.75, 0.4, -PI * 0.5],
+	["shoumei_a", 88.7, -2.9, 0.7],
+	["shoumei_b", 88.3, 5.6, 2.5],
 	# 事務所と駐車場のあいだ
-	Parts.place(root, "keijiban", Vector3(69.2, 0, 9.8))
+	["keijiban", 69.2, 9.8, 0.0],
+	["nobori_bench", 71.2, 30.4, PI],
+	["kibako_yama", 65.7, 33.6, PI - 0.1],
+	["koon_saku", 72.0, 25.0, PI * 0.5],
+	# 南：生け垣のあいだの荷物
+	["paretto_ni", 33.4, 32.0, 1.2],
+	["koon", 34.9, 33.1, 0.0],
+	["taiya_a", 52.6, 31.75, 0.4],
+	["paretto_kara", 58.4, 33.8, PI + 0.1],
+	# 東の端：荷物と、缶の机
+	["paretto_ni", 90.6, 12.0, -PI * 0.5],
+	["doramu_retsu", 90.9, 22.9, -PI * 0.5],
+	["taiya_a", 90.4, 26.8, -PI * 0.5],
+	["koon", 89.2, 28.7, 0.2],
+	["koon", 88.9, 29.6, 1.0],
+]
+
+
+static func _lot(root: Node3D) -> void:
+	for row: Array in LOT:
+		Parts.place(root, row[0], Vector3(row[1], 0, row[2]), row[3])
 	# 機材置き場の屋根と棚。黄色い枠（GEAR_YARD）の外に柱を立てる
 	Parts.place(root, "kizai_ya", Vector3(GEAR_YARD.get_center().x, 0, GEAR_YARD.get_center().y))
+	Parts.lamp(root, Vector3(44.0, 2.7, -11.0), 6.5, 1.0)       # 車庫の蛍光灯（拾い物の棚と、休けい所）
+	Parts.lamp(root, Vector3(56.2, 2.6, -11.0), 6.0, 0.9)
+	Parts.lamp(root, Vector3(80.6, 2.5, -2.1), 4.0, 0.9)        # 自販機
+	Parts.lamp(root, Vector3(89.6, 2.0, -1.5), 5.5, 0.9)        # 出しっぱなしの照明
 	_lamp_post(Vector3(64.0, 0, 6.4), root, true)
 	_lamp_post(Vector3(84.2, 0, 11.0), root, true)
 	_lamp_post(Vector3(70.4, 0, 33.5), root, false)
-	Parts.place(root, "nobori_bench", Vector3(71.2, 0, 30.4), PI)
-	_tree(b, Vector3(68.4, 0, 31.8), 1.5, "ki_a")
-	for k in 3:
-		_crate(b, Vector3(64.6 + k * 1.05, 0.0, 33.0), Vector3(0.9, 0.7, 0.9), 0.1 * k)
-	_crate(b, Vector3(65.65, 0.7, 33.0), Vector3(0.8, 0.6, 0.8), 0.4)
-	for k in 4:
-		_cone(b, Vector3(72.6, 0, 24.5 + k * 0.9))
-	b = Look.Batch.new()
-	zones.append(b)
-	# 南：生け垣と照明、パレットとパイプ
-	for k in 5:
-		if k != 1:            # 区の入口（ward_lot.gd）の前は空ける
-			_planter(b, Vector3(36.5 + k * 5.4, 0, 35.2), 4.0, "ue_naga", PI if k % 2 == 0 else 0.0)
-	_pallet_stack(b, Vector3(33.2, 0, 32.0), 0.0, 5, true)
-	_pallet_stack(b, Vector3(34.6, 0, 32.2), 0.1, 3, false)
-	_pipes(b, Vector3(58.5, 0, 33.8))
-	_tires(b, Vector3(52.0, 0, 33.8), 4)
 	_lamp_post(Vector3(35.75, 0, 31.6), root, false)   # 区の門（x 39..45）と看板の前は空ける
 	_lamp_post(Vector3(57.0, 0, 31.6), root, false)
-	_bike(b, Vector3(66.0, 0, 35.0), 0.0, Color("7f8352"))
-	b = Look.Batch.new()
-	zones.append(b)
-	# 東の端：荷物と照明
-	_pallet_stack(b, Vector3(90.2, 0, 12.6), 1.57, 3, true)
-	_pallet_stack(b, Vector3(90.3, 0, 14.0), 1.57, 2, true)
-	for k in 5:
-		_drum(b, Vector3(90.6, 0, 22.5 + (k % 2) * 0.62 + (k / 2) * 0.0 + (k / 3) * 0.9), [Color("d9a441"), Color("4e777c")][k % 2])
-	_tree(b, Vector3(90.4, 0, 31.4), 1.3, "ki_c")
-	_tires(b, Vector3(89.8, 0, 26.6), 3)
-	for k in 3:
-		_cone(b, Vector3(88.9, 0, 28.6 + k * 0.7))
-	for i in zones.size():
-		(zones[i] as Look.Batch).build(root, "Lot%d" % i)
-
-
-# 差し掛け小屋：波板の屋根と柱、下に棚と作業台
-static func _shed(b: Look.Batch, x0: float, x1: float, zb: float, zf: float) -> void:
-	var post := P(Color("6b5a48"), 0.9)
-	var roof := Look.mat("metal", Color("8f9ea0"))
-	var galvanized := P(Color("7e8b8f"), 0.55, 0.45)
-	var n := int((x1 - x0) / 5.5) + 1
-	for k in n + 1:
-		var x := x0 + k * (x1 - x0) / n
-		b.boxp(post, Vector3(x, 1.8, zb + 0.15), Vector3(0.16, 3.6, 0.16), GROUND)
-		b.solidp(Vector3(x, 1.8, zb + 0.15), Vector3(0.16, 3.6, 0.16))
-		b.boxp(post, Vector3(x, 1.5, zf), Vector3(0.16, 3.0, 0.16), GROUND)
-		b.solidp(Vector3(x, 1.5, zf), Vector3(0.16, 3.0, 0.16))
-		for end_z: float in [zb + 0.15, zf]:
-			b.boxp(galvanized, Vector3(x, 0.095, end_z), Vector3(0.24, 0.19, 0.23), GROUND)
-			b.boxp(galvanized, Vector3(x, 0.025, end_z), Vector3(0.3, 0.05, 0.3), GROUND)
-		b.bar(post, Vector3(x, 3.63, zb + 0.12), Vector3(x, 3.04, zf + 0.43), 0.12, ALL)
-		b.bar(post, Vector3(x, 2.58, zf), Vector3(x, 3.105, zf - 0.65), 0.072, ALL)
-	for span: Vector2 in [Vector2(3.59, zb + 0.15), Vector2(3.04, zf)]:
-		b.boxp(post, Vector3((x0 + x1) * 0.5, span.x, span.y),
-				Vector3(x1 - x0 + 0.42, 0.14, 0.15), ALL)
-	var top := [Vector3(x0 - 0.4, 3.78, zb), Vector3(x1 + 0.4, 3.78, zb), Vector3(x1 + 0.4, 3.12, zf + 0.5), Vector3(x0 - 0.4, 3.12, zf + 0.5)]
-	b.poly_out(roof, top, Vector3.UP)
-	var under: Array = []
-	for p: Vector3 in top:
-		under.append(p + Vector3(0, -0.08, 0))
-	b.poly_out(P(Color("5f6a6c"), 0.8), under, Vector3.DOWN)
-	var roof_from := Vector3((x0 + x1) * 0.5, 3.74, zb)
-	var roof_to := Vector3((x0 + x1) * 0.5, 3.08, zf + 0.5)
-	_solid_bar(b, roof_from, roof_to, Vector2(x1 - x0 + 0.8, 0.08))
-	b.boxp(galvanized, Vector3((x0 + x1) * 0.5, 3.075, zf + 0.44),
-			Vector3(x1 - x0 + 0.8, 0.074, 0.11), ALL)
-	var ribs := roundi((x1 - x0 + 0.8) / 0.24)
-	for i in ribs:
-		var x := lerpf(x0 - 0.38, x1 + 0.38, (float(i) + 0.5) / ribs)
-		b.bar(galvanized, Vector3(x, 3.786, zb), Vector3(x, 3.126, zf + 0.51), 0.026, ALL)
-	# 棚と資材
-	var wood := Look.mat("wood", Color("a8845a"))
-	for sx: float in [x0 + 1.2, x0 + 4.4]:
-		for sy: float in [0.4, 1.2, 2.0]:
-			b.boxp(wood, Vector3(sx + 1.6, sy, zb + 0.9), Vector3(3.2, 0.06, 0.8), ALL)
-			b.solidp(Vector3(sx + 1.6, sy, zb + 0.9), Vector3(3.2, 0.06, 0.8))
-		for ox: float in [0.0, 3.2]:
-			b.boxp(wood, Vector3(sx + ox, 1.1, zb + 0.9), Vector3(0.08, 2.2, 0.8), ALL)
-			b.solidp(Vector3(sx + ox, 1.1, zb + 0.9), Vector3(0.08, 2.2, 0.8))
-		for sy: float in [0.4, 1.2, 2.0]:
-			for k in 3:
-				b.boxp(P([Color("c9a46c"), Color("b88a56"), Color("d6b27a")][k]), Vector3(sx + 0.6 + k * 1.0, sy + 0.25, zb + 0.9), Vector3(0.8, 0.44, 0.6), GROUND)
-				b.solidp(Vector3(sx + 0.6 + k * 1.0, sy + 0.25, zb + 0.9), Vector3(0.8, 0.44, 0.6))
-	# 角材の山
-	for k in 5:
-		b.boxp(Look.mat("wood", Color("c49a62")), Vector3(x0 + 11.0, 0.12 + k * 0.1, zb + 1.8), Vector3(3.0, 0.08, 0.2 + (k % 2) * 0.05), GROUND)
-		b.boxp(Look.mat("wood", Color("b58c57")), Vector3(x0 + 11.0, 0.22 + k * 0.1, zb + 2.1), Vector3(3.0, 0.08, 0.2), GROUND)
-	b.boxp(Look.mat("wood", Color("c49a62")), Vector3(x0 + 11.0, 0.6, zb + 1.95), Vector3(3.1, 0.5, 0.7), GROUND)
-	b.solidp(Vector3(x0 + 11.0, 0.44, zb + 1.95), Vector3(3.1, 0.82, 0.7))
-	# 作業台と万力
-	var bx := x1 - 3.0
-	b.boxp(Look.mat("wood", Color("94704a")), Vector3(bx, 0.9, zb + 1.2), Vector3(2.4, 0.1, 0.9), GROUND)
-	b.solidp(Vector3(bx, 0.9, zb + 1.2), Vector3(2.4, 0.1, 0.9))
-	for lx: float in [-1.1, 1.1]:
-		for lz: float in [-0.35, 0.35]:
-			b.boxp(P(Color("33373a"), 0.6, 0.4), Vector3(bx + lx, 0.45, zb + 1.2 + lz), Vector3(0.08, 0.9, 0.08), GROUND)
-			b.solidp(Vector3(bx + lx, 0.45, zb + 1.2 + lz), Vector3(0.08, 0.9, 0.08))
-	b.boxp(P(Color("b5412f"), 0.5, 0.3), Vector3(bx + 0.7, 1.0, zb + 1.2), Vector3(0.2, 0.14, 0.2), GROUND)
-	b.boxp(P(Color("5b6a73"), 0.5, 0.4), Vector3(bx - 0.4, 0.97, zb + 1.1), Vector3(0.3, 0.04, 0.5), GROUND)
-	# はしご
-	b.bar(P(Color("c8a96a")), Vector3(x1 - 0.6, 0.0, zb + 0.5), Vector3(x1 - 0.6, 3.1, zb + 0.15), 0.07)
-	b.bar(P(Color("c8a96a")), Vector3(x1 - 0.1, 0.0, zb + 0.5), Vector3(x1 - 0.1, 3.1, zb + 0.15), 0.07)
-	for lx: float in [x1 - 0.6, x1 - 0.1]:
-		_solid_bar(b, Vector3(lx, 0.0, zb + 0.5), Vector3(lx, 3.1, zb + 0.15), Vector2(0.07, 0.07))
-	for k in 8:
-		var yy := 0.3 + k * 0.38
-		b.bar(P(Color("c8a96a")), Vector3(x1 - 0.6, yy, zb + 0.46 - yy * 0.1), Vector3(x1 - 0.1, yy, zb + 0.46 - yy * 0.1), 0.04)
-
-
-static func _forklift(b: Look.Batch, pos: Vector3, yaw: float, paint := Color("d9a441")) -> void:
-	var at := Transform3D(Basis(Vector3.UP, yaw), pos)
-	var body := P(paint, 0.6)
-	var dark := P(Color("33373a"), 0.6, 0.4)
-	var tire := P(Color("202224"), 0.9)
-	b.box(body, at * Transform3D(Basis.IDENTITY, Vector3(0, 0.55, -0.2)), Vector3(1.05, 0.7, 1.7), GROUND)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.55, -0.2)), Vector3(1.05, 0.7, 1.7))
-	b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(0, 0.55, -1.1)), Vector3(1.0, 0.8, 0.3), GROUND)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.55, -1.1)), Vector3(1.0, 0.8, 0.3))
-	# 後部カウンターウェイトの面と排熱スリット、左右の乗降ステップ。
-	b.box(body, at * Transform3D(Basis(Vector3.RIGHT, -0.16), Vector3(0, 0.81, -0.96)), Vector3(0.99, 0.24, 0.42), ALL)
-	for k in 4:
-		b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(-0.3 + k * 0.2, 0.66, -1.256)), Vector3(0.12, 0.25, 0.012), ALL)
-	for sx: float in [-1.0, 1.0]:
-		b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(sx * 0.58, 0.38, -0.3)), Vector3(0.19, 0.08, 0.48), ALL)
-		b.box(P(Color("f4cf6a")), at * Transform3D(Basis.IDENTITY, Vector3(sx * 0.45, 0.85, 0.57)), Vector3(0.14, 0.13, 0.05), ALL)
-	b.box(P(Color("2d3035")), at * Transform3D(Basis.IDENTITY, Vector3(0, 1.0, -0.5)), Vector3(0.7, 0.12, 0.6), GROUND)
-	b.box(P(Color("2d3035")), at * Transform3D(Basis.IDENTITY, Vector3(0, 1.3, -0.72)), Vector3(0.7, 0.55, 0.1), GROUND)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 1.3, -0.72)), Vector3(0.7, 0.55, 0.1))
-	b.bar(dark, at * Vector3(0, 0.9, 0.18), at * Vector3(0, 1.38, 0.32), 0.05)
-	_ring(b, dark, at * Transform3D(Basis(Vector3.RIGHT, 0.28), Vector3(0, 1.4, 0.32)), 0.16, 0.02, false)
-	for sx: float in [-0.5, 0.5]:
-		b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(sx, 1.55, 0.25)), Vector3(0.07, 1.8, 0.07), GROUND)
-		b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(sx, 1.55, -0.85)), Vector3(0.07, 1.8, 0.07), GROUND)
-		for z: float in [0.25, -0.85]:
-			b.solid(at * Transform3D(Basis.IDENTITY, Vector3(sx, 1.55, z)), Vector3(0.07, 1.8, 0.07))
-		b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(sx * 0.7, 0.9, 0.78)), Vector3(0.08, 1.8, 0.1), GROUND)
-		b.solid(at * Transform3D(Basis.IDENTITY, Vector3(sx * 0.7, 0.9, 0.78)), Vector3(0.08, 1.8, 0.1))
-		var guide := P(Color("626c70"), 0.48, 0.55)
-		b.box(guide, at * Transform3D(Basis.IDENTITY, Vector3(sx * 0.281, 0.96, 0.81)), Vector3(0.044, 1.64, 0.076), ALL)
-		b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(sx * 0.31, 0.96, 0.857)), Vector3(0.075, 1.64, 0.022), ALL)
-		b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(sx * 0.35, 0.1, 1.0)), Vector3(0.12, 0.05, 1.0), ALL)
-		b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(sx * 0.35, 0.27, 0.89)), Vector3(0.12, 0.34, 0.08), ALL)
-		b.box(guide, at * Transform3D(Basis.IDENTITY, Vector3(sx * 0.269, 0.3, 0.867)), Vector3(0.105, 0.27, 0.065), ALL)
-		b.solid(at * Transform3D(Basis.IDENTITY, Vector3(sx * 0.7, 0.1, 1.0)), Vector3(0.12, 0.05, 1.0))
-		for wz: float in [0.35, -0.85]:
-			b.cyl(tire, at * Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(sx * 1.2 + 0.1, 0.28, wz)), 0.28, 0.2, 12, -1.0, true, true)
-			b.solid(at * Transform3D(Basis.IDENTITY, Vector3(sx * 1.2, 0.28, wz)), Vector3(0.2, 0.53, 0.53))
-			b.cyl(dark, at * Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(sx * 1.2 + (0.14 if sx > 0 else -0.1), 0.28, wz)), 0.12, 0.04, 10, -1.0, true, true)
-	b.box(body, at * Transform3D(Basis.IDENTITY, Vector3(0, 2.5, -0.3)), Vector3(1.15, 0.06, 1.2), GROUND)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 2.5, -0.3)), Vector3(1.15, 0.06, 1.2))
-	b.box(Look.mat("lit", Color("ffb040")), at * Transform3D(Basis.IDENTITY, Vector3(0, 2.62, -0.3)), Vector3(0.16, 0.12, 0.16), GROUND)
-	b.box(P(Color("c9a46c")), at * Transform3D(Basis.IDENTITY, Vector3(0, 0.4, 1.2)), Vector3(0.7, 0.5, 0.5), GROUND)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.4, 1.2)), Vector3(0.7, 0.5, 0.5))
-	for x: float in [-0.21, 0.21]:
-		b.box(P(Color("e2c391")), at * Transform3D(Basis.IDENTITY, Vector3(x, 0.655, 1.2)), Vector3(0.12, 0.01, 0.5), ALL)
-	# マスト上端と下端の横桟、昇降台、後ろから伸びるシリンダー。
-	for y: float in [0.17, 1.74]:
-		b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(0, y, 0.769)), Vector3(0.68, 0.085, 0.095), ALL)
-	for y: float in [0.23, 0.40]:
-		b.box(dark, at * Transform3D(Basis.IDENTITY, Vector3(0, y, 0.886)), Vector3(0.76, 0.077, 0.065), ALL)
-	b.cyl(dark, at * Transform3D(Basis.IDENTITY, Vector3(0, 0.18, 0.733)), 0.061, 0.96, 12)
-	b.cyl(P(Color("aebbc1"), 0.32, 0.72), at * Transform3D(Basis.IDENTITY, Vector3(0, 1.13, 0.733)), 0.031, 0.59, 12)
-
-
-static func _pallet(b: Look.Batch, at: Transform3D, y: float) -> void:
-	var w := Look.mat("wood", Color("cfa56a"))
-	var end := P(Color("a47b49"), 0.9)
-	for k in 5:
-		var plank_z := -0.33 + k * 0.165
-		b.box(w, at * Transform3D(Basis.IDENTITY, Vector3(0, y + 0.13, plank_z)), Vector3(1.194, 0.025, 0.14), GROUND)
-		for x: float in [-0.598, 0.598]:
-			b.box(end, at * Transform3D(Basis.IDENTITY, Vector3(x, y + 0.13, plank_z)), Vector3(0.004, 0.025, 0.14), ALL)
-	for k in 3:
-		b.box(w, at * Transform3D(Basis.IDENTITY, Vector3(0, y + 0.075, -0.33 + k * 0.33)), Vector3(1.2, 0.09, 0.09), GROUND)
-		b.box(w, at * Transform3D(Basis.IDENTITY, Vector3(0, y + 0.012, -0.33 + k * 0.33)), Vector3(1.2, 0.025, 0.1), GROUND)
-
-
-static func _pallet_stack(b: Look.Batch, pos: Vector3, yaw: float, n: int, loaded: bool) -> void:
-	var at := Transform3D(Basis(Vector3.UP, yaw), pos)
-	var deck_y := n * 0.143
-	for k in n:
-		_pallet(b, at, k * 0.143)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, deck_y * 0.5, 0)), Vector3(1.2, deck_y, 0.8))
-	if loaded:
-		_pallet_carton(b, at, Vector3(-0.279, deck_y, 0), Vector3(0.54, 0.46, 0.68), Color("b58b55"))
-		_pallet_carton(b, at, Vector3(0.279, deck_y, 0), Vector3(0.54, 0.46, 0.68), Color("c29b66"))
-		_pallet_carton(b, at, Vector3(0.03, deck_y + 0.46, 0.015), Vector3(0.65, 0.26, 0.49), Color("ccaa77"))
-
-
-static func _pallet_carton(b: Look.Batch, at: Transform3D, floor: Vector3, size: Vector3, color: Color) -> void:
-	var center := floor + Vector3.UP * size.y * 0.5
-	var box := at * Transform3D(Basis.IDENTITY, center)
-	b.box(P(color, 0.91), box, size, ALL)
-	b.solid(box, size)
-	var tape := P(color.lightened(0.26), 0.68)
-	b.box(tape, at * Transform3D(Basis.IDENTITY, floor + Vector3(0, size.y, 0)),
-			Vector3(0.066, 0.003, size.z + 0.002), ALL)
-	for side: float in [-1.0, 1.0]:
-		b.box(tape, at * Transform3D(Basis.IDENTITY, floor + Vector3(0, size.y - 0.038, side * size.z * 0.5)),
-				Vector3(0.066, 0.076, 0.004), ALL)
-	b.box(P(Color("dbcfb3")), at * Transform3D(Basis.IDENTITY, center + Vector3(0.13, 0, size.z * 0.5)),
-			Vector3(0.105, 0.068, 0.003), ALL)
-
-
-static func _crate(b: Look.Batch, pos: Vector3, size: Vector3, yaw: float) -> void:
-	var w := Look.mat("wood", Color("b58c57"))
-	var d := Look.mat("wood", Color("8a6a43"))
-	var at := Transform3D(Basis(Vector3.UP, yaw), pos + Vector3(0, size.y * 0.5, 0))
-	b.box(d, at, Vector3(size.x - 0.05, size.y - 0.04, size.z - 0.05), GROUND)
-	b.solid(at, size)
-	var plank_h := (size.y - 0.035) / 3.0
-	for k in 3:
-		var y := -size.y * 0.5 + 0.018 + plank_h * (k + 0.5)
-		for side: float in [-1.0, 1.0]:
-			b.box(w, at * Transform3D(Basis.IDENTITY, Vector3(0, y, side * (size.z - 0.028) * 0.5)),
-					Vector3(size.x, plank_h - 0.006, 0.03), ALL)
-			b.box(w, at * Transform3D(Basis.IDENTITY, Vector3(side * (size.x - 0.029) * 0.5, y, 0)),
-					Vector3(0.03, plank_h - 0.006, size.z - 0.06), ALL)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			b.box(d, at * Transform3D(Basis.IDENTITY, Vector3(sx * (size.x * 0.5 - 0.04), 0, sz * (size.z * 0.5 - 0.04))), Vector3(0.09, size.y + 0.02, 0.09), GROUND)
-	b.box(d, at * Transform3D(Basis.IDENTITY, Vector3(0, size.y * 0.5, 0)), Vector3(size.x + 0.03, 0.06, size.z + 0.03), GROUND)
-
-
-static func _crate_stack(b: Look.Batch, pos: Vector3, rng: RandomNumberGenerator) -> void:
-	_crate(b, pos, Vector3(1.0, 0.8, 0.8), 0.1)
-	_crate(b, pos + Vector3(1.1, 0, 0.1), Vector3(0.9, 0.7, 0.8), -0.1)
-	_crate(b, pos + Vector3(0.45, 0.8, 0.0), Vector3(0.8, 0.7, 0.7), 0.3)
-
-
-static func _cardboard_pile(b: Look.Batch, pos: Vector3, rng: RandomNumberGenerator) -> void:
-	var cols := [Color("c9a46c"), Color("b98a55"), Color("d6b27a"), Color("c09a60")]
-	for k in 3:
-		for j in 2 - (k / 2):
-			var p := pos + Vector3(j * 0.95 + (0.5 if k == 1 else 0.0), k * 0.5, 0)
-			var at := Transform3D(Basis(Vector3.UP, rng.randf_range(-0.12, 0.12)), p + Vector3(0, 0.25, 0))
-			b.box(P(cols[(k + j) % 4], 0.95), at, Vector3(0.9, 0.5, 0.7), GROUND)
-			b.solid(at, Vector3(0.9, 0.5, 0.7))
-			b.box(P(Color("e0cda0"), 0.9), at * Transform3D(Basis.IDENTITY, Vector3(0, 0.255, 0)), Vector3(0.12, 0.01, 0.7), ALL)
-			b.box(P(Color("e0cda0"), 0.9), at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.353)), Vector3(0.12, 0.5, 0.008), ALL)
-			b.box(P(PAPER), at * Transform3D(Basis.IDENTITY, Vector3(-0.23, 0.04, 0.36)), Vector3(0.24, 0.16, 0.01), ALL)
-
-
-static func _drum(b: Look.Batch, pos: Vector3, c: Color) -> void:
-	b.cyl(P(c, 0.54, 0.15), Transform3D(Basis.IDENTITY, pos), 0.29, 0.882, 12, -1.0, false)
-	b.solidp(pos + Vector3(0, 0.44, 0), Vector3(0.51, 0.88, 0.51))
-	for y: float in [0.18, 0.64]:
-		b.cylp(P(c.darkened(0.2), 0.45, 0.4), pos + Vector3(0, y, 0), 0.298, 0.05, 12)
-	_ring(b, P(c.darkened(0.26), 0.54, 0.18), Transform3D(Basis.IDENTITY, pos + Vector3(0, 0.875, 0)), 0.285, 0.026, false)
-	b.cylp(P(c.darkened(0.25), 0.52, 0.18), pos + Vector3(0, 0.858, 0), 0.281, 0.012, 12)
-	for cap: Vector3 in [Vector3(0.12, 0.87, 0.04), Vector3(-0.19, 0.87, -0.08)]:
-		b.cylp(P(Color("51565a"), 0.52, 0.62), pos + cap, 0.035 if cap.x > 0.0 else 0.021, 0.012, 8)
-
-
-static func _cone(b: Look.Batch, pos: Vector3) -> void:
-	b.boxp(P(Color("2d3035"), 0.8), pos + Vector3(0, 0.015, 0), Vector3(0.38, 0.03, 0.38), GROUND)
-	b.cylp(P(Color("e8672f"), 0.6), pos + Vector3(0, 0.03, 0), 0.17, 0.7, 8, 0.045)
-	b.cylp(P(Color("f1ece0"), 0.6), pos + Vector3(0, 0.3, 0), 0.128, 0.16, 8, 0.1)
-	b.solidp(pos + Vector3(0, 0.015, 0), Vector3(0.38, 0.03, 0.38))
-	b.solidp(pos + Vector3(0, 0.21, 0), Vector3(0.23, 0.36, 0.23))
-	b.solidp(pos + Vector3(0, 0.54, 0), Vector3(0.12, 0.3, 0.12))
-
-
-static func _tires(b: Look.Batch, pos: Vector3, n: int) -> void:
-	for k in n:
-		var at := Transform3D(Basis.IDENTITY, pos + Vector3(0.02 * (k % 2), k * 0.2 + 0.1, 0))
-		_ring(b, P(Color("2a2c2e"), 0.95), at, 0.265, 0.19, true)
-		_ring(b, P(Color("34383a"), 0.9), at * Transform3D(Basis.IDENTITY, Vector3(0, 0.081, 0)), 0.26, 0.025, false)
-		for j in 18:
-			var a := j * TAU / 18.0
-			var shoulder := Vector3(cos(a) * 0.35, 0.022 * (1 - 2 * (j % 2)), sin(a) * 0.35)
-			b.box(P(Color("222426"), 0.95), at * Transform3D(Basis(Vector3.UP, -a), shoulder),
-					Vector3(0.022, 0.083, 0.050), ALL)
-
-
-static func _pipes(b: Look.Batch, pos: Vector3) -> void:
-	var cols := [Color("d8d4c4"), Color("5b8fb0"), Color("d8d4c4")]
-	for row in 3:
-		for k in 4 - row:
-			var p := pos + Vector3(0, 0.16 + row * 0.28, (k + row * 0.5) * 0.3)
-			b.cyl(P(cols[row], 0.5), Transform3D(Basis(Vector3.BACK, PI * 0.5), p + Vector3(1.5, 0, 0)), 0.14, 3.0, 10, -1.0, true, true)
-			# 穴を見せる端面。束の下と上を別の箱にして、外形から大きくはみ出さない。
-			b.cyl(P(Color("343c40"), 0.95), Transform3D(Basis(Vector3.BACK, PI * 0.5), p + Vector3(1.505, 0, 0)), 0.11, 0.004, 10, -1.0, true, true)
-			b.cyl(P(Color("343c40"), 0.95), Transform3D(Basis(Vector3.BACK, PI * 0.5), p + Vector3(-1.501, 0, 0)), 0.11, 0.004, 10, -1.0, true, true)
-			b.solidp(p, Vector3(3.0, 0.25, 0.25))
-	b.boxp(P(Color("6b5a48")), pos + Vector3(-1.2, 0.3, 0.5), Vector3(0.08, 0.6, 1.4), GROUND)
-	b.boxp(P(Color("6b5a48")), pos + Vector3(1.0, 0.3, 0.5), Vector3(0.08, 0.6, 1.4), GROUND)
-	for x: float in [-1.2, 1.0]:
-		b.solidp(pos + Vector3(x, 0.3, 0.5), Vector3(0.08, 0.6, 1.4))
-
-
-static func _light_stand(b: Look.Batch, pos: Vector3, yaw: float) -> void:
-	var dark := P(Color("2a2d31"), 0.5, 0.5)
-	var at := Transform3D(Basis(Vector3.UP, yaw), pos)
-	for k in 3:
-		var a := TAU * k / 3.0
-		b.bar(dark, at * Vector3(0, 1.5, 0), at * Vector3(cos(a) * 0.65, 0.0, sin(a) * 0.65), 0.04)
-		_solid_bar(b, at * Vector3(0, 1.5, 0), at * Vector3(cos(a) * 0.65, 0.0, sin(a) * 0.65), Vector2(0.04, 0.04))
-		b.bar(dark, at * Vector3(0, 0.77, 0), at * Vector3(cos(a) * 0.37, 0.64, sin(a) * 0.37), 0.021, ALL)
-		b.box(dark, at * Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a) * 0.65, 0.026, sin(a) * 0.65)),
-				Vector3(0.10, 0.05, 0.07), ALL)
-	b.bar(dark, at * Vector3(0, 0.0, 0), at * Vector3(0, 1.9, 0), 0.05)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.95, 0)), Vector3(0.05, 1.9, 0.05))
-	var head := at * Transform3D(Basis(Vector3.RIGHT, 0.3), Vector3(0, 2.0, 0.0))
-	b.box(dark, head * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.05)), Vector3(0.42, 0.36, 0.24), ALL)
-	b.solid(head, Vector3(0.42, 0.36, 0.34))
-	for s: float in [-1.0, 1.0]:
-		b.box(dark, head * Transform3D(Basis.IDENTITY, Vector3(s * 0.187, 0, 0.122)), Vector3(0.046, 0.36, 0.10), ALL)
-		b.box(dark, head * Transform3D(Basis.IDENTITY, Vector3(0, s * 0.158, 0.122)), Vector3(0.33, 0.044, 0.10), ALL)
-		var mount := at * Vector3(s * 0.24, 1.96, 0)
-		b.bar(dark, at * Vector3(s * 0.24, 1.81, 0), mount, 0.031, ALL)
-		b.cyl(P(Color("849095"), 0.5, 0.5), Transform3D(at.basis * Basis(Vector3.BACK, -s * PI * 0.5),
-				mount - at.basis.x * s * 0.012), 0.036, 0.03, 10)
-	b.bar(dark, at * Vector3(-0.24, 1.81, 0), at * Vector3(0.24, 1.81, 0), 0.032, ALL)
-	b.box(Look.mat("lit", Color("fff3c8")), head * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.106)),
-			Vector3(0.313, 0.264, 0.023), ALL)
-	for sx: float in [-0.25, 0.25]:
-		b.box(dark, at * Transform3D(Basis(Vector3.RIGHT, 0.3) * Basis(Vector3.UP, sx * 1.4), Vector3(sx, 2.0, 0.28)), Vector3(0.02, 0.34, 0.18), ALL)
+	# 木・植え込み・自販機。場所ごとに別メッシュにして、見えない場所は描かないようにする（Batch ごとに視錐台で間引かれる）
+	var west := Look.Batch.new()
+	_tree(west, Vector3(33.9, 0, -2.0), 1.2, "ki_b")
+	west.build(root, "Lot0")
+	var east := Look.Batch.new()
+	_vending(east, Vector3(79.62, 0, -2.7), PI * 0.5, Color("c4503a"), root)
+	_vending(east, Vector3(79.62, 0, -1.55), PI * 0.5, Color("3b6ea5"), root)
+	_planter(east, Vector3(67.6, 0, 5.15), 3.2, "ue_hana")
+	_planter(east, Vector3(76.6, 0, 5.15), 3.2, "ue_kaiju")
+	_tree(east, Vector3(89.6, 0, 4.9), 1.4, "ki_a")
+	_tree(east, Vector3(90.2, 0, -8.5), 1.2, "ki_icho")
+	east.build(root, "Lot1")
+	var south := Look.Batch.new()
+	_tree(south, Vector3(68.4, 0, 31.8), 1.5, "ki_a")
+	_tree(south, Vector3(90.4, 0, 31.4), 1.3, "ki_c")
+	for k: int in [0, 2, 3, 4]:            # 区の入口（ward_lot.gd）の前は空ける
+		_planter(south, Vector3(36.5 + k * 5.4, 0, 35.2), 4.0, "ue_naga", PI if k % 2 == 0 else 0.0)
+	south.build(root, "Lot2")
 
 
 static func _vending(b: Look.Batch, pos: Vector3, yaw: float, c: Color, root: Node3D) -> void:
@@ -856,73 +517,6 @@ static func _vending(b: Look.Batch, pos: Vector3, yaw: float, c: Color, root: No
 	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(0, 0.93, 0)), Vector3(0.9, 1.86, 0.78))
 
 
-static func _bin(b: Look.Batch, pos: Vector3) -> void:
-	b.cyl(P(Color("5a6a70"), 0.50, 0.4), Transform3D(Basis.IDENTITY, pos), 0.24, 0.714, 16, -1.0, false)
-	b.solidp(pos + Vector3(0, 0.35, 0), Vector3(0.43, 0.7, 0.43))
-	var iron := P(Color("33373a"), 0.5, 0.4)
-	var lining := P(Color("3d4749"), 0.73, 0.25)
-	b.cylp(lining, pos + Vector3(0, 0.22, 0), 0.21, 0.035, 16)
-	for i in 16:
-		var theta := TAU * i / 16.0
-		var next := TAU * (i + 1) / 16.0
-		var a := Vector3(cos(theta), 0, sin(theta))
-		var d := Vector3(cos(next), 0, sin(next))
-		var mouth := pos + Vector3.UP * 0.714
-		b.poly_out(iron, [mouth + a * 0.24, mouth + d * 0.24,
-				mouth + d * 0.207, mouth + a * 0.207], Vector3.UP)
-		b.poly_out(lining, [mouth + a * 0.207, mouth + d * 0.207, pos + d * 0.207 + Vector3.UP * 0.25,
-				pos + a * 0.207 + Vector3.UP * 0.25], -(a + d))
-	for k in 10:
-		var a := TAU * k / 10.0
-		b.box(iron, Transform3D(Basis(Vector3.UP, -a), pos + Vector3(cos(a) * 0.235, 0.36, sin(a) * 0.235)), Vector3(0.018, 0.61, 0.025), ALL)
-	for sx: float in [-1.0, 1.0]:
-		b.boxp(iron, pos + Vector3(sx * 0.26, 0.57, 0), Vector3(0.08, 0.1, 0.12), ALL)
-
-
-static func _bike(b: Look.Batch, pos: Vector3, yaw: float, c: Color) -> void:
-	var at := Transform3D(Basis(Vector3.UP, yaw), pos)
-	var tire := P(Color("202224"), 0.9)
-	var frame := P(c, 0.4, 0.5)
-	var steel := P(Color("b9c2c5"), 0.4, 0.8)
-	for wx: float in [-0.5, 0.5]:
-		var wheel := at * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(wx, 0.34, 0))
-		_ring(b, tire, wheel, 0.31, 0.06, true)
-		_ring(b, steel, wheel, 0.275, 0.016, false)
-		for j in 8:
-			var a := TAU * j / 8.0
-			b.bar(steel, wheel.origin, wheel * Vector3(cos(a) * 0.275, 0, sin(a) * 0.275), 0.005)
-		b.cyl(steel, wheel, 0.035, 0.07, 8, -1.0, true, true)
-	var bb := at * Vector3(0.0, 0.34, 0)
-	var seat := at * Vector3(-0.2, 0.84, 0)
-	var head := at * Vector3(0.38, 0.9, 0)
-	b.bar(frame, bb, seat, 0.035)
-	b.bar(frame, bb, head, 0.035)
-	b.bar(frame, seat, head, 0.035)
-	b.bar(frame, at * Vector3(-0.5, 0.34, 0), bb, 0.03)
-	b.bar(frame, at * Vector3(-0.5, 0.34, 0), seat, 0.03)
-	var crown := at * Vector3(0.42, 0.76, 0)
-	b.bar(frame, head, crown, 0.044, ALL)
-	for s: float in [-1.0, 1.0]:
-		b.bar(frame, crown, at * Vector3(0.5, 0.34, s * 0.054), 0.029, ALL)
-		b.bar(frame, seat, at * Vector3(-0.5, 0.34, s * 0.05), 0.022, ALL)
-		var pedal := at * Vector3(s * 0.075, 0.34 - s * 0.095, s * 0.16)
-		b.bar(steel, at * Vector3(0, 0.34, s * 0.085), pedal, 0.019, ALL)
-		b.box(tire, Transform3D(at.basis, pedal), Vector3(0.061, 0.018, 0.083), ALL)
-	var axle := at.basis * Basis(Vector3.RIGHT, PI * 0.5)
-	b.cyl(steel, Transform3D(axle, at * Vector3(0, 0.34, -0.085)), 0.064, 0.17, 12, -1.0, true, true)
-	var chain := P(Color("464b4e"), 0.55, 0.55)
-	for yy: float in [0.291, 0.389]:
-		b.bar(chain, at * Vector3(0, yy, -0.083), at * Vector3(-0.5, 0.34 + (yy - 0.34) * 0.5, -0.083), 0.012, ALL)
-	for pair: Array in [[bb, seat], [bb, head], [seat, head], [at * Vector3(-0.5, 0.34, 0), bb], [at * Vector3(-0.5, 0.34, 0), seat], [head, at * Vector3(0.5, 0.34, 0)]]:
-		_solid_bar(b, pair[0], pair[1], Vector2(0.04, 0.04))
-	b.bar(tire, at * Vector3(0.36, 0.98, -0.28), at * Vector3(0.36, 0.98, 0.28), 0.03)
-	_solid_bar(b, at * Vector3(0.36, 0.98, -0.28), at * Vector3(0.36, 0.98, 0.28), Vector2(0.03, 0.03))
-	b.bar(steel, head, at * Vector3(0.36, 0.98, 0), 0.035)
-	b.box(tire, at * Transform3D(Basis.IDENTITY, Vector3(-0.22, 0.88, 0)), Vector3(0.22, 0.05, 0.12), ALL)
-	b.solid(at * Transform3D(Basis.IDENTITY, Vector3(-0.22, 0.88, 0)), Vector3(0.22, 0.05, 0.12))
-	b.box(P(Color("c8ccce"), 0.5, 0.5), at * Transform3D(Basis.IDENTITY, Vector3(-0.5, 0.55, 0)), Vector3(0.3, 0.04, 0.3), ALL)
-
-
 static func _planter(b: Look.Batch, pos: Vector3, len: float, kind: String, yaw := 0.0) -> void:
 	var concrete := Look.mat("concrete", Color("c4bfb0"))
 	b.boxp(concrete, pos + Vector3(0, 0.216, 0), Vector3(len - 0.05, 0.432, 0.55), GROUND)
@@ -939,35 +533,6 @@ static func _tree(b: Look.Batch, pos: Vector3, s: float, kind := "street") -> vo
 	Foliage.tree(b, pos, s, kind)
 	Foliage.tree_solid(b, pos, s, kind)
 	b.solidp(pos + Vector3(0, 0.07, 0), Vector3(1.3 * s, 0.14, 1.3 * s))
-
-
-# 斜めに立てかけた書割（石壁・空・丘）
-static func _flat(b: Look.Batch, pos: Vector3, k: int) -> void:
-	var lean := Basis(Vector3.BACK, -0.17)
-	var at := Transform3D(Basis(Vector3.UP, 0.0) * lean, pos + Vector3(-0.1 * (k % 2), 1.35, 0))
-	var m: Look.Tint
-	match k % 4:
-		0:
-			m = Look.mat("block", Color("a8aeb2"))
-		1:
-			m = P(Color("8ec0e0"), 0.9)
-		2:
-			m = P(Color("7aab68"), 0.9)
-		_:
-			m = Look.mat("block", Color("c8b896"))
-	b.box(m, at, Vector3(0.05, 2.7, 1.0), ALL)
-	b.solid(at, Vector3(0.05, 2.7, 1.0))
-	var wood := Look.mat("wood", Color("8a6a43"))
-	for zz: float in [-0.453, 0.453]:
-		b.box(wood, at * Transform3D(Basis.IDENTITY, Vector3(0.051, 0, zz)), Vector3(0.052, 2.66, 0.071), ALL)
-		var heel := pos + Vector3(0.30, 0.037, zz)
-		b.bar(wood, at * Vector3(0.05, 0.67, zz), heel, 0.045, ALL)
-		b.boxp(wood, heel, Vector3(0.24, 0.064, 0.105), ALL)
-	for yy: float in [-1.27, 0.05, 1.27]:
-		b.box(wood, at * Transform3D(Basis.IDENTITY, Vector3(0.051, yy, 0)), Vector3(0.053, 0.064, 0.94), ALL)
-	if k % 4 == 0:
-		for t in 3:
-			b.box(m, at * Transform3D(Basis.IDENTITY, Vector3(0.0, 1.5, -0.3 + t * 0.3)), Vector3(0.05, 0.26, 0.2), ALL)
 
 
 # 街灯（gaitou）。腕は、向き 0 で東へ出る
@@ -1005,63 +570,26 @@ static func _road(b: Look.Batch, root: Node3D) -> void:
 		var lc: Color = [Color("e84a3a"), Color("e8c24a"), Color("4ec27a")][k]
 		var m: Look.Tint = Look.mat("lit", lc) if k == 2 else P(lc.darkened(0.6), 0.4)
 		b.boxp(m, sp + Vector3(0, 4.85 - k * 0.3, -0.16), Vector3(0.22, 0.22, 0.03), ALL)
-	# 止まれの標識（敷地の出口、道へ出る側へ向く）。赤い八角の板（文字は書かない）
-	var stop := Vector3(72.9, 0.0, 26.4)
-	b.cylp(iron, stop, 0.04, 2.3, 6)
-	b.solidp(stop + Vector3(0, 1.15, 0), Vector3(0.07, 2.3, 0.07))
-	b.cyl(P(Color("c4382a"), 0.4), Transform3D(Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.UP, PI / 8.0), stop + Vector3(0, 2.4, 0.0)), 0.42, 0.03, 8)
-	b.solidp(stop + Vector3(0, 2.4, 0.015), Vector3(0.64, 0.68, 0.03))
-	# 道の入口のボラード
+	# 止まれの標識（敷地の出口、道へ出る側へ向く。手のひらの絵）と、道の入口の車止め
+	Parts.place(root, "tomare", Vector3(72.9, 0, 27.6), PI)
 	for bx: float in [73.8, 86.2]:
-		b.cylp(P(Color("e8c24a"), 0.5), Vector3(bx, 0.0, 24.4), 0.09, 0.8, 8)
-		b.solidp(Vector3(bx, 0.4, 24.4), Vector3(0.15, 0.8, 0.15))
-		b.cylp(P(Color("2d3035"), 0.5), Vector3(bx, 0.45, 24.4), 0.095, 0.1, 8)
+		Parts.place(root, "kurumadome", Vector3(bx, 0, 24.4), PI)
 
 
-static func _road_gate(b: Look.Batch, root: Node3D) -> void:
+# 車の出口の門（赤い板に電球の付いたアーチ）と、公道の側へ開く左右の扉。扉の軸は x = 80 ∓ 4.04
+static func _road_gate(root: Node3D) -> void:
 	var gate := Node3D.new()
 	gate.name = "TruckExitGate"
 	gate.position.z = TRUCK_EXIT_Z
 	root.add_child(gate)
-	var steel := P(Color("586b68"), 0.58, 0.4)
-	var base := Look.mat("concrete", Color("aaa99a"))
-	var pier := Look.mat("block", Color("b8af9c"))
-	# 敷地南側の塀を門柱まで延ばす。路面に面した左右の門扉は公道側へ開く。
+	Parts.place(gate, "mon_deguchi", Vector3(80, 0, 0), PI)
 	for side: float in [-1.0, 1.0]:
-		var post_x := 80.0 + side * 4.19
-		var post := Vector3(post_x, 1.39, TRUCK_EXIT_Z)
-		b.boxp(base, post, Vector3(0.42, 2.78, 0.49), ALL)
-		b.solidp(post, Vector3(0.42, 2.78, 0.49))
-		b.boxp(base, post + Vector3(0, 1.42, 0), Vector3(0.52, 0.10, 0.58), ALL)
-		var wing_half_width := 1.83 if side < 0.0 else 1.74
-		var wing := Vector3(post_x + side * wing_half_width, 1.29, TRUCK_EXIT_Z)
-		var wing_size := Vector3(wing_half_width * 2.0, 2.58, 0.29)
-		b.boxp(pier, wing, wing_size, ALL)
-		b.solidp(wing, wing_size)
-		b.boxp(base, wing + Vector3(0, 1.32, 0), Vector3(wing_size.x, 0.10, 0.38), ALL)
-		var hinge_x := 80.0 + side * 4.04
-		for y: float in [0.39, 2.33]:
-			b.boxp(steel, Vector3(post_x - side * 0.105, y, TRUCK_EXIT_Z - 0.045),
-					Vector3(0.24, 0.115, 0.072), ALL)
-			b.cylp(steel, Vector3(hinge_x, y - 0.082, TRUCK_EXIT_Z), 0.043, 0.164, 12)
-		var door := Look.Batch.new()
-		var span := 3.995
-		var inner := -side * span
-		for y: float in [0.21, 1.48, 2.52]:
-			door.boxp(steel, Vector3(inner * 0.5, y, 0), Vector3(span, 0.075, 0.08), ALL)
-		for k in 15:
-			var x := inner * k / 14.0
-			door.boxp(steel, Vector3(x, 1.365, 0), Vector3(0.049, 2.31, 0.07), ALL)
-		door.bar(steel, Vector3(0, 0.24, 0.037), Vector3(inner, 2.48, 0.037), 0.046, ALL)
-		door.solidp(Vector3(inner * 0.5, 1.32, 0), Vector3(span + 0.065, 2.52, 0.13))
-		var plate := Vector3(inner - signf(inner) * 0.38, 1.48, -0.051)
-		door.boxp(P(Color("e6e4d5"), 0.68), plate, Vector3(0.52, 0.46, 0.024), ALL)
-		door.boxp(steel, Vector3(inner - signf(inner) * 0.09, 1.40, -0.054),
-				Vector3(0.20, 0.08, 0.066), ALL)
-		var leaf := door.build(gate, "Left" if side < 0.0 else "Right")
-		leaf.position.x = hinge_x
-		Look.picto(leaf, Transform3D(Basis(Vector3.UP, PI), plate + Vector3(0, 0, -0.0128)),
-				"no_entry", Vector2(0.34, 0.34))
+		var leaf := Node3D.new()
+		leaf.name = "Left" if side < 0.0 else "Right"
+		leaf.position.x = 80.0 + side * 4.04
+		gate.add_child(leaf)
+		Parts.place(leaf, "mon_tobira", Vector3.ZERO, 0.0 if side < 0.0 else PI)
+	Parts.lamp(gate, Vector3(80, 4.3, -1.2), 9.0, 1.3)
 
 
 static func set_truck_exit_open(gate: Node3D, amount: float) -> void:
