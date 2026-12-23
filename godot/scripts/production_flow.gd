@@ -1229,8 +1229,18 @@ func cargo(with_hands: bool = true) -> Array[int]:
 			seen += 1
 		if ((prop.holder != 0 and with_hands) or pid in held_ids) and not pid in result:
 			result.append(pid)
+	# 接着でつながった先は、まとまりごとに1回だけたどる（物1つずつに「つながっているか」を聞くと、接着が多い時に画面が止まる）
+	var glued := {}
+	for carrier: int in result:
+		if not glued.has(carrier):
+			for id: int in game.adhesive.connected_ids(carrier):
+				glued[id] = true
+	for id: int in game.adhesive.connected_ids(game.truck.pid):
+		if id != game.truck.pid:
+			glued[id] = true
 	for pid: int in game.props:
-		if pid not in result and (game.adhesive.connected_to(pid,game.truck.pid) or result.any(func(carrier): return game.adhesive.connected_to(pid,carrier))): result.append(pid)
+		if glued.has(pid) and pid not in result:
+			result.append(pid)
 	# しまってある物は、入れ物といっしょに運ばれる。箱が運ばれるなら、中身も数える。
 	# 人が体にしまっている物は、手に持っている物と同じ扱い（軽トラが運ぶ物には数えない）
 	for pid: int in game.props:

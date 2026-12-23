@@ -33,6 +33,9 @@ var _preview_root: Node3D
 var _preview_dots: Array[MeshInstance3D] = []
 var _preview_line: ImmediateMesh
 var _preview_time := 0.0
+var _link_table := {}               # 物のID → {相手のID: {"points": [その物から見た、留めた点…], "rigid": 固く留まっているか}}（_links()）
+var _link_key := 0
+var _pass := {}                     # [参加者のID, 物のID] → true。持っている人の体を通り抜けさせている、ぶら下がった物（_let_pass）
 var hidden_among: Array[int] = []   # この物どうしの接着の点は見せない（金具に掛けた会社の看板の板。features/company_sign.gd）
 
 func _ready() -> void:
@@ -88,6 +91,7 @@ func _physics_process(delta: float) -> void:
 			_preview_time = 0.1
 			_update_preview(me)
 	else: _clear_preview()
+	_let_pass()
 	if not Net.is_host() or game.replaying: return
 	_calm_swing(delta)
 	var changed := false
@@ -422,47 +426,107 @@ func _turn_give(body: RigidBody3D, state: PhysicsDirectBodyState3D, point: Vecto
 	var arm := point - state.transform.origin - state.center_of_mass
 	return 1.0 / (1.0/give + body.mass * (arm - axis*arm.dot(axis)).length_squared())
 
+# 持っている物に留めてぶら下がっている物は、持っている人の体を通り抜ける（全員の画面で。体を動かすのは、その人の画面なので）。
+# ぶつかると、歩くたびに自分の荷物へ引っかかって止まる。手に持った物そのものと、固く留まった仲間は、main.gd の _hold_exception が受け持つ。
+# 手を離しても、体と重なっている間は、離れるまで通り抜けたままにする（重なったまま戻すと、弾き飛ばされる）
+func _let_pass() -> void:
+	var want := {}
+	if not pairs.is_empty() and not game.replaying:
+		for who: int in game.players:
+			var held: Node = game.props.get(int(game.players[who].get("held")))
+			if held == null or not _links().has(held.pid): continue
+			# 自分の荷物の上に立っている間は、足場なので、ぶつかるまま
+			if game.has_method("holding_support") and game.holding_support(game.players[who],held): continue
+			var handled: Array = held.get_meta("_held_members",[])
+			for id: int in connected_ids(held.pid):
+				var prop: Node = game.props[id]
+				if id != held.pid and not prop.get("immovable") and not prop in handled: want[[who,id]] = true
+	for key: Array in _pass.keys():
+		if want.has(key): continue
+		var player: Node = game.players.get(key[0])
+		var prop: Node = game.props.get(key[1])
+		if player == null or prop == null:
+			_pass.erase(key)
+			continue
+		if not prop.absent and _inside(player,prop): continue
+		_pass.erase(key)
+		# 持ち直して main.gd の受け持ちになった物は、そのままにする
+		var held: Node = game.props.get(int(player.get("held")))
+		if held != null and (held == prop or prop in held.get_meta("_held_members",[])): continue
+		prop.remove_collision_exception_with(player)
+		player.remove_collision_exception_with(prop)
+	for key: Array in want:
+		if _pass.has(key): continue
+		_pass[key] = true
+		game.props[key[1]].add_collision_exception_with(game.players[key[0]])
+		game.players[key[0]].add_collision_exception_with(game.props[key[1]])
+
+# その人の体が、その物の箱に重なっているか
+func _inside(player: Node3D, prop: Node3D) -> bool:
+	var box := AABB(prop.center-prop.half,prop.half*2.0).grow(0.4)
+	for up: float in [0.1,0.9,1.6]:
+		if box.has_point(prop.to_local(player.global_position+Vector3(0,up,0))): return true
+	return false
+
+# 留めてある組を、物ごとに引ける形にしたもの。組が変わった時だけ作り直す。
+# 持っている間は毎コマ何度も聞かれるので、そのたびに全部の組を見て回らない
+func _links() -> Dictionary:
+	var key := pairs.hash()
+	if key == _link_key: return _link_table
+	_link_key = key
+	_link_table = {}
+	for pair: Dictionary in pairs:
+		if not pair.joined: continue
+		for side: Array in [[pair.a,pair.b,pair.get("pa")],[pair.b,pair.a,pair.get("pb")]]:
+			if not _link_table.has(side[0]): _link_table[side[0]] = {}
+			var spots: Dictionary = _link_table[side[0]]
+			if not spots.has(side[1]): spots[side[1]] = {"points":[],"rigid":false}
+			if side[2] != null: spots[side[1]].points.append(side[2])
+	for id: int in _link_table:
+		for other: int in _link_table[id]:
+			var link: Dictionary = _link_table[id][other]
+			link.rigid = _spread(link.points) >= RIGID_SPREAD
+	return _link_table
+
 ## その物と、接着でつながっている物ぜんぶのID（その物も含む。同じIDは1回だけ。現場に無い物は数えない）。
 ## 1点だけの接着でも「つながっている」。固まっているかどうかは見ない
 func connected_ids(pid: int) -> Array[int]:
+	return _reach(pid,false)
+
+func _reach(pid: int, rigid_only: bool) -> Array[int]:
 	var result: Array[int] = []
+	var links := _links()
+	var seen := {}
 	var todo: Array[int] = [pid]
 	while not todo.is_empty():
 		var id: int = todo.pop_back()
+		if seen.has(id): continue
+		seen[id] = true
 		var prop: Node = game.props.get(id)
-		if id in result or prop == null or prop.absent: continue
+		if prop == null or prop.absent: continue
 		result.append(id)
-		for pair: Dictionary in pairs:
-			if not pair.joined: continue
-			if pair.a == id: todo.append(pair.b)
-			elif pair.b == id: todo.append(pair.a)
+		var spots: Dictionary = links.get(id,{})
+		for other: int in spots:
+			if not seen.has(other) and (spots[other].rigid or not rigid_only): todo.append(other)
 	return result
 
 ## その物と、固く留まっている物のID（その物も含む。同じIDは1回だけ。現場に無い物は数えない）。
 ## 固く＝同じ2つの物を、一直線でない3点以上で留めてある。持つ処理が、手でいっしょに動かす仲間を決めるのに使う。
 ## 1点・2点・一直線に並んだ点で留めただけの相手は入らない（留めた点からぶら下がる側）
 func rigid_ids(pid: int) -> Array[int]:
-	var result: Array[int] = []
-	var todo: Array[int] = [pid]
-	while not todo.is_empty():
-		var id: int = todo.pop_back()
-		var prop: Node = game.props.get(id)
-		if id in result or prop == null or prop.absent: continue
-		result.append(id)
-		var spots := _spots_on(id)
-		for other: int in spots:
-			if _spread(spots[other]) >= RIGID_SPREAD: todo.append(other)
-	return result
+	return _reach(pid,true)
 
 ## 手で動かしている仲間（held）に、点で留まってぶら下がっている物のまとまり。
 ## 1つのまとまりは {"bodies":[ぶら下がっている物のID…], "points":[[仲間のID, 留めた点（その仲間から見た位置）]…]}。
 ## 固めてある物（車体など）につながっているまとまりは、ぶら下がっていないので返さない
 func hanging_groups(held: Array) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
+	var links := _links()
+	if links.is_empty(): return result
 	var taken := {}
 	for id: int in held: taken[id] = true
 	for member: int in held:
-		for first: int in _spots_on(member):
+		for first: int in links.get(member,{}):
 			if taken.has(first): continue
 			# first から、手で動かしている仲間を通らずにつながる物をぜんぶ集める
 			var bodies: Array[int] = []
@@ -476,34 +540,16 @@ func hanging_groups(held: Array) -> Array[Dictionary]:
 				if prop == null or prop.absent: continue
 				bodies.append(id)
 				anchored = anchored or prop.freeze
-				for next: int in _spots_on(id): todo.append(next)
+				for next: int in links.get(id,{}): todo.append(next)
 			if anchored or bodies.is_empty(): continue
 			var points: Array = []
 			for holder_id: int in held:
-				var spots := _spots_on(holder_id)
+				var spots: Dictionary = links.get(holder_id,{})
 				for other: int in spots:
 					if not other in bodies: continue
-					for spot: Vector3 in spots[other]: points.append([holder_id,spot])
+					for spot: Vector3 in spots[other].points: points.append([holder_id,spot])
 			if not points.is_empty(): result.append({"bodies":bodies,"points":points})
 	return result
-
-# その物の上の留めた点を、相手ごとにまとめる（相手のID → その物から見た点の一覧）
-func _spots_on(id: int) -> Dictionary:
-	var spots := {}
-	for pair: Dictionary in pairs:
-		if not pair.joined or not pair.has("pa"): continue
-		var other := 0
-		var spot := Vector3.ZERO
-		if pair.a == id:
-			other = pair.b
-			spot = pair.pa
-		elif pair.b == id:
-			other = pair.a
-			spot = pair.pb
-		else: continue
-		if not spots.has(other): spots[other] = []
-		(spots[other] as Array).append(spot)
-	return spots
 
 # 点の広がり：いちばん離れた2点を結ぶ線から、ほかの点がどれだけ外れているか（2点以下や一直線なら 0）
 func _spread(list: Array) -> float:
@@ -542,16 +588,17 @@ func show_recorded(data: Dictionary) -> void:
 	if data == _shown: return
 	_shown = data.duplicate(true)
 	if Net.is_host() and game.replaying and Net.has_peers(): rx_recorded.rpc(data)
-	for marker: Node3D in markers:
-		marker.get_parent().remove_child(marker)
-		marker.queue_free()
-	markers.clear()
-	for dot: Array in data.get("first",{}).values(): _dot(dot[0],dot[1],Color.YELLOW)
+	# 今ある印を使い回す。1点付けるたびに全部作り直すと、点が多いほど、付けた瞬間に画面が止まる
+	var spare := markers
+	markers = []
+	for dot: Array in data.get("first",{}).values(): _dot(dot[0],dot[1],false,spare)
 	for pair: Dictionary in data.get("pairs",[]):
 		if _hidden_pair(pair): continue
-		var color := Color(0.3,1.0,0.45) if pair.joined else Color.YELLOW
-		_dot(pair.a,pair.pa,color)
-		_dot(pair.b,pair.pb,color)
+		_dot(pair.a,pair.pa,pair.joined,spare)
+		_dot(pair.b,pair.pb,pair.joined,spare)
+	for marker: Node3D in spare:
+		marker.get_parent().remove_child(marker)
+		marker.queue_free()
 
 # 見せない組か（両方の物が hidden_among に入っている）
 func _hidden_pair(pair: Dictionary) -> bool:
@@ -564,26 +611,48 @@ func hide_among(pids: Array) -> void:
 	_shown = {}
 	show_recorded(data)
 
-func _dot(pid: int, point: Vector3, color: Color) -> void:
+func _dot(pid: int, point: Vector3, joined: bool, spare: Array[Node3D]) -> void:
 	var prop: Node3D = game.props.get(pid)
 	if prop == null: return
-	var dot := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.045
-	mesh.height = 0.09
-	mesh.radial_segments = 12
-	mesh.rings = 6
-	dot.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 0.7
-	dot.material_override = mat
-	dot.layers = CREW_LAYER
-	prop.add_child(dot)
+	var dot: MeshInstance3D = null
+	for i in spare.size():
+		if spare[i].get_parent() == prop:
+			dot = spare[i]
+			spare.remove_at(i)
+			break
+	if dot == null:
+		dot = MeshInstance3D.new()
+		dot.mesh = _dot_mesh()
+		dot.layers = CREW_LAYER
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		prop.add_child(dot)
+	dot.material_override = _dot_material(joined)
 	dot.position = point
 	markers.append(dot)
+
+# 印の形と色は、全部の点で同じ物を使う（点ごとに作ると、描く手間が点の数だけ増える）
+var _shared_dot: SphereMesh
+var _shared_colors := {}
+
+func _dot_mesh() -> SphereMesh:
+	if _shared_dot == null:
+		_shared_dot = SphereMesh.new()
+		_shared_dot.radius = 0.045
+		_shared_dot.height = 0.09
+		_shared_dot.radial_segments = 12
+		_shared_dot.rings = 6
+	return _shared_dot
+
+func _dot_material(joined: bool) -> StandardMaterial3D:
+	if not _shared_colors.has(joined):
+		var color := Color(0.3,1.0,0.45) if joined else Color.YELLOW
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = 0.7
+		_shared_colors[joined] = mat
+	return _shared_colors[joined]
 
 # 片づけた物（借りるのをやめた物）に付いていた接着だけを外す（ホスト）。ほかの接着は、そのまま残す
 func forget(pids: Array) -> void:
