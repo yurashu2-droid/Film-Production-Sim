@@ -1,5 +1,6 @@
 extends Node
-## 仕掛け（連鎖して動く装置の部品）。会社の備品として、滑車・押しボタン・点火トーチを置く（はさみの隣）。
+## 仕掛け（連鎖して動く装置の部品）。滑車・押しボタン・点火トーチ・目覚まし時計・びっくりパンチが、仕掛けワゴン（features/rig_wagon.gd）に掛けてある。
+## 本番は、役者をやりながら裏方をやるので、手が足りない。だから、カチンコが鳴ったら勝手に動く仕掛けを、準備のうちに組んでおく。
 ## 数字やキーで決めず、ゲームの中の物をつなぐ・切る・燃やす。組み合わせ方は決めない（プレイヤーが考える）。
 ##   ・結ぶ：ロープの束を持って、物・壁・柱・手すりを見て F で端を結ぶ。もう一方の物を見て F で結ぶ（そのときの長さで張る）。
 ##     途中で滑車を見て F なら、ロープは滑車に掛かって向きを変える（何個でも）。床には結ばない。
@@ -8,25 +9,33 @@ extends Node
 ##   ・火：手ぶらで、結んだロープを見て F で火を付ける。少しして、そこで焼き切れる（重りが落ちる・引かれていた物が走り出す）。
 ##     燃えている導火線の先・燃えているロープ・点火トーチの炎が触れても、火が移る。爆発のそばのロープは、その場で切れる。はさみでも切れる
 ##   ・滑車（クランプ付き）：持って、壁・柱・物を見て F で、そこに留める（物に留めたら、その物と一緒に動く）。留めた滑車を見て F で外す
-##   ・押しボタン（呼び鈴）：上に物が載る・落ちてくる・人が踏む・手ぶらで F、でチンと鳴り、ケーブルでつないだ装置が動く。
-##     つなぐ：ボタンを持って装置を見て F（装置を持ってボタンを見ても同じ。もう一度で外す）。装置は、点火トーチと爆弾（すぐ爆発する）
+##   ・合図：鳴る物（押しボタン・目覚まし時計・仕掛けワゴン）から、だいだいのケーブルでつないだ装置へ、合図が走る（ケーブルの中を、こぶが進む。
+##     着くまで SIGNAL_SPEED ぶん待つ）。つなぐ：鳴る物を持って装置を見て F（装置を持って鳴る物を見ても同じ。もう一度で外す）
+##     装置は DEVICES：点火トーチ・目覚まし時計（針が動き出す）・びっくりパンチ・ライト（点く・消える）・送風機・爆弾（すぐ爆発する）
+##   ・仕掛けワゴン：カチンコが鳴ると、つないだ装置へ合図が出る（rig_wagon.gd）。試しに動かす・元へ戻すのは rig_run.gd
+##   ・押しボタン：上に物が載る・落ちてくる・人が踏む・手ぶらで F・パンチが当たる、で鳴る
+##   ・びっくりパンチ：合図が来ると、箱からげんこつが飛び出して、正面（＋Z）の物・人を突き飛ばす。動かせない物を殴ると、箱の方が後ろへ飛ぶ
 ##   ・点火トーチ：合図が来ると（手ぶらで F でも）、先から数秒、本物の炎が出る。炎の先にある、結んだロープ・導火線の先・
 ##     こぼれた火薬・爆弾の口に火が移る
 ##   ・送風機（廃材置き場の大型送風機）：手ぶらで F で回す・止める。押しボタン・目覚まし時計とケーブルでつなぐと、鳴ったときに回る
 ##     （FAN_SEC 秒）。正面（＋Z）へ風が出て、軽い物を押し、風の筋が見える。名場面の「風を受ける」場面で使う（production_beats.gd の wind）
 ##   ・目覚まし時計：手ぶらで F を押すたびに、ねじを巻く（巻くほど長く。文字盤の赤い針が、残りを指す）。針が上に戻ると鳴って、
-##     ケーブルでつないだ装置が動く（押しボタンと同じ。つなぎ方も同じ）。役を演じている間に、仕掛けを動かせる
+##     ケーブルでつないだ装置が動く。ケーブルで合図をもらうようにつないであれば、合図が来るまで針は止まって待つ（つないでいなければ、巻いたらすぐ動く）
 ##   ・ハーネス（features/harness.gd）：人に着ける帯。ロープの端をハーネスに結ぶと、着けた人が引かれる（吊り上がる・ぶら下がる）
 ##   ・吊りクレーン（features/crane_tower.gd）：腕と塔に付いた滑車にも、ロープを掛けられる（通り道の番号が負の数）
 ## 決めるのはホスト。ロープの張り（引く力）は、ホストが毎コマ計算する（ハーネスを着けた人の体だけは、その人の画面でも同じ式で引く）。
 ## 結び目・長さ・燃えている所・留めた滑車・ケーブル・炎は、"rig" の合図で全員へ配る（本番中は記録にも残り、見返しでも焼き切れる・鳴る・燃える）
+## 何段続けて動いたかは、合図と一緒に「段」を渡して数える（rig_run.gd の step。鳴らした人の手は 0 段目）
 const Prop := preload("res://scripts/prop.gd")
 const VfxFire := preload("res://vfx/vfx_fire.gd")
-const Look := preload("res://scripts/production_look.gd")
+const PropShapes := preload("res://scripts/prop_shapes.gd")
+const Wagon := preload("res://scripts/features/rig_wagon.gd")
 
 const CREW_LAYER := 1 << 11
 const ROPE_COLOR := Color(0.80, 0.66, 0.40)          # 会社のロープの色（cargo_coils.gd と同じ）
-const CABLE_COLOR := Color(0.12, 0.12, 0.13)
+const ROPE_DARK := Color(0.55, 0.38, 0.20)           # 　〃　の、より目の影
+const CABLE_COLOR := Color("f07a24")                 # ケーブルの色（部品のコンセントと同じ、だいだい）
+const CABLE_R := 0.017
 const THICK := 0.02                                  # ロープの太さ（半径）。導火線と同じ
 const KNOT := 0.02                                   # 結ぶときに足す、ゆるみ
 const BURN_SEC := 1.6                                # 火が付いてから、焼き切れるまで
@@ -36,27 +45,26 @@ const SPREAD := 0.1                                  # 燃えている所・導�
 const BLAST_CUT := 1.6                               # 爆発（力1）で、その場で切れるロープの距離
 const AIM := 0.08                                    # 結んだロープを狙う太さ（視線からの離れ）
 const PART_AIM := 0.22                               # 滑車・ボタン・トーチを狙う太さ
-const CABLE_MAX := 14.0                              # ケーブルの長さ。これより離すと抜ける
+const SIGNAL_SPEED := 9.0                            # 合図がケーブルを走る速さ（m/秒。目で追える速さ）
+const SIGNAL_MIN := 0.18                             # 合図が着くまでの、短い方の限り（秒）
+const SIGNAL_MAX := 1.1                              # 　〃　　　　　　　、長い方の限り
 const BETA := 0.25                                   # ロープの伸びを、1コマにこれだけの割合で戻す
 const MAX_PULL := 40.0                               # 1コマに加える引きの上限（N・s）
 const PRESS_MASS := 0.3                              # ボタンを押せる、いちばん軽い物（kg）
 const PRESS_GAP := 0.5                               # 押してから、次に押せるまで（秒）
 const GUEST_LAG := 0.6                               # 参加者の体が、ロープの先からこれより遅れたら「ついて来ていない」（つかえている）
-# 会社の備品の置き場所（はさみの隣の作業台の前の床）[種類, 場所, 向き]
-const HOME := [
-	["pulley", Vector3(70.15, 0.05, 18.45), 0.3], ["pulley", Vector3(70.15, 0.05, 18.95), 0.3],
-	["buzzer", Vector3(69.45, 0.05, 18.5), 0.0], ["buzzer", Vector3(69.45, 0.05, 19.0), 0.0],
-	["igniter", Vector3(68.85, 0.05, 18.55), 0.4], ["igniter", Vector3(68.85, 0.05, 19.05), 0.4],
-	["timer", Vector3(68.25, 0.05, 18.8), 0.3],
-]
-# 部品の作り方 [ラベル, 素材, 重さ, 拡大]
+# 部品（仕掛けワゴンの掛け場所の順。rig_wagon.gd の SLOTS）
+const KIT := ["pulley", "pulley", "buzzer", "buzzer", "igniter", "igniter", "timer", "punch", "punch"]
+# 部品の作り方 [ラベル, 素材（assets/production/rig）, 重さ]
 const PARTS := {
-	"pulley": ["滑車（クランプ付き）", "P081_c_clamp", 1.2, 2.0],
-	"buzzer": ["押しボタン（呼び鈴）", "P085_desk_bell", 1.5, 2.6],
-	"igniter": ["点火トーチ", "P030_fake_torch", 0.8, 1.4],
-	"timer": ["目覚まし時計", "P044_alarm_clock", 0.6, 2.2],
+	"pulley": ["滑車", "rig_pulley", 1.2],
+	"buzzer": ["押しボタン", "rig_button", 1.5],
+	"igniter": ["点火トーチ", "rig_torch", 0.8],
+	"timer": ["目覚まし時計", "rig_timer", 1.0],
+	"punch": ["びっくりパンチ", "rig_punch", 6.0],
 }
-const TRIGGERS := ["buzzer", "timer"]               # 鳴ると、ケーブルでつないだ装置が動く物
+const TRIGGERS := ["buzzer", "timer", "rig_wagon"]   # 鳴ると、ケーブルでつないだ装置へ合図が出る物
+const DEVICES := ["igniter", "timer", "punch", "spot", "scrap_fan"]      # 合図が来ると動く装置（ほかに、爆弾）
 const FAN_KIND := "scrap_fan"                        # 送風機（production_scrap.gd の大型送風機）
 const FAN_SEC := 12.0                                # ケーブルの合図で回る秒数（手ぶらの F は、止めるまで回る）
 const WIND_REACH := 7.5                              # 風の届く距離
@@ -64,12 +72,25 @@ const WIND_CONE := 0.5                               # 風の広がり（ラジ�
 const FAN_PUSH := 10.0                               # 風が軽い物（4kg まで）を押す力
 const WIND_STEP := 5.0                               # 目覚まし時計：F 1回で巻ける秒数
 const WIND_MAX := 60.0                               # 目覚まし時計：巻ける上限（針が1周）
-const DIAL_AT := Vector3(0, 0.107, 0.056)            # 目覚まし時計の文字盤の真ん中（素材から見た位置）
-const WHEEL_AT := Vector3(0, 0.095, 0)               # 滑車の車の中心（物から見た位置）。ロープはここを通る
-const WHEEL_R := 0.085
-const CLAMP_LIFT := 0.2                              # クランプは、車の上に載せる
+const WHEEL_AT := Vector3(0, 0.12, 0)                # 滑車の車の中心（物から見た位置）。ロープはここを通る
+const CLAMP_AT := Vector3(-0.14, 0.32, 0)            # 滑車のクランプの口（物から見た位置。−X を向く）
+const PULLEY_TALL := 0.52
 const TORCH_HEAD := Vector3(0, 0.62, 0)              # トーチの炎が出る所
-const KIT_SIGN := Vector3(69.3, 0.0, 18.05)          # 部品の後ろの、黒板の立て札（南を向く）
+# びっくりパンチ：げんこつは +Z へ飛ぶ
+const GLOVE_AT := Vector3(0, 0.27, 0.20)             # げんこつの付け根（Glove の支点）
+const GLOVE_TIP := 0.28                              # 付け根から、げんこつの先まで
+const PUNCH_REACH := 0.9                             # 飛び出す長さ
+const PUNCH_WIND := 0.16                             # 溜め（いったん引っ込む）
+const PUNCH_OUT := 0.07                              # 伸びきるまで
+const PUNCH_HOLD := 0.22                             # 伸びたまま、びよんと震える
+const PUNCH_BACK := 0.75                             # ゆっくり戻る
+const PUNCH_SPEED := 6.5                             # 殴られた軽い物が飛ぶ速さ（m/秒）
+const PLUGS := {                                     # ケーブルの差し込み口（物から見た位置）
+	"buzzer": Vector3(0, 0.033, -0.19), "timer": Vector3(0, 0.095, -0.09), "igniter": Vector3(0.065, 0.395, -0.103),
+	"punch": Vector3(0, 0.12, -0.26), "rig_wagon": Vector3(0, 0.72, 0.36), "spot": Vector3(0, 0.12, 0.1), "scrap_fan": Vector3(0, 0.1, -0.2),
+}
+const PUNCH_FORCE := 95.0                            # 1発の勢い（N・s）。重い物ほど動かない
+const SHOVE_SEC := 0.12                              # 当たってから、げんこつが押し続ける時間（上に物が載っていても、だるま落としのように抜ける）
 
 var game: Node
 var parts: Array = []                                # 備品（物）
@@ -79,6 +100,12 @@ var mounts: Dictionary = {}                          # 留めた滑車：物のI
 var wires: Dictionary = {}                           # ケーブル：ボタンの物のID → [装置の物のID, ...]
 var flames: Dictionary = {}                          # 炎が出ているトーチ：物のID → 残り秒
 var timers: Dictionary = {}                          # 巻いてある目覚まし時計：物のID → 鳴るまでの残り秒
+var ticking: Dictionary = {}                         # 合図をもらって、針が動いている時計：物のID → 何段目か
+var _signals: Array = []                             # ホスト：ケーブルを走っている合図 [装置の物のID, 着くまでの秒, 何段目か]
+var _punching: Dictionary = {}                       # ホスト：溜めているパンチ（物のID → 飛び出すまでの秒）
+var _shoving: Array = []                             # ホスト：げんこつが押している物 [物, 向き, 速さ, 残り秒]
+var _cool: Dictionary = {}                           # ホスト：次に打てるまでの秒（パンチ）
+var _spot_was: Dictionary = {}                       # ホスト：合図で消したライトの、もとの明るさ
 var fans: Dictionary = {}                            # 回っている送風機：物のID → 残り秒（負＝止めるまで回る）
 var rang: Dictionary = {}                            # ホスト：鳴った押しボタン・時計（物のID → テイクの時刻）。採点が見る（production_beats.gd の ring）
 var _gusts: Dictionary = {}                          # 送風機の物のID → 風の筋（粒）
@@ -100,16 +127,26 @@ var _cables: MultiMeshInstance3D
 var _knots: MultiMeshInstance3D
 var _sparks: Dictionary = {}                         # ロープの番号 → 火花
 var _fx: Dictionary = {}                             # トーチの物のID → 炎
+var _pulses: Array = []                              # ケーブルの中を走る、こぶ [鳴った物, 装置, 進んだ秒, 着くまでの秒]
+var _paths: Dictionary = {}                          # ケーブルの道すじの控え（"鳴る物:装置" → [端, 端, 点の列]）
+var _gloves: Dictionary = {}                         # 飛び出しているげんこつ（物のID → [始まってからの秒, 届く長さ]）
+var _lit: Dictionary = {}                            # 光っているボタンの輪（物のID → 残り秒）
+var _shake: Dictionary = {}                          # 鳴っている時計（物のID → 残り秒）
+var _arms: MultiMeshInstance3D                       # パンチの、伸び縮みする腕（ひし形の柵）
+var _lumps: MultiMeshInstance3D
 var _mark: MeshInstance3D
 
 
 func setup() -> void:
-	for row: Array in HOME:
-		parts.append(_spawn(str(row[0]), row[1], float(row[2])))
-	_kit_sign()
-	_ropes = _tubes(ROPE_COLOR, THICK, 0.15)
-	_cables = _tubes(CABLE_COLOR, 0.012, 0.0)
-	_knots = _tubes(ROPE_COLOR.darkened(0.15), THICK * 2.2, 0.1)
+	for i in KIT.size():
+		var at: Transform3D = Wagon.home() * Wagon.slot_at(i)
+		parts.append(spawn_part(KIT[i], at.origin, at.basis.get_euler().y))
+	_ropes = _tubes(ROPE_COLOR, THICK * 1.25, 0.15)
+	_ropes.multimesh.mesh.surface_set_material(0, _twist())
+	_cables = _tubes(CABLE_COLOR, CABLE_R, 0.0)
+	_lumps = _tubes(Color("ffd23f"), CABLE_R, 1.6)
+	_knots = _tubes(ROPE_COLOR.darkened(0.15), THICK * 2.6, 0.1)
+	_arms = _tubes(Color("9aa3b5"), 0.013, 0.0)
 	# 狙った所の目印（制作班にだけ見える）
 	_mark = MeshInstance3D.new()
 	var ring := TorusMesh.new()
@@ -131,139 +168,48 @@ func setup() -> void:
 			game.production._home_layout[p.pid] = p.get_state()
 
 
-# 部品の置き場所の立て札（黒板の小さなイーゼル。当たり判定は無い）。何をどうつなぐかは書かない
-func _kit_sign() -> void:
-	var root := Node3D.new()
-	root.name = "KitSign"
-	add_child(root)
-	root.position = KIT_SIGN
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("8a6a48")
-	wood.roughness = 0.85
-	var slate := StandardMaterial3D.new()
-	slate.albedo_color = Color("2f3b34")
-	slate.roughness = 0.95
-	for side: float in [-1.0, 1.0]:
-		var leg := MeshInstance3D.new()
-		var lb := BoxMesh.new()
-		lb.size = Vector3(0.05, 1.05, 0.05)
-		leg.mesh = lb
-		leg.material_override = wood
-		leg.position = Vector3(side * 0.44, 0.5, 0.0)
-		leg.rotation.x = -0.12
-		root.add_child(leg)
-	var board := MeshInstance3D.new()
-	var bb := BoxMesh.new()
-	bb.size = Vector3(1.0, 0.56, 0.035)
-	board.mesh = bb
-	board.material_override = slate
-	board.position = Vector3(0, 0.78, 0.03)
-	board.rotation.x = -0.12
-	root.add_child(board)
-	var frame := MeshInstance3D.new()
-	var fb := BoxMesh.new()
-	fb.size = Vector3(1.06, 0.62, 0.025)
-	frame.mesh = fb
-	frame.material_override = wood
-	frame.position = Vector3(0, 0.78, 0.012)
-	frame.rotation.x = -0.12
-	root.add_child(frame)
+# 部品を1つ作る（全員の画面で、同じ順に。物のIDがそろう）。事務所の見本（features/rig_sample.gd）も、ここで作る
+func spawn_part(kind: String, pos: Vector3, yaw: float) -> RigidBody3D:
+	return game.stage._register(build_part(game.stage, kind), pos, yaw)
 
 
-# 備品を1つ作る（全員の画面で、同じ順に。物のIDがそろう）
-func _spawn(kind: String, pos: Vector3, yaw: float) -> RigidBody3D:
+# 部品の体（見た目と当たり判定）だけを作る（登録はしない。当たり判定の確認でも使う）
+static func build_part(stage: Node3D, kind: String) -> RigidBody3D:
 	var spec: Array = PARTS[kind]
 	var p: RigidBody3D = Prop.new()
 	p.kind = kind
 	p.label = str(spec[0])
 	p.mass = float(spec[2])
-	var root := Node3D.new()
-	var model: Node3D = (load("res://assets/props/%s.glb" % spec[1]) as PackedScene).instantiate()
-	model.scale = Vector3.ONE * float(spec[3])
-	root.add_child(model)
-	if kind == "pulley":
-		model.position.y = CLAMP_LIFT
-		_add_wheel(root)
-	if kind == "timer":
-		_add_dial_hand(model)
+	var root: Node3D = (load("res://assets/production/rig/%s.glb" % spec[1]) as PackedScene).instantiate()
 	p.visual = root
 	p.add_child(root)
-	var box: AABB = game.stage.merged_aabb(root)
+	var box: AABB = stage.merged_aabb(root)
 	p.center = box.get_center()
 	p.half = box.size * 0.5
 	p.hold_min = maxf(1.1, p.half.z + 0.95)
-	game.stage._shape(p, box.get_center(), box.size * 0.97, false)
-	return game.stage._register(p, pos, yaw)
+	PropShapes.build(p, kind)
+	return p
 
 
-# 滑車の車（溝のある鉄の車）と、クランプへつなぐ金具
-func _add_wheel(root: Node3D) -> void:
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.62, 0.64, 0.68)
-	steel.metallic = 0.7
-	steel.roughness = 0.4
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.2, 0.21, 0.23)
-	dark.roughness = 0.6
-	for side: float in [-1.0, 1.0]:
-		var disc := MeshInstance3D.new()
-		var c := CylinderMesh.new()
-		c.top_radius = WHEEL_R
-		c.bottom_radius = WHEEL_R
-		c.height = 0.012
-		c.radial_segments = 20
-		disc.mesh = c
-		disc.material_override = steel
-		disc.rotation.x = PI * 0.5
-		disc.position = WHEEL_AT + Vector3(0, 0, side * 0.014)
-		root.add_child(disc)
-	var groove := MeshInstance3D.new()
-	var g := CylinderMesh.new()
-	g.top_radius = WHEEL_R * 0.78
-	g.bottom_radius = WHEEL_R * 0.78
-	g.height = 0.018
-	g.radial_segments = 20
-	groove.mesh = g
-	groove.material_override = dark
-	groove.rotation.x = PI * 0.5
-	groove.position = WHEEL_AT
-	root.add_child(groove)
-	# 車を挟む金具（両側の板）と、クランプへの軸
-	for side: float in [-1.0, 1.0]:
-		var plate := MeshInstance3D.new()
-		var b := BoxMesh.new()
-		b.size = Vector3(0.05, WHEEL_R + 0.07, 0.008)
-		plate.mesh = b
-		plate.material_override = steel
-		plate.position = WHEEL_AT + Vector3(0, (WHEEL_R + 0.07) * 0.5 - 0.01, side * 0.026)
-		root.add_child(plate)
-	var shank := MeshInstance3D.new()
-	var s := CylinderMesh.new()
-	s.top_radius = 0.012
-	s.bottom_radius = 0.012
-	s.height = CLAMP_LIFT - WHEEL_AT.y - 0.02
-	shank.mesh = s
-	shank.material_override = steel
-	shank.position = Vector3(0, (CLAMP_LIFT + WHEEL_AT.y) * 0.5 + 0.03, 0)
-	root.add_child(shank)
-
-
-# 目覚まし時計の、残りを指す赤い針（文字盤の真ん中が軸。巻いていなければ真上）
-func _add_dial_hand(model: Node3D) -> void:
-	var pivot := Node3D.new()
-	pivot.name = "TimerHand"
-	pivot.position = DIAL_AT
-	model.add_child(pivot)
-	var bar := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = Vector3(0.006, 0.058, 0.004)
-	bar.mesh = b
-	var red := StandardMaterial3D.new()
-	red.albedo_color = Color(0.86, 0.16, 0.12)
-	red.roughness = 0.5
-	bar.material_override = red
-	bar.position = Vector3(0, 0.026, 0)
-	pivot.add_child(bar)
+# ロープの、より目の模様（2色のしま。長さが変わっても、目の細かさは同じ）
+static func _twist() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """shader_type spatial;
+uniform vec3 pale : source_color;
+uniform vec3 dark : source_color;
+varying float span;
+void vertex() { span = length(MODEL_MATRIX[1].xyz); }
+void fragment() {
+	float s = fract(UV.y * span * 11.0 + UV.x * 2.0);
+	ALBEDO = mix(pale, dark, smoothstep(0.62, 0.7, s) * (1.0 - smoothstep(0.92, 1.0, s)));
+	ROUGHNESS = 0.95;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("pale", ROPE_COLOR)
+	mat.set_shader_parameter("dark", ROPE_DARK)
+	return mat
 
 
 func _tubes(color: Color, radius: float, glow: float) -> MultiMeshInstance3D:
@@ -285,7 +231,7 @@ func _tubes(color: Color, radius: float, glow: float) -> MultiMeshInstance3D:
 		mat.emission_energy_multiplier = glow
 	tube.material = mat
 	mm.mesh = tube
-	mm.instance_count = 512
+	mm.instance_count = 1024
 	mm.visible_instance_count = 0
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -469,7 +415,7 @@ func _aim_part(me: Node, kinds: Array) -> RigidBody3D:
 	var best: RigidBody3D = null
 	var best_off := INF
 	for p: RigidBody3D in parts:
-		if p.absent or not (p.kind in kinds) or p.pid == me.held:
+		if p.absent or not (p.kind in kinds) or p.pid == me.held or _hung(p.pid):
 			continue
 		var c: Vector3 = p.center_global()
 		var along := (c - (view[0] as Vector3)).dot(view[1])
@@ -493,10 +439,45 @@ func _aim_part(me: Node, kinds: Array) -> RigidBody3D:
 			if off < PART_AIM + 0.25 + 0.02 * along and off < best_off:
 				best = p
 				best_off = off
+	# 仕掛けワゴン・ライト：狙っている物が、それ
+	var aimed: Node = me.target
+	if aimed != null and is_instance_valid(aimed) and "pid" in aimed and _hung(int(aimed.pid)):
+		aimed = _wagon().wagon          # 掛けてある部品を見ているのは、ワゴンを見ているのと同じ
+	if best == null and aimed != null and is_instance_valid(aimed) and aimed is RigidBody3D and aimed.kind in ["rig_wagon", "spot"] and aimed.kind in kinds:
+		return aimed
 	# 爆弾も装置（ケーブルの行き先）
 	if "fx" in kinds and game.get("fx") != null and not game.fx.absent and game.fx.pid != me.held and me.target == game.fx:
 		return game.fx
 	return best
+
+
+# 合図が来ると動く装置か（爆弾も）
+func is_device(p: Node) -> bool:
+	return p != null and (p.kind in DEVICES or p == game.get("fx"))
+
+
+func _wagon() -> Node:
+	return game.hooks.feature("rig_wagon") if game != null and game.get("hooks") != null else null
+
+
+# 仕掛けワゴンに掛けたままの部品か
+func _hung(pid: int) -> bool:
+	var w := _wagon()
+	return w != null and bool(w.in_slot(pid))
+
+
+func _run() -> Node:
+	return game.hooks.feature("rig_run") if game != null and game.get("hooks") != null else null
+
+
+# その時計は、合図を待っているか（合図をもらうケーブルがつないであり、まだ来ていない）
+func waiting(pid: int) -> bool:
+	if ticking.has(pid):
+		return false
+	for bell: int in wires:
+		if (wires[bell] as Array).has(pid):
+			return true
+	return false
 
 
 func _aim_row(me: Node) -> Dictionary:
@@ -566,14 +547,24 @@ func f_action(me: Node) -> Dictionary:
 		var at := _aim_surface(me)
 		if at.is_empty() or (int(at["pid"]) == 0 and (at["normal"] as Vector3).y > 0.7):
 			return {}
+		if _wagon() != null and (int(at["pid"]) == _wagon().wagon.pid or _hung(int(at["pid"]))):
+			return {}          # ワゴンには、掛けて戻す（rig_wagon.gd）
 		at["do"] = "mount"
 		return at
-	if held != null and held.kind in TRIGGERS:
-		var dev := _aim_part(me, ["igniter", "fx", "fan"])
-		return {"do": "wire", "bell": held.pid, "dev": dev.pid, "point": dev.center_global()} if dev != null else {}
-	if held != null and (held.kind == "igniter" or held.kind == FAN_KIND or held == game.get("fx")):
-		var bell := _aim_part(me, TRIGGERS)
-		return {"do": "wire", "bell": bell.pid, "dev": held.pid, "point": bell.center_global()} if bell != null else {}
+	if held != null and (held.kind in TRIGGERS or is_device(held)):
+		var rings: bool = held.kind in TRIGGERS
+		var moves: bool = is_device(held)
+		var kinds: Array = []
+		if rings:
+			kinds.append_array(["igniter", "timer", "punch", "spot", "fan", "fx"])
+		if moves:
+			kinds.append_array(["buzzer", "timer", "rig_wagon"])
+		var other := _aim_part(me, kinds)
+		if other == null:
+			return {}
+		# 両方とも時計なら、持っている方が鳴る方
+		var from_held: bool = rings and is_device(other)
+		return {"do": "wire", "bell": held.pid if from_held else other.pid, "dev": other.pid if from_held else held.pid, "point": other.center_global()}
 	if held != null and game.bomb_kit != null and held == game.bomb_kit.scissors:
 		var snip := _aim_row(me)
 		if not snip.is_empty():
@@ -585,7 +576,7 @@ func f_action(me: Node) -> Dictionary:
 	if not row.is_empty():
 		row["do"] = "fire"
 		return row
-	var part := _aim_part(me, ["pulley", "buzzer", "igniter", "timer", "fan"])
+	var part := _aim_part(me, ["pulley", "buzzer", "igniter", "timer", "punch", "fan"])
 	if part != null:
 		if part.kind == FAN_KIND:
 			return {"do": "fan", "pid": part.pid, "point": part.center_global()}
@@ -597,6 +588,8 @@ func f_action(me: Node) -> Dictionary:
 			return {"do": "press", "pid": part.pid, "point": part.center_global()}
 		if part.kind == "igniter":
 			return {"do": "light", "pid": part.pid, "point": part.global_transform * TORCH_HEAD}
+		if part.kind == "punch":
+			return {"do": "punch", "pid": part.pid, "point": part.center_global()}
 	return {}
 
 
@@ -630,6 +623,8 @@ func hook_f(me: Node) -> bool:
 			h_fan.rpc_id(1, int(act["pid"]))
 		"light":
 			h_flame.rpc_id(1, int(act["pid"]))
+		"punch":
+			h_punch.rpc_id(1, int(act["pid"]))
 		"hold_rope":
 			game.hud.show_toast("ロープの先を結ぶ物（物・壁・柱・手すり）を見て F。束を手放すと、やめる", game.hud.YELLOW)
 		_:
@@ -663,6 +658,9 @@ func hook_hud(me: Node, _label: String, _keys: String) -> Dictionary:
 			return {"label": "滑車", "keys_all": "F 外す"}
 		"wire":
 			var on: bool = (wires.get(int(act["bell"]), []) as Array).has(int(act["dev"]))
+			var bell := _prop(int(act["bell"]))
+			if bell != null and bell.kind == "rig_wagon":
+				return {"label": "仕掛けワゴン", "keys_all": ("F ケーブルを抜く" if on else "F つなぐ（カチンコが鳴ると動く）") + put}
 			return {"keys_all": ("F ケーブルを抜く" if on else "F ケーブルでつなぐ") + put}
 		"press":
 			return {"label": "押しボタン", "keys_all": "F 押す\n左クリック 持つ"}
@@ -672,6 +670,8 @@ func hook_hud(me: Node, _label: String, _keys: String) -> Dictionary:
 			return {"label": "目覚まし時計", "keys_all": "F ねじを巻く（巻くほど長く）\n左クリック 持つ"}
 		"light":
 			return {"label": "点火トーチ", "keys_all": "F 炎を出す（ためし）\n左クリック 持つ"}
+		"punch":
+			return {"label": "びっくりパンチ", "keys_all": "F 打つ（ためし）\n左クリック 持つ"}
 	return {}
 
 
@@ -690,7 +690,17 @@ func _show_mark(act: Dictionary) -> void:
 # ---- ホスト：決める ----
 
 func _host_ok() -> bool:
-	return Net.is_host() and not _playback and _usable()
+	return Net.is_host() and not _playback and _usable() and not _rewinding()
+
+
+func _rewinding() -> bool:
+	return _run() != null and _run().rewinding()
+
+
+# 人の手で動かした：連鎖は、ここから数え直す
+func _by_hand() -> void:
+	if _run() != null:
+		_run().fresh()
 
 
 func _say(who: int, text: String, bad: bool) -> void:
@@ -814,7 +824,8 @@ func h_fire(id: int, s: float) -> void:
 	if not _near(who, _point_at(_path(rows[id]), s)):
 		_say(who, "火が届かない。ロープに近づく", true)
 		return
-	host_ignite(id, s)
+	_by_hand()
+	host_ignite(id, s, true)
 
 
 # はさみで切る
@@ -828,10 +839,12 @@ func h_cut(id: int, s: float) -> void:
 
 
 # そこに火を付ける（ホスト。どこからでも呼べる：手・導火線・トーチ・燃えているロープ）
-func host_ignite(id: int, s: float) -> void:
+func host_ignite(id: int, s: float, by_hand: bool = false) -> void:
 	var row: Dictionary = rows.get(id, {})
 	if row.is_empty() or bool(row["cut"]) or float(row["fire"]) >= 0.0:
 		return
+	_before_event()
+	row["hand"] = by_hand
 	row["fire"] = clampf(s, 0.0, float(row["len"]))
 	row["burn"] = BURN_SEC
 	game.host_ev("sfx", ["fuse", _point_at(_path(row), s)])
@@ -879,10 +892,10 @@ func host_mount(p: RigidBody3D, at: Vector3, normal: Vector3, onto: RigidBody3D)
 	if absf(normal.y) < 0.7:
 		var out := Vector3(normal.x, 0.0, normal.z).normalized()
 		basis = Basis(out, Vector3.UP, out.cross(Vector3.UP))
-		pos = at + out * 0.13 - Vector3(0, CLAMP_LIFT + 0.12, 0)
+		pos = at + out * -CLAMP_AT.x - Vector3(0, CLAMP_AT.y, 0)
 	else:
 		basis = Basis(Vector3.UP, p.global_rotation.y)
-		pos = at + (Vector3.ZERO if normal.y > 0.0 else Vector3(0, -(CLAMP_LIFT + 0.27), 0))
+		pos = at + (Vector3.ZERO if normal.y > 0.0 else Vector3(0, -PULLEY_TALL, 0))
 	var place := Transform3D(basis.orthonormalized(), pos)
 	if onto != null:
 		p.add_collision_exception_with(onto)
@@ -923,7 +936,7 @@ func h_wire(bell: int, dev: int) -> void:
 	var who := Net.sender()
 	var b := _prop(bell)
 	var d := _prop(dev)
-	if not _host_ok() or b == null or d == null or not (b.kind in TRIGGERS) or not (d.kind == "igniter" or d.kind == FAN_KIND or d == game.get("fx")):
+	if not _host_ok() or b == null or d == null or b == d or not (b.kind in TRIGGERS) or not is_device(d):
 		return
 	if b.holder != who and d.holder != who:
 		return
@@ -933,8 +946,10 @@ func h_wire(bell: int, dev: int) -> void:
 		_say(who, "ケーブルを抜いた", false)
 	else:
 		list.append(dev)
-		_say(who, "ケーブルでつないだ。%sと、%s" % ["ボタンが押される" if b.kind == "buzzer" else "時計が鳴る", "トーチの炎が出る" if d.kind == "igniter" else "爆弾が爆発する"], false)
+		_say(who, "つないだ。%sと、%s" % [{"buzzer": "ボタンが押される", "timer": "時計が鳴る"}.get(b.kind, "カチンコが鳴る"),
+			{"igniter": "炎が出る", "timer": "時計の針が動き出す", "punch": "げんこつが飛び出す", "spot": "ライトが点く・消える", FAN_KIND: "風が出る"}.get(d.kind, "爆弾が爆発する")], false)
 	wires[bell] = list
+	ticking.erase(dev)
 	game.host_ev("sfx", ["fix", d.global_position])
 	_changed()
 
@@ -946,6 +961,16 @@ func h_press(bell: int) -> void:
 	if not _host_ok() or b == null or b.kind != "buzzer" or not _near(who, b.center_global()):
 		return
 	host_ring(b)
+
+
+# 手ぶらで F：びっくりパンチを、ためしに打つ
+@rpc("any_peer", "call_local", "reliable")
+func h_punch(pid: int) -> void:
+	var who := Net.sender()
+	var p := _prop(pid)
+	if _host_ok() and p != null and p.kind == "punch" and _near(who, p.center_global()):
+		_by_hand()
+		host_punch(p)
 
 
 # 手ぶらで F：送風機を回す・止める（回したら、止めるまで回る）
@@ -996,7 +1021,7 @@ func h_wind(pid: int) -> void:
 	if not _host_ok() or t == null or t.kind != "timer" or not _near(who, t.center_global()):
 		return
 	timers[pid] = minf(float(timers.get(pid, 0.0)) + WIND_STEP, WIND_MAX)
-	game.host_ev("sfx", ["fix", t.global_position])
+	game.host_ev("rig_wind", [pid])
 	_changed()
 
 
@@ -1006,30 +1031,155 @@ func h_flame(pid: int) -> void:
 	var t := _prop(pid)
 	if not _host_ok() or t == null or t.kind != "igniter" or not _near(who, t.center_global()):
 		return
+	_by_hand()
 	host_flame(t)
 
 
-# ボタンが鳴る（ホスト）：つないだ装置が動く
-func host_ring(b: RigidBody3D) -> void:
+# 鳴る（ホスト）：つないだ装置へ、合図が走り出す。depth＝何段目で鳴ったか（人の手・カチンコで鳴ったなら 0）
+func host_ring(b: RigidBody3D, depth: int = 0) -> void:
+	_before_event()
+	if depth <= 0:
+		_by_hand()
 	_pressed[b.pid] = PRESS_GAP
 	rang[b.pid] = float(game.take_t)
 	game.host_ev("rig_ring", [b.pid])
+	if depth > 0:
+		_step(b.pid, depth, b.center_global())
 	for dev: int in wires.get(b.pid, []):
 		var d := _prop(dev)
-		if d == null:
-			continue
-		if d.kind == "igniter":
+		if d != null:
+			_signals.append([dev, signal_sec(b, d), depth + 1])
+
+
+# 合図がケーブルを走る時間
+func signal_sec(b: Node3D, d: Node3D) -> float:
+	return clampf(plug_at(b).distance_to(plug_at(d)) / SIGNAL_SPEED, SIGNAL_MIN, SIGNAL_MAX)
+
+
+# 合図が着いた（ホスト）：装置が動く
+func host_fire(d: RigidBody3D, depth: int) -> void:
+	match str(d.kind):
+		"igniter":
 			host_flame(d)
-		elif d.kind == FAN_KIND:
+		FAN_KIND:
 			host_fan(d, FAN_SEC)
-		elif d == game.get("fx"):
-			_blow(d)
+		"punch":
+			host_punch(d)
+		"spot":
+			host_light(d)
+		"timer":
+			# 針が動き出す。巻いていなければ、その場で鳴る。段に数えるのは、鳴った時
+			if float(timers.get(d.pid, 0.0)) <= 0.0:
+				host_ring(d, depth)
+			else:
+				ticking[d.pid] = depth
+				_changed()
+			return
+		_:
+			if d == game.get("fx"):
+				_blow(d)
+	_step(d.pid, depth, d.center_global())
+
+
+# ライト：点いていれば消える、消えていれば点く
+func host_light(d: RigidBody3D) -> void:
+	if int(d.level) > 0:
+		_spot_was[d.pid] = int(d.level)
+		d.level = 0
+	else:
+		d.level = int(_spot_was.get(d.pid, 2))
+	game.host_ev("sfx", ["fix", d.beam_origin()])
+
+
+# びっくりパンチ：溜めてから、飛び出す
+func host_punch(p: RigidBody3D) -> void:
+	if float(_cool.get(p.pid, 0.0)) > 0.0:
+		return
+	_before_event()
+	_cool[p.pid] = PUNCH_WIND + PUNCH_OUT + PUNCH_HOLD + PUNCH_BACK
+	_punching[p.pid] = PUNCH_WIND
+	game.host_ev("rig_punch", [p.pid, _punch_reach(p)])
+
+
+# げんこつが、どこまで伸びるか（動かない物に当たったら、そこまで）
+func _punch_reach(p: RigidBody3D) -> float:
+	var from: Vector3 = p.global_transform * (GLOVE_AT + Vector3(0, 0, GLOVE_TIP))
+	var dir: Vector3 = p.global_basis.z.normalized()
+	var q := PhysicsRayQueryParameters3D.create(from - dir * 0.1, from + dir * PUNCH_REACH, Prop.L_WORLD)
+	var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(q)
+	return clampf(from.distance_to(hit["position"]), 0.05, PUNCH_REACH) if not hit.is_empty() else PUNCH_REACH
+
+
+# 飛び出した瞬間：正面の物と人を突き飛ばす。動かない物（壁・固定した物）を殴ったら、箱の方が下がる
+func _punch_hit(p: RigidBody3D) -> void:
+	var dir: Vector3 = p.global_basis.z.normalized()
+	var reach := _punch_reach(p)
+	var from: Vector3 = p.global_transform * (GLOVE_AT + Vector3(0, 0, GLOVE_TIP * 0.5))
+	var long := reach + GLOVE_TIP * 0.5
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.3, 0.3, long)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.transform = Transform3D(p.global_basis.orthonormalized(), from + dir * long * 0.5)
+	q.collision_mask = Prop.L_PROP | Prop.L_CHAR
+	q.exclude = [p.get_rid()]
+	var solid := reach < PUNCH_REACH - 0.02
+	var people: Array = []
+	var seen := {}
+	for hit: Dictionary in p.get_world_3d().direct_space_state.intersect_shape(q, 16):
+		var body: Object = hit["collider"]
+		if seen.has(body):
+			continue
+		seen[body] = true
+		if body is CharacterBody3D:
+			if body.has_method("knock"):
+				people.append(int(body.peer_id) if body.get("peer_id") != null else -(int((game.actors as Array).find(body)) + 1))
+			continue
+		if not (body is RigidBody3D) or not ("pid" in body) or body.absent or _hung(int(body.pid)):
+			continue
+		if body.kind == "buzzer":
+			host_ring(body, _next_depth())
+		if body.fixed or body.immovable:
+			solid = true
+			continue
+		if body.holder != 0:
+			game.host_release(body)
+		if body.rider_of != 0:
+			game.host_unload(body)
+		var rb := body as RigidBody3D
+		rb.sleeping = false
+		var push: float = minf(PUNCH_SPEED * rb.mass, PUNCH_FORCE)
+		var at: Vector3 = from + dir * clampf((rb.center_global() - from).dot(dir), 0.0, long)
+		rb.apply_impulse((dir + Vector3(0, 0.18, 0)) * push, at - rb.global_position)
+		_shoving.append([rb, dir, push / rb.mass, SHOVE_SEC])
+	if solid and not p.fixed and p.holder == 0:
+		p.sleeping = false
+		p.apply_central_impulse((-dir + Vector3(0, 0.35, 0)) * p.mass * 3.6)
+	game.host_ev("rig_hit", [p.pid, reach, people, dir, not seen.is_empty() or solid])
+
+
+# 1段すすんだ（連鎖を数える。rig_run.gd）
+func _step(key: int, depth: int, at: Vector3) -> void:
+	if _run() != null:
+		_run().step(key, depth, at)
+
+
+# 物がひとりでに動かした時の、何段目か（いま続いている連鎖の、次の段）
+func _next_depth() -> int:
+	return int(_run().next_depth()) if _run() != null else 1
+
+
+# 準備中に、仕掛けが動き出す直前：試し運転の控えを取る（rig_run.gd。元へ戻せるように）
+func _before_event() -> void:
+	if _run() != null:
+		_run().before_event()
 
 
 func host_flame(t: RigidBody3D) -> void:
 	if flames.has(t.pid):
 		flames[t.pid] = FLAME_SEC
 		return
+	_before_event()
 	flames[t.pid] = FLAME_SEC
 	game.host_ev("sfx", ["whoosh_soft", t.global_transform * TORCH_HEAD])
 	_changed()
@@ -1045,10 +1195,10 @@ func _blow(bomb: RigidBody3D) -> void:
 		_light_cord(cord, 1)
 		return
 	if game.state == game.S.TAKE and not bomb.loaded():
-		game.host_ev("toast", ["ボタンが押された！ ……が、爆弾に火薬が入っていない", 1])
+		game.host_ev("toast", ["爆弾に合図が来た！ ……が、火薬が入っていない", 1])
 		return
 	if bomb.ignite(bomb.FUSE_SEC):
-		game.host_ev("toast", ["ボタンが押された！ 爆発する！", 1])
+		game.host_ev("toast", ["爆弾に合図が来た！ 爆発する！", 1])
 
 
 # 導火線の端に火を付ける（ホスト。bomb_kit.gd の h_light と同じ決まり。根元が爆弾につながっている側には付かない）
@@ -1102,6 +1252,8 @@ func _note_resume() -> void:
 	var held: bool = game.state == game.S.TAKE and game.take_held()
 	if _was_held and not held and game.state == game.S.TAKE:
 		game._rec_events.append([float(game.take_t), "rig", [snapshot()]])
+		if _wagon() != null:
+			_wagon().host_clap()          # 回し直しのカチンコでも、合図が出る
 	_was_held = held
 
 
@@ -1140,7 +1292,7 @@ func _host_tick(delta: float) -> void:
 				break
 	# 引く
 	for id: int in rows:
-		if not bool(rows[id]["cut"]):
+		if not bool(rows[id]["cut"]) and not _rewinding():
 			_pull(rows[id], delta, id)
 	# 引かれていない台車は、もとの止まりやすさに戻す
 	for pid: int in _rolling.keys():
@@ -1150,8 +1302,10 @@ func _host_tick(delta: float) -> void:
 			if p != null and p.holder == 0 and p.physics_material_override != null:
 				p.physics_material_override.friction = float(_rolling[pid][0])
 			_rolling.erase(pid)
-	_host_fire(delta)
-	_host_buttons(delta)
+	if not _rewinding():
+		_host_fire(delta)
+		_host_buttons(delta)
+		_host_signals(delta)
 	# 送風機：時間が来たら止まる。回っている間は、正面の軽い物を押す
 	for pid: int in fans.keys():
 		var f := _prop(pid)
@@ -1172,15 +1326,63 @@ func _host_tick(delta: float) -> void:
 	# 目覚まし時計：針が上に戻ったら鳴る
 	for pid: int in timers.keys():
 		var t := _prop(pid)
+		if t != null and (waiting(pid) or _hung(pid)):
+			continue          # 合図を待っている・ワゴンに掛けてある間は、針は止まっている
 		timers[pid] = float(timers[pid]) - delta
 		if t == null or float(timers[pid]) <= 0.0:
+			var depth := int(ticking.get(pid, 1))
 			timers.erase(pid)
+			ticking.erase(pid)
 			if t != null:
-				host_ring(t)
+				host_ring(t, depth)
 			_changed()
 	_send_t -= delta
 	if _dirty and _send_t <= 0.0:
 		_broadcast()
+
+
+# ケーブルを走っている合図と、溜めているパンチ
+func _host_signals(delta: float) -> void:
+	for i in range(_signals.size() - 1, -1, -1):
+		_signals[i][1] = float(_signals[i][1]) - delta
+	for row: Array in _signals.filter(func(one: Array) -> bool: return float(one[1]) <= 0.0):
+		_signals.erase(row)
+		var d := _prop(int(row[0]))
+		if d != null:
+			host_fire(d, int(row[2]))
+	for pid: int in _cool.keys():
+		_cool[pid] = float(_cool[pid]) - delta
+		if float(_cool[pid]) <= 0.0:
+			_cool.erase(pid)
+	for i in range(_shoving.size() - 1, -1, -1):
+		var row: Array = _shoving[i]
+		row[3] = float(row[3]) - delta
+		if not is_instance_valid(row[0]) or float(row[3]) <= 0.0 or row[0].holder != 0 or row[0].freeze:
+			_shoving.remove_at(i)
+			continue
+		var rb := row[0] as RigidBody3D
+		var along: float = rb.linear_velocity.dot(row[1])
+		if along < float(row[2]):
+			rb.linear_velocity += (row[1] as Vector3) * (float(row[2]) - along)
+	for pid: int in _punching.keys():
+		_punching[pid] = float(_punching[pid]) - delta
+		if float(_punching[pid]) <= 0.0:
+			_punching.erase(pid)
+			if _prop(pid) != null:
+				_punch_hit(_prop(pid))
+
+
+# まだ何かが動いている途中か（連鎖が終わったかを見る。rig_run.gd）
+func busy() -> bool:
+	if not _signals.is_empty() or not _punching.is_empty() or not flames.is_empty() or not ticking.is_empty():
+		return true
+	for row: Dictionary in rows.values():
+		if not bool(row["cut"]) and float(row["fire"]) >= 0.0:
+			return true
+	for cord: Node3D in (game.bomb_kit.cords.values() if game.bomb_kit != null else []):
+		if cord.burning and cord.length > 0.02:
+			return true
+	return game.get("fx") != null and float(game.fx.fuse) >= 0.0
 
 
 # ロープの張り：道すじが長さより伸びていれば、端の物（と、留めていない滑車）を、ロープの向きへ引く。押しはしない。
@@ -1343,6 +1545,8 @@ func _host_fire(delta: float) -> void:
 		sources.append([_point_at(pts, float(row["fire"])), SPREAD])
 		if float(row["burn"]) <= 0.0:
 			host_snap(id, float(row["fire"]))
+			if not bool(row.get("hand", false)):
+				_step(-1000 - id, _next_depth(), _point_at(pts, float(row["fire"])))
 	var bk: Node = game.bomb_kit
 	if bk != null:
 		for cord: Node3D in bk.cords.values():
@@ -1396,19 +1600,20 @@ func _host_buttons(delta: float) -> void:
 		var gap := float(_pressed.get(p.pid, -1.0))
 		if gap > 0.0:
 			_pressed[p.pid] = gap - delta
-		if p.absent or p.holder != 0 or p.global_basis.y.y < 0.6:
+		if p.absent or p.holder != 0 or p.global_basis.y.y < 0.6 or _hung(p.pid):
 			continue
-		var down := _weighed(p)
+		var by := _weighed(p)            # 0＝何も無い、1＝物、2＝人
+		var down := by > 0
 		var was := gap > -0.5            # 押されたまま（または、鳴ったすぐあと）
 		if down and not was:
-			host_ring(p)
+			host_ring(p, _next_depth() if by == 1 else 0)
 		elif not down and gap <= 0.0:
 			_pressed[p.pid] = -1.0
 		elif down and gap <= 0.0:
 			_pressed[p.pid] = 0.0        # 押されたまま：離れるまで、鳴らない
 
 
-func _weighed(bell: RigidBody3D) -> bool:
+func _weighed(bell: RigidBody3D) -> int:
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(bell.half.x * 1.5, 0.12, bell.half.z * 1.5)
 	var q := PhysicsShapeQueryParameters3D.new()
@@ -1419,10 +1624,10 @@ func _weighed(bell: RigidBody3D) -> bool:
 	for hit: Dictionary in bell.get_world_3d().direct_space_state.intersect_shape(q, 8):
 		var body: Object = hit["collider"]
 		if body is CharacterBody3D:
-			return true
+			return 2
 		if body is RigidBody3D and "pid" in body and not body.absent and body.mass >= PRESS_MASS and body.holder == 0:
-			return true
-	return false
+			return 1
+	return 0
 
 
 # ---- 同期と記録（"rig" の合図） ----
@@ -1431,7 +1636,7 @@ func snapshot() -> Dictionary:
 	var p := {}
 	for who: int in pending:
 		p[who] = (pending[who] as Dictionary).duplicate(true)
-	return {"rows": rows.duplicate(true), "pending": p, "mounts": mounts.duplicate(true), "wires": wires.duplicate(true), "flames": flames.duplicate(), "timers": timers.duplicate(), "fans": fans.duplicate(), "next": _next}
+	return {"rows": rows.duplicate(true), "pending": p, "mounts": mounts.duplicate(true), "wires": wires.duplicate(true), "flames": flames.duplicate(), "timers": timers.duplicate(), "ticking": ticking.duplicate(), "fans": fans.duplicate(), "next": _next}
 
 
 func _changed() -> void:
@@ -1446,11 +1651,11 @@ func _broadcast() -> void:
 
 
 func hook_events() -> Array:
-	return ["rig", "rig_ring"]
+	return ["rig", "rig_ring", "rig_punch", "rig_hit", "rig_wind"]
 
 
 func hook_rec_events() -> Array:
-	return ["rig", "rig_ring"]
+	return ["rig", "rig_ring", "rig_punch", "rig_hit", "rig_wind"]
 
 
 func hook_event(n: String, a: Array) -> void:
@@ -1459,6 +1664,12 @@ func hook_event(n: String, a: Array) -> void:
 			_apply(a[0])
 	elif n == "rig_ring":
 		_ring_seen(int(a[0]))
+	elif n == "rig_punch":
+		_gloves[int(a[0])] = [0.0, float(a[1])]
+	elif n == "rig_hit":
+		_hit_seen(int(a[0]), float(a[1]), a[2], a[3], bool(a[4]))
+	elif n == "rig_wind":
+		_wind_seen(int(a[0]))
 
 
 func _apply(data: Dictionary) -> void:
@@ -1468,6 +1679,7 @@ func _apply(data: Dictionary) -> void:
 	wires = (data.get("wires", {}) as Dictionary).duplicate(true)
 	flames = (data.get("flames", {}) as Dictionary).duplicate()
 	timers = (data.get("timers", {}) as Dictionary).duplicate()
+	ticking = (data.get("ticking", {}) as Dictionary).duplicate()
 	fans = (data.get("fans", {}) as Dictionary).duplicate()
 	_next = int(data.get("next", _next))
 
@@ -1482,6 +1694,7 @@ func _restore(data: Dictionary) -> void:
 	if data.is_empty():
 		return
 	var before := _in_use()
+	_quiet()
 	for pid: int in mounts.keys():
 		if not (data.get("mounts", {}) as Dictionary).has(pid) and _prop(pid) != null:
 			host_unmount(_prop(pid))
@@ -1494,6 +1707,53 @@ func _restore(data: Dictionary) -> void:
 		if p != null and onto != null:
 			p.add_collision_exception_with(onto)
 			onto.add_collision_exception_with(p)
+	_broadcast()
+
+
+# 走っている合図・溜めているパンチを、なかったことにする
+func _quiet() -> void:
+	_signals.clear()
+	_shoving.clear()
+	_punching.clear()
+	_cool.clear()
+	for p: RigidBody3D in parts:
+		if p.kind == "buzzer":
+			_pressed[p.pid] = 0.3          # 物が載ったまま戻っても、鳴り出さないように
+
+
+# その物のケーブルを、全部抜く（ワゴンに掛けて戻した部品）
+func host_unplug(pid: int) -> void:
+	var had: bool = wires.has(pid)
+	wires.erase(pid)
+	for bell: int in wires:
+		if (wires[bell] as Array).has(pid):
+			(wires[bell] as Array).erase(pid)
+			had = true
+	timers.erase(pid)
+	ticking.erase(pid)
+	flames.erase(pid)
+	if had:
+		_changed()
+
+
+# 試し運転の前へ戻す（ホスト。rig_run.gd）。戻すのは、仕掛けが動いて変わった所だけ：焼き切れたロープ・巻いてあった時計・炎・風。
+# 動いたあとに、手で結んだ・ほどいた・つないだ・留めた分は、そのまま残す
+func rewind(data: Dictionary) -> void:
+	_quiet()
+	var before := _in_use()
+	var was: Dictionary = data.get("rows", {})
+	for id: int in rows:
+		if was.has(id) and not bool(was[id]["cut"]) and (bool(rows[id]["cut"]) or float(rows[id]["fire"]) >= 0.0):
+			rows[id] = (was[id] as Dictionary).duplicate(true)
+			rows[id]["fire"] = -1.0
+	_use(_in_use() - before)
+	flames.clear()
+	ticking.clear()
+	fans = (data.get("fans", {}) as Dictionary).duplicate()
+	timers.clear()
+	for pid: int in data.get("timers", {}):
+		if waiting(pid):
+			timers[pid] = float(data["timers"][pid])
 	_broadcast()
 
 
@@ -1523,6 +1783,9 @@ func hook_playback(on: bool) -> void:
 		_playback = true
 	else:
 		_playback = false
+		_pulses.clear()
+		_gloves.clear()
+		_shake.clear()
 		_restore(_live)
 
 
@@ -1541,7 +1804,9 @@ func hook_return_office() -> void:
 	wires.clear()
 	flames.clear()
 	timers.clear()
+	ticking.clear()
 	fans.clear()
+	_quiet()
 	_broadcast()
 
 
@@ -1573,34 +1838,142 @@ func _tick_fire(delta: float) -> void:
 		if float(flames[pid]) <= 0.0:
 			flames.erase(pid)
 	for pid: int in timers.keys():
-		timers[pid] = maxf(0.0, float(timers[pid]) - delta)
+		if not waiting(pid) and not _hung(pid):
+			timers[pid] = maxf(0.0, float(timers[pid]) - delta)
 	for pid: int in fans.keys():
 		if float(fans[pid]) >= 0.0:
 			fans[pid] = maxf(0.0, float(fans[pid]) - delta)
 
 
+# 部品の、動く所（GLB の中の名前）
+func _bit(p: Node, name_of: String) -> Node3D:
+	if p.visual == null:
+		return null
+	var key := "bit_" + name_of
+	if not p.has_meta(key):
+		p.set_meta(key, p.visual.find_child(name_of, true, false))
+	var found: Variant = p.get_meta(key)
+	return found if is_instance_valid(found) else null
+
+
+# 鳴った（全員の画面）：鳴った物が動き、つないだケーブルの中を、こぶが走り出す
 func _ring_seen(pid: int) -> void:
 	var b := _prop(pid)
 	if b == null:
 		return
+	for dev: int in wires.get(pid, []):
+		var d := _prop(dev)
+		if d != null:
+			_pulses.append([pid, dev, 0.0, signal_sec(b, d)])
+	if b.kind == "rig_wagon":
+		if _wagon() != null:
+			_wagon().horn_seen()
+		return
 	if b.kind == "timer":
-		# 目覚まし時計：ジリリと鳴って、小刻みに震える
 		Sfx.play("phone_ring", b.global_position)
-		var tw: Tween = (b.visual as Node3D).create_tween()
-		for i in 8:
-			tw.tween_property(b.visual, "rotation:z", 0.06 if i % 2 == 0 else -0.06, 0.05)
-		tw.tween_property(b.visual, "rotation:z", 0.0, 0.05)
+		_shake[pid] = 1.5
 		return
 	Sfx.play("cue", b.global_position)
-	var knob: Node3D = b.visual.find_child("P085_button_004", true, false)
-	var stem: Node3D = b.visual.find_child("P085_button_stem_003", true, false)
-	for n: Node3D in [knob, stem]:
-		if n == null:
-			continue
-		var y := n.position.y
-		var tw := n.create_tween()
-		tw.tween_property(n, "position:y", y - 0.012, 0.05)
-		tw.tween_property(n, "position:y", y, 0.12)
+	_lit[pid] = 0.7
+	# 深く沈んで、行きすぎて戻る
+	var cap := _bit(b, "Cap")
+	if cap != null:
+		var rest: float = cap.get_meta("rest", cap.position.y)
+		cap.set_meta("rest", rest)
+		var tw := cap.create_tween()
+		tw.tween_property(cap, "position:y", rest - 0.04, 0.05)
+		tw.tween_property(cap, "position:y", rest + 0.012, 0.12).set_ease(Tween.EASE_OUT)
+		tw.tween_property(cap, "position:y", rest, 0.09)
+	var body: Node3D = b.visual
+	var sq := body.create_tween()
+	sq.tween_property(body, "scale", Vector3(1.12, 0.78, 1.12), 0.05)
+	sq.tween_property(body, "scale", Vector3(0.96, 1.08, 0.96), 0.1)
+	sq.tween_property(body, "scale", Vector3.ONE, 0.12)
+
+
+# ねじを巻いた：後ろのちょうねじが、ぐりっと回る
+func _wind_seen(pid: int) -> void:
+	var t := _prop(pid)
+	if t == null:
+		return
+	Sfx.play("rig_wind", t.global_position)
+	var key := _bit(t, "Key")
+	if key != null:
+		var tw := key.create_tween()
+		tw.tween_property(key, "rotation:z", key.rotation.z + PI * 0.75, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var sq := (t.visual as Node3D).create_tween()
+	sq.tween_property(t.visual, "scale", Vector3(1.05, 0.93, 1.05), 0.07)
+	sq.tween_property(t.visual, "scale", Vector3.ONE, 0.13)
+
+
+# げんこつが当たった（全員の画面）：自分が殴られたら、自分の体を飛ばす。雇った役者は、ホストが飛ばす
+func _hit_seen(pid: int, reach: float, people: Array, dir: Vector3, touched: bool) -> void:
+	var p := _prop(pid)
+	if p == null:
+		return
+	Sfx.play("rig_punch", p.global_position)
+	if touched:
+		Sfx.play("thump", p.global_position)
+		pop(p.global_transform * (GLOVE_AT + Vector3(0, 0, GLOVE_TIP + reach)), 0.5)
+	if _playback or game.replaying:
+		return
+	var push := dir * 6.0 + Vector3(0, 3.4, 0)
+	var me: Node = game.local_player()
+	if me != null and int(me.peer_id) in people:
+		me.knock(push)
+	if Net.is_host():
+		for who: int in people:
+			if who < 0 and -who - 1 < (game.actors as Array).size():
+				game.actors[-who - 1].knock(push)
+
+
+# 漫画の、当たった印（とがった星がぱっと開いて消える。制作班にだけ見える。映画には映らない）
+func pop(at: Vector3, size: float) -> void:
+	var star := MeshInstance3D.new()
+	star.mesh = _star_mesh()
+	star.layers = CREW_LAYER
+	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	star.top_level = true
+	add_child(star)
+	star.global_position = at
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and cam.global_position.distance_to(at) > 0.2:
+		star.look_at(cam.global_position, Vector3.UP, true)
+	star.rotate_object_local(Vector3.BACK, randf() * TAU)
+	star.scale = Vector3.ONE * size * 0.2
+	var tw := star.create_tween()
+	tw.tween_property(star, "scale", Vector3.ONE * size, 0.07).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.07)
+	tw.tween_property(star, "scale", Vector3(size * 0.02, size * 0.9, 1.0), 0.1)
+	tw.tween_callback(star.queue_free)
+
+
+static var _star: ArrayMesh
+
+
+static func _star_mesh() -> ArrayMesh:
+	if _star != null:
+		return _star
+	_star = ArrayMesh.new()
+	for layer: Array in [[1.0, 0.0, Color("e8452c")], [0.72, 0.01, Color("ffd23f")], [0.4, 0.02, Color("fff6dc")]]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 18:
+			var far := (1.0 if i % 4 == 0 else 0.78) if i % 2 == 0 else 0.5
+			var next := (1.0 if (i + 1) % 4 == 0 else 0.78) if (i + 1) % 2 == 0 else 0.5
+			var a := TAU * float(i) / 18.0
+			var b := TAU * float(i + 1) / 18.0
+			var z := float(layer[1])
+			st.add_vertex(Vector3(0, 0, z))
+			st.add_vertex(Vector3(cos(b) * next, sin(b) * next, 0) * float(layer[0]) + Vector3(0, 0, z))
+			st.add_vertex(Vector3(cos(a) * far, sin(a) * far, 0) * float(layer[0]) + Vector3(0, 0, z))
+		st.commit(_star)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.albedo_color = layer[2]
+		_star.surface_set_material(_star.get_surface_count() - 1, mat)
+	return _star
 
 
 func _process(delta: float) -> void:
@@ -1633,24 +2006,196 @@ func _process(delta: float) -> void:
 		_sag(pts, _length(pts) * 1.04, tubes)
 	_fill(_ropes, tubes)
 	_fill(_knots, knots)
+	_turn_wheels()
+	_show_cables(delta)
+	_show_dials(delta)
+	_show_gloves(delta)
+	for pid: int in _lit.keys():
+		_lit[pid] = float(_lit[pid]) - delta
+		var b := _prop(pid)
+		var ring := _bit(b, "Ring") as MeshInstance3D if b != null else null
+		if ring != null:
+			ring.material_override = _glow_mat() if float(_lit[pid]) > 0.0 else null
+		if float(_lit[pid]) <= 0.0:
+			_lit.erase(pid)
+	_show_sparks()
+	_show_flames()
+
+
+static var _glow: StandardMaterial3D
+
+
+static func _glow_mat() -> StandardMaterial3D:
+	if _glow == null:
+		_glow = StandardMaterial3D.new()
+		_glow.albedo_color = Color("fff3c4")
+		_glow.emission_enabled = true
+		_glow.emission = Color("ffe27a")
+		_glow.emission_energy_multiplier = 3.2
+	return _glow
+
+
+# ケーブルの差し込み口
+func plug_at(p: Node3D) -> Vector3:
+	if p == game.get("fx"):
+		return p.global_transform * Vector3(0, 0.08, 0)
+	return p.global_transform * (PLUGS.get(p.kind, Vector3(0, 0.05, 0)) as Vector3)
+
+
+# ケーブルの道すじ：口から床へ垂れ、床を少しくねりながら這って、相手の口へ上がる
+func _cable_path(b: Node3D, d: Node3D) -> PackedVector3Array:
+	var a := plug_at(b)
+	var z := plug_at(d)
+	var key := "%d:%d" % [b.pid, d.pid]
+	var old: Array = _paths.get(key, [])
+	if not old.is_empty() and a.distance_squared_to(old[0]) < 0.0001 and z.distance_squared_to(old[1]) < 0.0001:
+		return old[2]
+	var flat := Vector3(z.x - a.x, 0.0, z.z - a.z)
+	var span := flat.length()
+	var side := flat.normalized().cross(Vector3.UP) if span > 0.01 else Vector3.RIGHT
+	var steps := clampi(int(span / 0.1), 8, 90)
+	var phase := float((int(b.pid) * 37 + int(d.pid) * 11) % 7)
+	var wave := minf(0.2, span * 0.1)
+	var space := b.get_world_3d().direct_space_state
+	var pts := PackedVector3Array()
+	var ground := minf(a.y, z.y)
+	for i in steps + 1:
+		var t := float(i) / float(steps)
+		var p := a.lerp(z, t) + side * sin(t * PI) * sin(t * PI * 2.0 * maxf(1.0, span / 3.0) + phase) * wave
+		if i % 3 == 0:
+			var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, maxf(a.y, z.y) + 0.3, p.z), Vector3(p.x, minf(a.y, z.y) - 4.0, p.z), Prop.L_WORLD)
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty():
+				ground = (hit["position"] as Vector3).y + CABLE_R
+		var near_a := pow(maxf(0.0, 1.0 - t * span / 0.5), 2.0) if span > 0.3 else 1.0 - t
+		var near_z := pow(maxf(0.0, 1.0 - (1.0 - t) * span / 0.5), 2.0) if span > 0.3 else t
+		p.y = ground + (a.y - ground) * near_a + (z.y - ground) * near_z
+		pts.append(p)
+	_paths[key] = [a, z, pts]
+	return pts
+
+
+# ケーブルと、中を走る合図（飲みこんだ卵のように、こぶが進む。先で光る）
+func _show_cables(delta: float) -> void:
+	for i in range(_pulses.size() - 1, -1, -1):
+		_pulses[i][2] = float(_pulses[i][2]) + delta
+		if float(_pulses[i][2]) >= float(_pulses[i][3]):
+			_pulses.remove_at(i)
 	var cables: Array[Transform3D] = []
+	var lumps: Array[Transform3D] = []
 	for bell: int in wires:
 		var b := _prop(bell)
 		for dev: int in wires[bell]:
 			var d := _prop(dev)
 			if b == null or d == null:
 				continue
-			var a: Vector3 = b.global_position + Vector3(0, 0.03, 0)
-			var z: Vector3 = d.global_position + Vector3(0, 0.03, 0)
-			_sag(PackedVector3Array([a, z]), a.distance_to(z) * 1.08, cables, minf(a.y, z.y) + 0.012)
+			var pts := _cable_path(b, d)
+			for i in pts.size() - 1:
+				_seg(pts[i], pts[i + 1], cables)
+			for row: Array in _pulses:
+				if int(row[0]) != bell or int(row[1]) != dev:
+					continue
+				var total := _length(pts)
+				var head := total * clampf(float(row[2]) / maxf(float(row[3]), 0.01), 0.0, 1.0)
+				# 前がふくらみ、後ろへ細る（進む向きが分かる）
+				for k in 9:
+					var u := head - 0.045 * float(k)
+					if u < 0.02:
+						break
+					var fat := 1.2 + 2.6 * sin(PI * pow((float(k) + 0.6) / 9.6, 0.6))
+					_seg(_point_at(pts, u), _point_at(pts, u - 0.05), lumps, fat)
 	_fill(_cables, cables)
-	_show_dials()
-	_show_sparks()
-	_show_flames()
+	_fill(_lumps, lumps)
+
+
+# 滑車の車：掛けたロープが動いた分だけ回る
+func _turn_wheels() -> void:
+	for id: int in rows:
+		var row: Dictionary = rows[id]
+		if bool(row["cut"]):
+			continue
+		var pts := _path(row)
+		var via: Array = row["via"]
+		for k in via.size():
+			var p := _prop(int(via[k])) if int(via[k]) > 0 else null
+			var wheel := _bit(p, "Wheel") if p != null else null
+			if wheel == null:
+				continue
+			var a := pts[k] - pts[k + 1]
+			var b := pts[k + 2] - pts[k + 1]
+			var key := "len_%d_%d" % [id, k]
+			var now := a.length() - b.length()
+			var slip: float = (float(p.get_meta(key, now)) - now) * 0.5       # 手前の側から、先の側へ動いた長さ
+			p.set_meta(key, now)
+			if absf(slip) < 0.0005 or absf(slip) > 0.5:
+				continue
+			var rim := -(a.normalized() + b.normalized()).normalized() * 0.076
+			var turn := signf(rim.cross(b.normalized() - a.normalized()).dot(p.global_basis.z))
+			wheel.rotate_object_local(Vector3.BACK, turn * slip / 0.076)
+
+
+# げんこつの場所：溜めて引っ込み → 飛び出して行きすぎ → 伸びたまま震え → かくかくと戻る
+static func glove_push(t: float, reach: float) -> float:
+	if t < PUNCH_WIND:
+		return -0.075 * sin(t / PUNCH_WIND * PI * 0.5)
+	t -= PUNCH_WIND
+	if t < PUNCH_OUT:
+		return lerpf(-0.075, reach * 1.04, 1.0 - pow(1.0 - t / PUNCH_OUT, 2.0))
+	t -= PUNCH_OUT
+	if t < PUNCH_HOLD:
+		return reach * (1.0 + 0.05 * exp(-t * 12.0) * cos(t * 70.0))
+	t -= PUNCH_HOLD
+	var k := clampf(t / PUNCH_BACK, 0.0, 1.0)
+	var notch := floorf(k * 5.0) / 5.0 + smoothstep(0.35, 1.0, fmod(k * 5.0, 1.0)) / 5.0
+	return reach * (1.0 - minf(notch, 1.0))
+
+
+# びっくりパンチ：げんこつと、伸び縮みする腕（ひし形の柵）
+func _show_gloves(delta: float) -> void:
+	var bars: Array[Transform3D] = []
+	for pid: int in _gloves.keys():
+		var p := _prop(pid)
+		var row: Array = _gloves[pid]
+		row[0] = float(row[0]) + delta
+		var t := float(row[0])
+		var glove := _bit(p, "Glove") if p != null else null
+		if glove == null or t > PUNCH_WIND + PUNCH_OUT + PUNCH_HOLD + PUNCH_BACK:
+			if glove != null:
+				glove.position = glove.get_meta("rest", glove.position)
+				glove.scale = Vector3.ONE
+				p.visual.scale = Vector3.ONE
+			_gloves.erase(pid)
+			continue
+		if not glove.has_meta("rest"):
+			glove.set_meta("rest", glove.position)
+		var push := glove_push(t, float(row[1]))
+		glove.position = (glove.get_meta("rest") as Vector3) + Vector3(0, 0, push)
+		if t < PUNCH_WIND:
+			var k := t / PUNCH_WIND
+			p.visual.scale = Vector3(1.0 + 0.1 * k, 1.0 - 0.13 * k, 1.0 - 0.08 * k)      # 縮こまる
+			glove.scale = Vector3(1.0 + 0.08 * k, 1.0 + 0.08 * k, 1.0 - 0.15 * k)
+		elif t < PUNCH_WIND + PUNCH_OUT:
+			p.visual.scale = Vector3(0.94, 1.03, 1.1)                                     # 伸びる
+			glove.scale = Vector3(0.86, 0.86, 1.35)
+		else:
+			var ease := exp(-(t - PUNCH_WIND - PUNCH_OUT) * 10.0)
+			p.visual.scale = Vector3.ONE.lerp(Vector3(1.08, 0.95, 0.92), ease)
+			glove.scale = Vector3.ONE.lerp(Vector3(1.22, 1.22, 0.74), ease)               # 当たってつぶれる
+		if push > 0.04:
+			var cells := 6
+			var step := (push + 0.02) / float(cells)
+			var high := sqrt(maxf(0.0009, 0.034 - step * step)) * 0.5
+			for i in cells:
+				var z0 := GLOVE_AT.z - 0.02 + step * float(i)
+				for side: float in [-1.0, 1.0]:
+					var from := Vector3(side * 0.016, GLOVE_AT.y - high * side, z0)
+					var to := Vector3(side * 0.016, GLOVE_AT.y + high * side, z0 + step)
+					_seg(p.global_transform * from, p.global_transform * to, bars)
+	_fill(_arms, bars)
 
 
 func _dot(at: Vector3) -> Transform3D:
-	return Transform3D(Basis().scaled(Vector3(1.0, 0.05, 1.0)), at)
+	return Transform3D(Basis().scaled(Vector3(1.0, 0.07, 1.0)), at)
 
 
 # ひもを、たるみ付きの折れ線にする（たるみは、区間の長さに比べて配る）。floor_y より下へは垂れない
@@ -1692,7 +2237,7 @@ func _dangle(from: Vector3, length: float, out: Array[Transform3D]) -> void:
 		_seg(low, low + Vector3(rest * 0.7, 0, rest * 0.7), out)
 
 
-func _seg(a: Vector3, b: Vector3, out: Array[Transform3D]) -> void:
+func _seg(a: Vector3, b: Vector3, out: Array[Transform3D], fat: float = 1.0) -> void:
 	var d := b - a
 	var l := d.length()
 	if l < 0.001:
@@ -1700,7 +2245,7 @@ func _seg(a: Vector3, b: Vector3, out: Array[Transform3D]) -> void:
 	var y := d / l
 	var x := y.cross(Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
 	var z := x.cross(y)
-	out.append(Transform3D(Basis(x, y * l, z), (a + b) * 0.5))
+	out.append(Transform3D(Basis(x * fat, y * l, z * fat), (a + b) * 0.5))
 
 
 func _fill(mmi: MultiMeshInstance3D, list: Array[Transform3D]) -> void:
@@ -1711,14 +2256,52 @@ func _fill(mmi: MultiMeshInstance3D, list: Array[Transform3D]) -> void:
 	mm.visible_instance_count = n
 
 
-# 目覚まし時計の赤い針：残りの秒数だけ、真上から時計回りに傾ける（1周＝WIND_MAX 秒）
-func _show_dials() -> void:
+# 目覚まし時計：赤い針が残りを指す（1周＝WIND_MAX 秒）。動いている間は、1秒ごとにこくっと揺れ、鳴る前の3秒は、震えがだんだん大きくなる。
+# 鳴っている間は、つちがベルを打ち、体ごと跳ねる。点火トーチ：炎が出ている間は、コックが開く
+func _show_dials(delta: float) -> void:
+	var now := float(Time.get_ticks_msec()) * 0.001
 	for p: RigidBody3D in parts:
+		if p.absent:
+			continue
+		if p.kind == "igniter":
+			var valve := _bit(p, "Valve")
+			if valve != null:
+				valve.rotation.z = lerp_angle(valve.rotation.z, PI * 0.5 if flames.has(p.pid) else 0.0, clampf(delta * 14.0, 0.0, 1.0))
+			continue
 		if p.kind != "timer":
 			continue
-		var hand: Node3D = p.visual.find_child("TimerHand", true, false)
+		var left := float(timers.get(p.pid, 0.0))
+		var hand := _bit(p, "Hand")
 		if hand != null:
-			hand.rotation.z = -TAU * float(timers.get(p.pid, 0.0)) / WIND_MAX
+			hand.rotation.z = -TAU * left / WIND_MAX
+		var hammer := _bit(p, "Hammer")
+		var body: Node3D = p.visual
+		var ring := float(_shake.get(p.pid, 0.0))
+		if ring > 0.0:
+			_shake[p.pid] = ring - delta
+			var beat := signf(sin(now * TAU * 13.0))
+			if hammer != null:
+				hammer.rotation.z = beat * 0.43
+			body.rotation.z = beat * 0.05
+			body.position.y = absf(sin(now * TAU * 6.5)) * 0.05 * minf(1.0, ring)
+			if ring - delta <= 0.0:
+				_shake.erase(p.pid)
+				body.rotation.z = 0.0
+				body.position.y = 0.0
+				if hammer != null:
+					hammer.rotation.z = 0.0
+			continue
+		if left > 0.0 and not waiting(p.pid) and not _hung(p.pid):
+			var whole := ceilf(left)
+			var part := whole - left
+			body.rotation.z = (0.05 if int(whole) % 2 == 0 else -0.05) * exp(-part * 9.0) * cos(part * 26.0)
+			if left < 3.0:
+				body.rotation.z += sin(now * 60.0) * 0.022 * (1.0 - left / 3.0)
+			if float(p.get_meta("tick", -1.0)) != whole:
+				p.set_meta("tick", whole)
+				Sfx.play("rig_tick", p.global_position)
+		elif body.rotation.z != 0.0:
+			body.rotation.z = 0.0
 
 
 # 燃えている所の火花（導火線と同じ形）
@@ -1844,5 +2427,5 @@ func _show_flames() -> void:
 		if t == null:
 			continue
 		if not _fx.has(pid) or not is_instance_valid(_fx[pid]):
-			_fx[pid] = VfxFire.spawn(self, t.global_transform * TORCH_HEAD, 0.32, -1.0)
+			_fx[pid] = VfxFire.spawn(self, t.global_transform * TORCH_HEAD, 0.4, -1.0)
 		(_fx[pid] as Node3D).global_position = t.global_transform * TORCH_HEAD

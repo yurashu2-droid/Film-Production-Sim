@@ -177,8 +177,8 @@ const OFFSET := HOME_TRUCK - SITE_TRUCK
 # 会社の機材（カメラ3台・ライト2台・カチンコ・カンペ・確認用モニター）。荷台には積まない。
 # 会社では機材置き場（軽トラの北東。囲いは production_office.gd の GEAR_YARD）に並べておき、
 # 出発すると、いっしょに現場へ運ばれる（荷台を、廃材と借り物のために空けておく）
-const GEAR_KINDS := ["camera", "spot", "clapper", "cue_card", "monitor"]
-const GEAR_NAMES := {"camera": "カメラ", "spot": "ライト", "clapper": "カチンコ", "cue_card": "カンペ", "monitor": "モニター"}     # 積み込み確認の札に出す短い名前
+const GEAR_KINDS := ["camera", "spot", "clapper", "cue_card", "monitor", "rig_wagon"]
+const GEAR_NAMES := {"camera": "カメラ", "spot": "ライト", "clapper": "カチンコ", "cue_card": "カンペ", "monitor": "モニター", "rig_wagon": "仕掛けワゴン"}     # 積み込み確認の札に出す短い名前
 # 機材置き場での並べ方：種類 → [[囲いの北西の角からの位置（x, z）, 向き], ...]
 const GEAR_HOME := {
 	"camera": [[Vector2(0.6, 0.65), 0.0], [Vector2(0.6, 1.85), 0.0], [Vector2(0.6, 3.05), 0.0]],
@@ -186,6 +186,7 @@ const GEAR_HOME := {
 	"clapper": [[Vector2(1.6, 3.05), -PI * 0.5]],
 	"cue_card": [[Vector2(2.1, 3.0), -PI * 0.5]],
 	"monitor": [[Vector2(3.25, 1.65), -PI * 0.5]],
+	"rig_wagon": [[Vector2(-1.6, -2.05), -PI * 0.42]],       # 囲いの外、事務所の出口から見える所（features/rig_wagon.gd の HOME_AT と同じ）
 }
 # 現場での並べ方：種類 → [[搬入口（game.SPAWN）からの位置（x, z）, 向き], ...]。
 # 軽トラの通り道の北側に、手前からカメラ・ライト・モニターの順（軽トラの横は、人が通れるように空ける）。
@@ -196,7 +197,10 @@ const GEAR_SITE := {
 	"clapper": [[Vector2(2.95, -4.4), 0.0]],
 	"cue_card": [[Vector2(4.05, -4.4), 0.0]],
 	"monitor": [[Vector2(2.0, -5.95), 0.0]],
+	"rig_wagon": [[Vector2(5.9, -3.4), 0.0]],
 }
+# 仕掛けに使う道具（ロープの束・はさみ）。積み忘れていたら、ワゴンの横へ、いっしょに運ばれる
+const RIG_TOOLS_SITE := [Vector2(7.2, -3.0), Vector2(7.8, -3.0)]
 var game: Node
 var phase := 0
 var wallet := 600
@@ -1640,6 +1644,8 @@ func depart() -> void:
 	if shoots_home():
 		_shoot_home()
 		return
+	if game.get("hooks") != null:
+		game.hooks.run("hook_depart")
 	# 荷台に載っている物（と、それに接着した物）は、軽トラが運ぶ。
 	# 会社の機材は、荷台に積んでいなければ、先に現場の搬入口へ送る。わざわざ積んだ機材は、荷台に載ったまま行く
 	var riding := cargo(false)
@@ -1653,6 +1659,11 @@ func depart() -> void:
 		if prop.pid not in riding:
 			var slot: Array = gear_site(prop.kind, n)
 			_send_ahead(prop, slot[0], slot[1], sent)
+	if game.get("bomb_kit") != null:
+		var tools: Array = [game.bomb_kit.coil, game.bomb_kit.scissors]
+		for i in tools.size():
+			if tools[i] != null and not tools[i].absent and tools[i].holder == 0 and tools[i].pid not in riding:
+				_send_ahead(tools[i], game.SPAWN + Vector3(RIG_TOOLS_SITE[i].x, 0.03, RIG_TOOLS_SITE[i].y), 0.0, sent)
 	# 手に持っている物は、持ったまま乗る（現場では、搬入口の自分の立つ所のそばに出る）。
 	# 荷台の上で持っていた物は、手を離した所に載る
 	var ids: Array = game.players.keys()

@@ -139,6 +139,8 @@ func run() -> void:
 	check(str(rig.f_action(me).get("do", "")) == "press", "手ぶらでボタンを見ると、押せる（%s）" % str(rig.f_action(me).get("do", "")))
 	press_f()
 	await frames(3)
+	check(not rig.flames.has(torch.pid), "合図がケーブルを伝わる間は、まだ点かない")
+	await frames(40)
 	check(rig.flames.has(torch.pid), "F でボタンを押すと、つないだトーチから炎が出る")
 	# ---- 手ぶらで目覚まし時計を見て F：ねじを巻く ----
 	var clock: RigidBody3D = null

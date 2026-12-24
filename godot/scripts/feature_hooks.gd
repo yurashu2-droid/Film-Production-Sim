@@ -24,6 +24,7 @@ const HOOKS := {
 	"hook_grab_block": "(prop: Node) -> String：その物を持ち上げられない理由（\"\"＝持てる）",
 	"hook_new_job": "()：依頼を受けた（ホスト）",
 	"hook_production_applied": "()：会社の状態（依頼・注文・持ち物）が届いた（全員の画面）",
+	"hook_depart": "()：現場へ出発する直前（ホスト。積んでいない物を片づける・連れて行く）",
 	"hook_return_office": "()：帰社：物の置き場所を戻す前の後始末（ホスト）",
 	"hook_office_ready": "()：帰社：片づけが終わって、次の日の事務所になった（ホスト）",
 	"hook_take_ready": "()：準備中にテイクを始める直前（ホスト。撮り直しで戻す物を覚える）",
@@ -47,6 +48,9 @@ const ORDERS := {
 	# F：机の物 → 役者を見て立ち位置を教える（バミリ）→ 仲間の頭の道具箱 → 接着剤の点（素手ではがす）→ つかんだロープの端 → 爆弾の道具 → 箱とロープ → カンペ・等身大パネル。
 	# どれも使わなければ、production_main.gd の残り（荷台に積む・台本・仕掛けを動かす・その場所の画面）へ回る
 	"hook_f": ["director", "bami", "talent", "adhesive", "rope_grab", "bomb_kit", "cargo_kit", "cue_cards"],
+	# テイクを始める直前：試し運転で動いた仕掛けを元へ戻してから、ほかの仕組みが、いまの様子を覚える
+	"hook_take_ready": ["rig_run"],
+	"hook_depart": ["rig_run", "rig_wagon"],
 	# 手ぶらの左クリック：立ち位置を教えている途中（床を指す）なら、それが先
 	"hook_click": ["bami"],
 	# 開いている画面：のぞき箱・発注 → 接着剤 → カンペを書く画面

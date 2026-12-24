@@ -32,7 +32,7 @@ const PropShapes := preload("res://scripts/prop_shapes.gd")
 # stage.gd の DEFS に無い、作り方が別の物
 const BUILT := ["plywood", "riser", "moon", "truck", "truck_van", "camera", "spot", "clapper", "fx", "powdersack", "boomflat",
 	"lift_cart", "cleaning_cart", "dragon_skull", "witch_cauldron", "tomato_monster"]
-const BUILT_LAST := ["script", "monitor", "cue_card", "standin"]
+const BUILT_LAST := ["script", "monitor", "cue_card", "standin", "buzzer", "pulley", "timer", "igniter", "punch", "rig_wagon"]
 
 
 # ゲーム本体の代わり。物を作るのに要る最小限だけ持つ
@@ -119,6 +119,11 @@ static func make(stage: Node3D, kind: String, at: Vector3) -> RigidBody3D:
 		"standin":
 			body = StandIn.new()
 			body.build()
+		"buzzer", "pulley", "timer", "igniter", "punch":
+			# 仕掛けは自動読み込み（Net・Sfx）を使うので、起動してから読む
+			body = load("res://scripts/features/contraptions.gd").build_part(stage, kind)
+		"rig_wagon":
+			body = load("res://scripts/features/rig_wagon.gd").build_body()
 		_:
 			body = MovieProp.new()
 			body.build_model(kind)

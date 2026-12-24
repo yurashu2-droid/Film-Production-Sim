@@ -112,13 +112,22 @@ func load_over(prop: Node, target: Node3D) -> bool:
 	return await grab_and_load(prop)
 
 
+# 自分は数えない。仕掛けワゴンは、掛けてある部品も数えない
+func without(prop: Node) -> Array[RID]:
+	var out: Array[RID] = [prop.get_rid()]
+	if prop.kind == "rig_wagon":
+		for pid: int in game.hooks.feature("rig_wagon").slots:
+			out.append(game.props[pid].get_rid())
+	return out
+
+
 # 現場に立っている機材を確かめる。on_bed＝荷台に積んで運んだ機材 / blocked＝そこには置いていないはずの箱（ふさいだ場所）
 func check_gear_on_site(tag: String, on_bed: Array, blocked: Array) -> void:
 	var gear: Array = flow.gear()
 	var kinds := {}
 	for prop: Node in gear:
 		kinds[prop.kind] = int(kinds.get(prop.kind, 0)) + 1
-	check(kinds == {"camera": 3, "spot": 2, "clapper": 1, "cue_card": 1, "monitor": 1}, "%s: all eight pieces of company gear exist (%s)" % [tag, str(kinds)])
+	check(kinds == {"camera": 3, "spot": 2, "clapper": 1, "cue_card": 1, "monitor": 1, "rig_wagon": 1}, "%s: all nine pieces of company gear exist (%s)" % [tag, str(kinds)])
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
 	var standing: Array = []
 	var all_ok := true
@@ -142,13 +151,13 @@ func check_gear_on_site(tag: String, on_bed: Array, blocked: Array) -> void:
 		query.shape = shape
 		query.transform = Transform3D(Basis.IDENTITY, Vector3(box.get_center().x, box.end.y - shape.size.y * 0.5, box.get_center().z))
 		query.collision_mask = 1 | 2 | 4 | 8
-		query.exclude = [prop.get_rid()]
+		query.exclude = without(prop)
 		var hits: Array = space.intersect_shape(query, 4)
 		if not hits.is_empty():
 			print("  ", name, " touches ", hits.map(func(h: Dictionary) -> String: return str(h["collider"].name)))
 		# 物の上ではない（真下は床）
 		var ray := PhysicsRayQueryParameters3D.create(box.get_center(), box.get_center() - Vector3(0, box.size.y, 0), 1 | 2 | 4 | 16)
-		ray.exclude = [prop.get_rid()]
+		ray.exclude = without(prop)
 		var floor_hit: Dictionary = space.intersect_ray(ray)
 		var on_floor: bool = not floor_hit.is_empty() and not "pid" in floor_hit["collider"]
 		if not on_floor:
@@ -190,7 +199,8 @@ func check_gear_at_home(tag: String) -> void:
 		var box := box_of(prop)
 		var here: bool = Vector2(prop.global_position.x - home[0].x, prop.global_position.z - home[0].z).length() < 0.15
 		var fine: bool = here and prop.global_basis.y.y > 0.97 and prop.rider_of == 0 and not prop.fixed and box.position.y > -0.08 and box.position.y < 0.12
-		fine = fine and yard.grow(0.05).encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
+		if prop.kind != "rig_wagon":          # 仕掛けワゴンは、囲いの外（事務所の出口から見える所）に置く
+			fine = fine and yard.grow(0.05).encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 		if not fine:
 			print("  %s#%d is not at home: pos=%s home=%s up=%.2f rider=%d" % [prop.kind, prop.pid, str(prop.global_position), str(home[0]), prop.global_basis.y.y, prop.rider_of])
 		ok = ok and fine
@@ -199,7 +209,7 @@ func check_gear_at_home(tag: String) -> void:
 				ok = false
 				print("  %s#%d overlaps another piece of gear in the yard" % [prop.kind, prop.pid])
 		boxes.append(box)
-	check(ok and boxes.size() == 8, "%s: company gear stands in the gear yard, apart from each other" % tag)
+	check(ok and boxes.size() == 9, "%s: company gear stands in the gear yard, apart from each other" % tag)
 
 
 # 何個かを順に、横に立って F で積む。[物, 側, 向き] の並び。全部が荷台の床に置かれるはず
@@ -312,7 +322,7 @@ func run() -> void:
 	await frames(3)
 	check(flow.can_depart(), "the crew can leave without loading any gear")
 	var data: Dictionary = flow.loadout()
-	check((data["gear"] as Array).size() == 5 and (data["gear"] as Array).any(func(g: Array) -> bool: return g[0] == "camera" and int(g[2]) == 3) and not data["script"][2], "the packing sheet lists the gear as travelling along, and the script as not packed")
+	check((data["gear"] as Array).size() == 6 and (data["gear"] as Array).any(func(g: Array) -> bool: return g[0] == "camera" and int(g[2]) == 3) and not data["script"][2], "the packing sheet lists the gear as travelling along, and the script as not packed")
 	check("いっしょに運ぶ" in str(flow.loadout_status()), "the packing text says the gear travels along")
 	# 機材置き場は軽トラのそば。カメラを狙って F を押すと、積み込み確認は開かず、カメラの操作になる
 	me.global_position = Vector3(82.0, 0.1, 15.8)

@@ -44,7 +44,7 @@ func run() -> void:
 	var kinds := {}
 	for p: RigidBody3D in rig.parts:
 		kinds[p.kind] = int(kinds.get(p.kind, 0)) + 1
-	check(kinds == {"pulley": 2, "buzzer": 2, "igniter": 2, "timer": 1}, "会社の備品：滑車2・押しボタン2・点火トーチ2・目覚まし時計1（%s）" % str(kinds))
+	check(kinds == {"pulley": 2, "buzzer": 2, "igniter": 2, "timer": 1, "punch": 2}, "会社の備品：滑車2・押しボタン2・点火トーチ2・目覚まし時計1・びっくりパンチ2（%s）" % str(kinds))
 	var me: Node3D = game.local_player()
 	game.h_accept_job(int(flow.debut_job()))
 	await frames(20)

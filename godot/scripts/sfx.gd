@@ -12,7 +12,8 @@ const SAMPLE_NAMES := ["pickup", "drop", "thump", "load", "fix", "unfix", "gate"
 	"explosion_fizzle", "roar", "countdown", "countdown_go", "success_fanfare", "ui_ok", "ui_fail", "cue",
 	"ui_select", "ui_open", "ui_back", "wind", "fuse", "applause", "phone_ring", "step", "land", "whoosh", "whoosh_soft",
 	"ui_hover", "ui_press", "robot_tire", "robot_motor", "robot_land", "menu_open", "menu_close",
-	"explosion_big", "explosion_huge"]
+	"explosion_big", "explosion_huge",
+	"rig_ding1", "rig_ding2", "rig_ding3", "rig_ding4", "rig_ding5", "rig_ding6", "rig_tick", "rig_wind", "rig_punch", "rig_lever", "rig_rewind", "rig_horn"]
 const MAX_TAKES := 6
 # UVI の音色で作った曲（tools/bgm/bgm.py → godot/tools/build_music.gd）。UVI の利用条件で、音そのものの再配布はできないので
 # 公開リポジトリには無い（.gitignore 済み）。無い環境では、その曲は鳴らない（合成音の曲だけになる）
@@ -22,9 +23,13 @@ const LOCAL_MUSIC := ["title", "office", "prep"]       # music_<名前> とし�
 const MUSIC_TRIM := {"music_title": -8.0, "music_office": -7.0, "music_prep": -7.0}      # 遊んでいる間の曲は、会話と物の音の下に敷く
 const GameSettings := preload("res://scripts/game_settings.gd")
 # 無ければ代わりに鳴らす音（爆発の段階：大・超大 → ふつう）
-const ALIASES := {"explosion_big": "explosion", "explosion_huge": "explosion"}
+# 仕掛けの音（features/contraptions.gd・rig_run.gd）は UVI の音色で作ってあるので、公開リポジトリには無い
+const ALIASES := {"explosion_big": "explosion", "explosion_huge": "explosion",
+	"rig_ding1": "ui_select", "rig_ding2": "ui_select", "rig_ding3": "ui_select", "rig_ding4": "ui_select", "rig_ding5": "ui_select", "rig_ding6": "ui_select",
+	"rig_tick": "ui_hover", "rig_wind": "unfix", "rig_punch": "whoosh", "rig_lever": "gate", "rig_rewind": "whoosh_soft", "rig_horn": "cue"}
 # 合図や画面の音は、高さを変えると違う音に聞こえるので変えない
-const FIXED_PITCH := ["countdown", "countdown_go", "success_fanfare", "ui_ok", "ui_fail", "cue", "engine", "ui_select", "ui_open", "ui_back", "ui_hover", "ui_press", "menu_open", "menu_close"]
+const FIXED_PITCH := ["countdown", "countdown_go", "success_fanfare", "ui_ok", "ui_fail", "cue", "engine", "ui_select", "ui_open", "ui_back", "ui_hover", "ui_press", "menu_open", "menu_close",
+	"rig_ding1", "rig_ding2", "rig_ding3", "rig_ding4", "rig_ding5", "rig_ding6"]
 const PITCH_SPREAD := 0.06       # 鳴らすたびに高さを少しだけ変える（同じ音の繰り返しに聞こえないように）
 # 画面のボタン：全部のボタンで、マウスを乗せると「カチ」（ui_hover）、押すと「カシャッ」（ui_press）。
 # 自分で別の音を鳴らすボタンは、set_meta("own_sfx", true) を付けると鳴らさない
