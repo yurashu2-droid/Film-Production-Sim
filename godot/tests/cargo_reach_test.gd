@@ -496,5 +496,17 @@ func run() -> void:
 			print("  %s#%d: rider=%d, %.2f m above the deck" % [prop.kind, prop.pid, prop.rider_of, above_deck(prop)])
 	check(not high, "everything F packed sits on the deck floor, except the one stacked on purpose")
 
+	# 斜めに持った物も、荷台のふちにそろえて積む（斜めのままだと、床がすぐ埋まる）
+	for prop: Node in packed:
+		game.host_unload(prop)
+		prop.set_absent(true)
+	await frames(5)
+	var skewed: Node3D = packed.filter(func(p: Node) -> bool: return p.kind == "applebox")[0]
+	skewed.set_absent(false)
+	check(await load_by_hand(skewed, "W", 0.6), "a prop held at an angle is packed")
+	await frames(30)
+	var lean: float = wrapf((truck.global_basis.inverse() * skewed.global_basis).get_euler().y, -PI * 0.25, PI * 0.25)
+	check(absf(lean) < 0.08, "and it is squared to the deck (%.0f degrees off)" % rad_to_deg(lean))
+
 	print("CARGO_REACH_TEST_FAIL" if failed else "CARGO_REACH_TEST_OK")
 	quit(1 if failed else 0)

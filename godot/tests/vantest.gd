@@ -4,7 +4,7 @@ extends SceneTree
 var game: Node
 var failed := false
 # 当たり判定の数。車体の箱に、荷台の囲い（truck.gd の _build_cargo_walls）が加わった
-const KEI_SHAPES := 9      # 車体2＋囲い7
+const KEI_SHAPES := 10     # 車体2＋屋根の飾り1＋囲い7
 const VAN_SHAPES := 8      # 車体5＋屋根1＋後ろのハッチ1＋スライドドア1
 
 

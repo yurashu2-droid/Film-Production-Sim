@@ -466,6 +466,8 @@ func _unjam() -> void:
 		var a: RigidBody3D = game.props.get(pair.a)
 		var b: RigidBody3D = game.props.get(pair.b)
 		if a == null or b == null or (a.sleeping and b.sleeping): continue
+		# 車に留めた荷物は数えない。走り出しで点が少し遅れるのは引っかかりではなく、通り抜けさせると荷台の床を抜けて落ちる
+		if a.get("immovable") == true or b.get("immovable") == true: continue
 		var key := _key(pair.a,pair.b)
 		var gap: float = a.to_global(pair.pa).distance_to(b.to_global(pair.pb))
 		# 固く留めた組は、面のでこぼこの分だけ点が合いきらないことがある。それは引っかかりに数えない

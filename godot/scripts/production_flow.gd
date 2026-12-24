@@ -260,6 +260,7 @@ var _loaded: Array[int] = []
 var _ahead: Array = []           # 荷台に積まず、先に現場へ送った物 [[物のID, 置きたい場所, 向き], ...]
 var _parked := {}                # 搬入口に並べたまま、まだ誰も動かしていない物（物のID → 置いた場所）。突風では動かない
 var _home_layout := {}
+const SUNK := -30.0              # これより下にある物は、地面の下へ抜けて落ち続けている（地図の底より、ずっと下）
 var _configured_job := -1
 var _site_root: Node3D
 var _office_root: Node3D
@@ -888,7 +889,7 @@ func accept(index: int) -> void:
 		# 会社の前で撮る依頼（1日目の紹介動画・CM）：軽トラにも乗らず、出発の時間も無い。そのまま撮影の準備に入る
 		_shoot_home(bool(job().get("debut", false)))
 	else:
-		game.host_ev("toast", ["机に台本（1冊だけ）が届いた。依頼主の参考写真が挟まっている（台本を開いて、もう一度 F）。となりの粗大ごみ置き場の金網の穴も、めくっておいた（廃材は、そこから持ち出す）。出発まで3分",0])
+		game.host_ev("toast", ["机に台本が届いた。使えそうな物は、となりの廃材置き場にある。集めたら、軽トラへ",0])
 
 
 # アップグレードを1段買う（買い切り。次の依頼からもずっと使える）
@@ -1141,7 +1142,13 @@ func restock() -> void:
 			bagged.append(pid)
 			if pid not in hidden:
 				hidden.append(pid)
+	# きのうまでしまってあって、今日から出る物（1日目にしまった会社の備品）。帰社の時に地面の下の待機場所へ動いているので、
+	# 置き場へ戻す（戻さないと、そのまま下へ落ち続けて、二度と使えない）
+	var came: Array = stash.filter(func(pid: int) -> bool: return pid not in hidden and pid not in free)
 	game.host_ev("stash", [hidden])
+	for pid: int in came:
+		if game.props.has(pid) and not game.props[pid].absent and _home_layout.has(pid):
+			game.props[pid].restore(_home_layout[pid])
 	for pid: int in free:
 		var prop: Node = game.props[pid]
 		if pid in hidden:
@@ -1736,7 +1743,28 @@ func _physics_process(delta: float) -> void:
 	_sync -= delta
 	if _sync <= 0.0:
 		_sync = 0.5
+		_rescue_lost()
 		game.production_sync.rpc(snapshot())
+
+
+# 地面をすり抜けた物・地図の外へ飛んだ物を、置き場（現場では搬入口のそば）へ戻す。
+# 台本に要る物が無くなると、その依頼が撮れなくなる
+func _rescue_lost() -> void:
+	var n := 0
+	for prop: RigidBody3D in game.props.values():
+		if prop.absent or prop.stored_in != 0 or prop.freeze or prop.global_position.y > SUNK:
+			continue
+		_let_go(prop)
+		if game.adhesive != null:
+			game.adhesive.forget([prop.pid])
+		if _home_layout.has(prop.pid) and (phase < 3 or shoots_home()):
+			prop.restore(_home_layout[prop.pid])
+		else:
+			var state: Array = prop.get_state()
+			state[0] = game._recovery_point() + Vector3(0.7 * float(n), 0.2 + prop.half.y, 1.6) - prop.center
+			state[1] = Quaternion.IDENTITY
+			prop.restore(state)
+		n += 1
 
 func arrive() -> void:
 	# 場面の切り替えだけを瞬間移動する。移動中に落ちた物は道路へ残す。
@@ -1785,7 +1813,7 @@ func arrive() -> void:
 	game._set_state(game.S.PREP)
 	game.production_sync.rpc(snapshot())
 	game.move_crew(game.SPAWN,-PI/2)
-	game.host_ev("toast",["到着！ 会社の機材は搬入口に並べてある。荷台の物を降ろそう。撮影に使えるのは%d分%02d秒" % [int(lease_left)/60,int(lease_left)%60],0])
+	game.host_ev("toast",["到着！ 荷台の物を降ろそう。カメラとライトは、横に並べてある",0])
 	_settle_ahead()
 
 
@@ -1810,7 +1838,7 @@ func _shoot_home(debut := false) -> void:
 		# 紹介動画の撮り直しの日：廃材置き場は閉まったまま。使えそうな物は、事務所の前に出してある（features/tutorial_day.gd）
 		game.host_ev("toast",["撮影は、事務所の前で。使えそうな物は、事務所の前に出しておいた。撮影に使えるのは%d分%02d秒" % [int(lease_left)/60,int(lease_left)%60],0])
 	else:
-		game.host_ev("toast",["ここで撮る！ 撮影現場は、事務所の前。廃材置き場も機材置き場も、すぐそば。撮影に使えるのは%d分%02d秒" % [int(lease_left)/60,int(lease_left)%60],0])
+		game.host_ev("toast",["机に台本が届いた。撮るのは、事務所の前。使えそうな物は、となりの廃材置き場にある",0])
 
 
 # 1日目、講師が教えている間：撮影時間を減らさない（覚えている最中に、時間で急がせない）

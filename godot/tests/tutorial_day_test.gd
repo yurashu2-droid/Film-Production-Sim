@@ -46,8 +46,20 @@ func run() -> void:
 		check(near, "事務所の前に「%s」が出してある" % row[0])
 	# ふつうに遊ぶ 1 日目は、その日に使わない会社の備品をしまう
 	check(not spare.is_empty() and spare.all(func(p: Node) -> bool: return p.absent), "1日目は、会社の備品（滑車・押しボタンなど %d 個）をしまってある" % spare.size())
+	# 1日目を終えて帰ると、しまってあった備品が、元の置き場所に出ている（地面の下の待機場所から、落ち続けない）
+	flow.phase = 5
+	game.h_return_office()
+	await frames(90)
+	var gone: Array = spare.filter(func(p: Node3D) -> bool:
+		var home: Vector3 = flow._home_layout[p.pid][0]
+		return p.absent or p.global_position.distance_to(home) > 0.6)
+	check(gone.is_empty(), "帰社した朝に、備品が置き場にある（無い物：%s）" % ", ".join(gone.map(func(p: Node3D) -> String: return "%s %s" % [p.kind, p.global_position])))
+	# 地図の下へ落ちた物は、置き場へ戻る
+	var lost: RigidBody3D = spare.filter(func(p: Node) -> bool: return p.kind == "timer")[0]
+	lost.restore([Vector3(200.0, -50.0, 0.0), Quaternion.IDENTITY, false])
+	await frames(60)
+	check(lost.global_position.distance_to(flow._home_layout[lost.pid][0]) < 0.6, "地図の下へ落ちた物は、置き場へ戻る")
 	# 2日目の依頼では、門が開く
-	game.h_return_office() if flow.phase == 5 else null
 	flow.phase = 0
 	flow.day = 2
 	game.h_accept_job(0)

@@ -103,6 +103,9 @@ func _user(which: String) -> int:
 func handle_f(me: Node) -> bool:
 	if _aim == "" or me == null or me.operating != 0:
 		return false
+	# 台本を持っている F は、台本を開く（台本は、電話のある机に置いてある。取ってすぐ開けるように）
+	if game.props.has(me.held) and game.props[me.held].kind == "script":
+		return false
 	var user: int = _user(_aim)
 	if user != 0 and user != me.peer_id:
 		game.hud.show_toast("%s は、いま使用中" % NAMES[_aim], game.Hud.YELLOW)

@@ -840,7 +840,7 @@ func h_load_truck(pid: int) -> void:
 	var prop: Node = props.get(pid)
 	if me == null or prop == null or prop.holder != Net.sender() or truck == null or me.global_position.distance_to(truck.global_position) > 4.5:
 		return
-	if not host_load(prop,truck):
+	if not _load_squared(prop, truck):
 		host_ev("toast",["荷台に置ける場所が無い（床がふさがっているか、物が大きすぎる）。右ドラッグで向きを変えるか、荷物を降ろそう。左クリックなら、手で好きな所に積める",1])
 		return
 	var bed: Dictionary = production.bed_load()
@@ -850,6 +850,31 @@ func h_load_truck(pid: int) -> void:
 		host_ev("toast",["%s を積んだ。荷台からはみ出している（%d / %d）。道中で落ちるかも" % [prop.label, bed["used"], bed["cap"]],1])
 	else:
 		host_ev("toast",["%s を積んだ（荷台 %d / %d）" % [prop.label, bed["used"], bed["cap"]],0])
+
+# 荷台へ積む：物の向きを、荷台のふちにいちばん近い直角へそろえる（斜めのまま置くと、床がすぐ埋まる）。
+# それでも置けなければ、もう90度回して試す。どちらもだめなら、持っていた向きに戻す
+func _load_squared(prop: RigidBody3D, carrier: RigidBody3D) -> bool:
+	var was: Transform3D = prop.global_transform
+	var local: Transform3D = carrier.global_transform.affine_inverse() * was
+	var box: AABB = body_bounds(prop)
+	var pivot: Vector3 = (local * box).get_center()
+	var best := 0.0
+	var least := INF
+	for step in range(-9, 10):
+		var turn := deg_to_rad(step * 5.0)
+		var size: Vector3 = (Transform3D(Basis(Vector3.UP, turn) * local.basis, Vector3.ZERO) * box).size
+		var area := size.x * size.z + absf(turn) * 0.002      # 同じ広さなら、なるべく回さない
+		if area < least:
+			least = area
+			best = turn
+	for turn: float in [best, best + PI * 0.5]:
+		var spin := Basis(Vector3.UP, turn)
+		prop.global_transform = carrier.global_transform * Transform3D(spin * local.basis, pivot + spin * (local.origin - pivot))
+		if host_load(prop, carrier):
+			return true
+	prop.global_transform = was
+	return false
+
 
 @rpc("any_peer","call_local","reliable")
 func h_prop_action(pid: int) -> void:
@@ -1415,6 +1440,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 爆弾は合図キーでは鳴らない（そばで F を押して点火する）
 	if production and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == Keybinds.code("cue_2") and state in [S.PREP, S.TAKE] and not ui_blocking() and bomb_armed():
 		hud.show_toast("爆弾は合図では鳴らない。導火線の先を見て F で火を付ける", Hud.YELLOW)
+		return
+	# 撮影の合図（1・2・3）は、現場に着いてから。会社にいる間は何もしない（掲示板を開きそこねた 1〜3 で「爆発を出せない」と出ていた）
+	if production and production.daily and production.phase != 4 and event is InputEventKey and event.physical_keycode in [Keybinds.code("cue_1"), Keybinds.code("cue_2"), Keybinds.code("cue_3")]:
 		return
 	super._unhandled_input(event)
 	if production:

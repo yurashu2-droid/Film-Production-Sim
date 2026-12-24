@@ -2,14 +2,22 @@ extends Node
 ## 自分が初めて触れた道具だけを、いま試せる操作と一緒にバズ山が案内する。
 
 const Keys := preload("res://scripts/keybinds.gd")
+const Cast := preload("res://scripts/production_cast.gd")
 const SAVE := "user://buzzyama_lessons.cfg"
 const CREW_LAYER := 1 << 11
 const TIP_TIME := 5.2
 const READ_TIME := 2.2
 const TIP_GAP := 1.1
 const LOOK_TIME := 0.72
+const DEPART_TIME := 2.6     # 出発の仕方は、荷台の前で手が止まってから（1つ積むたびに割り込まない）
 const ARRIVAL_TIME := 2.8
+const DESK_TIME := 9.0       # 依頼を受けてから、これだけ台本に触らなければ、台本のある所を言う
+const CAST_LINE := "Y で、これの役を決めます。\n似ていなくても、映れば、それに見えます"
+const DESK_LINE := "まず、机の台本です。\n持って F で、読めます"
+const ACTORS_LINE := "役者が、まだいません。\n手ぶらで Y で自分が、パネルを持って Y で板が、出ます"
+const GUST_LINE := "いまのは突風です。軽い物は倒れます。\n重い物に接着剤で付けるか、倉庫を買えば防げます"
 const DAY_ONE_LESSONS := ["carton", "script", "clapper", "spray"]
+const ROTATE_TIMES := 2      # 回し方を教えるのは、この回数まで（回さずに撮れる物も多い。持つたびに言わない）
 const ROTATE := "持った物は、右クリックを押したまま\nマウスを動かすと、回せます"
 const HELD := {
 	"carton": ["carton", "段ボールは、F でふたが開きます。\n小物を持って、開いた箱を見て F で、しまえます"],
@@ -53,6 +61,10 @@ var _candidate_context := ""
 var _candidate_age := 0.0
 var _rotation_prop: Node3D
 var _attempt_pid := 0
+var _rotate_told := 0
+var _carried := 0            # 直前のコマで、自分が持っていた物（番号）
+var _job_age := 0.0          # 依頼を受けてからの時間（秒）
+var _gusted := false         # 突風が吹いた（まだ、対策を言っていない）
 var _start_spin := Quaternion.IDENTITY
 var _arrow: MeshInstance3D
 
@@ -63,6 +75,12 @@ func setup() -> void:
 		for id: String in file.get_section_keys("completed"):
 			if file.get_value("completed", id, false):
 				_seen[id] = true
+
+
+# 外の現場で、初めて突風が吹いたら、対策を1回だけ言う（全員の画面。production_flow.gd の gust）
+func hook_core_event(n: String, _a: Array) -> void:
+	if n == "site_gust" and not game.replaying:
+		_gusted = true
 
 
 func _process(delta: float) -> void:
@@ -81,7 +99,21 @@ func _process(delta: float) -> void:
 		_remember("monitor")
 	if flow.phase == 2 and game.ordering() and not _seen.has("order"):
 		_remember("order")
-	if me == null or me.down > 0.0 or game.ui_blocking() or game.state != game.S.PREP:
+	_job_age = _job_age + delta if flow.day >= 2 and flow.phase in [2, 4] else 0.0
+	if flow.phase == 0:
+		_seen.erase("actors")          # 役者がいない事は、依頼ごとに1回まで言う
+	# 積めた人・積み込み確認を開けた人も、もう知っている
+	if me != null and flow.phase == 2:
+		var carried: Node = game.props.get(_carried)
+		if me.held == 0 and carried != null and carried.rider_of == game.truck.pid and not _seen.has("pack"):
+			_remember("pack")
+		_carried = me.held
+		if game.menu_open == "packing" and not _seen.has("depart"):
+			_remember("depart")
+	if game.script_open and not _seen.has("script"):
+		_remember("script")
+	# 台本を開いている間も、しゃべらない（せりふの帯が、台本の3場面目に重なる）
+	if me == null or me.down > 0.0 or game.ui_blocking() or game.script_open or game.state != game.S.PREP:
 		_finish()
 		_track("", delta)
 		return
@@ -140,13 +172,19 @@ func _track(context: String, delta: float) -> void:
 
 
 func _lesson(me: Node3D, flow: Node) -> Dictionary:
+	if _gusted and flow.phase == 4 and not _seen.has("gust"):
+		return _cue("gust", GUST_LINE, _nearby_focus(me), 0, 1.4)
 	var held: Node3D = game.props.get(me.held)
 	if held != null:
+		# その物の使い方が先。回し方は、教えることが無い時に
+		var own := _held_tip(held, me, flow)
+		if not own.is_empty() and not _seen.has(own.id):
+			return own
 		# 1日目に講師が教えている間は、回す必要がある番（城の板）まで、回し方を割り込ませない（一度に1つだけ）
 		var early: bool = _guide.on and str(_guide.step) not in ["castle", "castle_turn"]
 		if not _seen.has("rotate") and held.pid != _attempt_pid and me.operating == 0 and not early:
 			return _cue("rotate", ROTATE, _nearby_focus(me), held.pid, 0.55)
-		return _held_tip(held, me, flow)
+		return own
 	var operating: Node3D = game.props.get(me.operating)
 	if operating != null:
 		if operating.kind == "camera":
@@ -159,9 +197,13 @@ func _lesson(me: Node3D, flow: Node) -> Dictionary:
 		if not entry.is_empty() and not _seen.has(entry[0]):
 			if entry[0] != "monitor" or (game.camera_switcher.allowed() and game.camera_switcher.nearby(me)):
 				return _cue(entry[0], entry[1], me.target.global_position, me.target.pid)
+	if flow.day >= 2 and _job_age >= DESK_TIME and not _seen.has("script") and not _seen.has("desk"):
+		var book: Node3D = flow.script_prop
+		if book != null and int(book.holder) == 0 and int(book.rider_of) == 0:
+			return _cue("desk", DESK_LINE, book.global_position, 0, 0.0)
 	var station: String = game.station() if flow.phase == 2 else ""
 	if station == "packing" and (me.target == null or me.target == game.truck):
-		return _cue("depart", "会社のカメラやライトは、勝手に届きます。\n全員がここに集まったら、手ぶらで F", flow.HOME_TRUCK)
+		return _cue("depart", "会社のカメラやライトは、勝手に届きます。\n全員がここに集まったら、手ぶらで F", flow.HOME_TRUCK, 0, DEPART_TIME)
 	var desk_order: bool = game.director != null and game.director.aimed() == "order"
 	if flow.phase == 2 and flow.orderer == 0 and (station == "order" or desk_order):
 		return _cue("order", "この電話は、F で機材を頼めます。\n借りる分は制作費、買う分は会社の貯金から出ます", _nearby_focus(me))
@@ -176,10 +218,32 @@ func _held_tip(prop: Node3D, me: Node3D, flow: Node) -> Dictionary:
 		return _cue("pack", "持ったまま、荷台のそばで F で、積めます", focus, prop.pid)
 	if prop.kind.begins_with("bgcan_"):
 		return _cue("backdrop", "持ったまま、カメラを見て F。\n映った緑の布が、この背景に変わります", focus, prop.pid)
+	if prop.kind == "clapper" and flow.day >= 2 and flow.phase == 4 and not _seen.has("actors") and _no_actor():
+		return _cue("actors", ACTORS_LINE, focus, prop.pid, 0.45)
 	var entry: Array = HELD.get(prop.kind, [])
+	if entry.is_empty() and flow.day >= 2 and not _seen.has("cast") and _wants_role(prop, flow):
+		return _cue("cast", CAST_LINE, focus, prop.pid, 0.45)
 	if entry.is_empty() or (flow.day <= 1 and _guide.on and entry[0] in DAY_ONE_LESSONS):
 		return {}
 	return _cue(entry[0], entry[1], focus, prop.pid, 0.45)
+
+
+# 必ず要る役に、まだ誰も入っていないか
+func _no_actor() -> bool:
+	if game.beats != null and game.beats.active():
+		return not game.beats.missing_cast().is_empty()
+	return game.actors.slice(0, 2).any(func(a: Node) -> bool: return not a.present())
+
+
+# 役の決まっていない物で、台本にはまだ空いている役があるか
+func _wants_role(prop: Node, flow: Node) -> bool:
+	if not Cast.castable(prop.kind) or prop.kind in flow.GEAR_KINDS or str(flow.role_of(prop)) != "":
+		return false
+	var taken := {}
+	for other: Node in game.props.values():
+		if not other.absent:
+			taken[str(flow.role_of(other))] = true
+	return Cast.roles_for(str(flow.story())).any(func(role: String) -> bool: return role not in Cast.OPTIONAL and not taken.has(role))
 
 
 func _cue(id: String, line: String, focus: Vector3, pid: int = 0, delay: float = LOOK_TIME) -> Dictionary:
@@ -228,6 +292,10 @@ func _finish() -> void:
 		return
 	if _active not in ["rotate", "rotated"] and _elapsed >= READ_TIME:
 		_remember(_active)
+	elif _active == "rotate" and _elapsed >= READ_TIME:
+		_rotate_told += 1
+		if _rotate_told >= ROTATE_TIMES:
+			_remember("rotate")
 	_active = ""
 	_active_context = ""
 	_gap = TIP_GAP

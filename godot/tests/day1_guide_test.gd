@@ -328,6 +328,26 @@ func run() -> void:
 	game.h_release()
 	await frames(8)
 	check(first_use._seen.has("carton"), "読む時間があった案内は、次から繰り返さない")
+	# 使い方のある物は、回し方より先に、その使い方。回し方は、回さなくても2回まで
+	first_use._seen.erase("rotate")
+	first_use._seen.erase("script")
+	var book: Node3D = flow.script_prop
+	game.h_grab(book.pid)
+	await frames(80)
+	check(first_use._active == "script", "台本を持ったら、回し方より先に、台本の開き方（%s）" % first_use._active)
+	game.script_open = true
+	await frames(10)
+	check(first_use._active == "" and first_use._seen.has("script"), "台本を開いている間は、せりふを出さない")
+	game.script_open = false
+	game.h_release()
+	first_use._rotate_told = 0
+	for n in 3:
+		game.h_grab(board.pid)
+		await frames(75)
+		check((first_use._active == "rotate") == (n < 2), "回し方は、2回まで（%d回目：%s）" % [n + 1, first_use._active])
+		await frames(150)
+		game.h_release()
+		await frames(80)
 	# 照準の横切りでは出さず、操作できる距離で狙い続けたときだけ教える。
 	me.set_physics_process(false)
 	var monitor: Node3D = game.camera_switcher.monitor
@@ -343,6 +363,45 @@ func run() -> void:
 	me.target = monitor
 	await frames(51)
 	check(first_use._active == "monitor", "モニターの近くで狙い続けると、その場で操作を教える")
+	# ---- 2日目の依頼：台本のある所・見立て・役者がいない事を、1つずつ ----
+	me.target = null
+	flow.phase = 5
+	flow.day = 1
+	flow.return_office()
+	await frames(20)
+	first_use._seen.clear()
+	first_use._seen["rotate"] = true
+	flow.accept(15)               # カップ麺の3分（会社の前で撮る）
+	me.global_position = O + Vector3(0, 0.05, 2)
+	me.velocity = Vector3.ZERO
+	await frames(120)
+	me.target = null
+	check(flow.phase == 4 and first_use._active == "", "依頼を受けてすぐは、口をはさまない（%s）" % first_use._active)
+	first_use._job_age = 20.0
+	await frames(6)
+	check(first_use._active == "desk" and guide._field_words.contains("台本"), "台本に触らないままなら、台本のある所を言う（%s）" % first_use._active)
+	await frames(330)
+	var round_thing: Node3D = game.props.values().filter(func(p: Node3D) -> bool:
+		return not p.absent and flow.Cast.castable(p.kind) and p.mass < 6.0 and p.kind not in flow.GEAR_KINDS and not first_use.HELD.has(p.kind) and str(flow.role_of(p)) == "")[0]
+	game.h_grab(round_thing.pid)
+	await frames(60)
+	check(first_use._active == "cast", "役の決まっていない物を持ったら、見立ての仕方（%s・%s）" % [round_thing.kind, first_use._active])
+	await frames(330)
+	game.h_release()
+	await frames(5)
+	game.h_grab(game.clapper.pid)
+	await frames(60)
+	check(first_use._active == "actors" and guide._field_words.contains("役者"), "役者がいないままカチンコを持ったら、出し方を言う（%s）" % first_use._active)
+	await frames(330)
+	check(first_use._active != "actors", "同じ依頼では、1回だけ")
+	game.h_release()
+	first_use.hook_core_event("site_gust", [])
+	await frames(110)
+	check(first_use._active == "gust", "初めての突風のあとに、対策を言う（%s）" % first_use._active)
+	await frames(330)
+	first_use.hook_core_event("site_gust", [])
+	await frames(110)
+	check(first_use._active != "gust", "突風の対策は、1回だけ")
 	print("GUIDE_TEST_FAIL" if failed else "GUIDE_TEST_OK")
 	root.get_node("Sfx").silence_all()
 	await frames(4)
