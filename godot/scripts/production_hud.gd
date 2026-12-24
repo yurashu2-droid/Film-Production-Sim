@@ -1258,7 +1258,7 @@ func _refresh() -> void:
 # 演技の案内（Z・X・H。production_performance.gd）は、左上の依頼の板のすぐ下に出る。
 # 場面の一覧が5行になると板が伸びるので、その分だけ下へずらす（今までの依頼では、元の場所のまま）
 func _hint_under_panel(legacy: Node, paging: bool) -> void:
-	if game.performance == null or game.performance.get("_hint") == null:
+	if game.performance == null or game.performance.get("_hint") == null or game.audience:       # 試写会のあいだは、premiere.gd が右下に置く
 		return
 	var hint: Label = game.performance._hint
 	var panel: Control = legacy.order_panel

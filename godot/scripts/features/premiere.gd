@@ -96,7 +96,8 @@ const FRAME_SIZE := Vector2(232, 130)           # フィルムの上のコマの
 const FRAME_GAP := 30.0
 const STRIP_SPEED := 1100.0                     # フィルムが流れる速さ（画面の点/秒）
 const PAUSE_SEC := 0.8                          # 点の付いたコマが真ん中に来たら、少し止まる
-const NOTE_ROWS := 6                            # 札の行がこれより多ければ、2 列にする
+const NOTE_ROWS := 6                            # 札の行（折り返したあとの行数）がこれより多ければ、2 列にする
+const NOTE_LETTERS := 13                         # 1 列の札で、1 行に入る字の数
 const QUOTE_MAX := 12                           # 札に出す、せりふ（『』の中）の長さの上限（字）
 const STRIP_LIFT := 80.0                        # フィルムの帯を、画面の真ん中より上へ（下の札が、依頼主のふきだしに重ならないように）
 var _shots: Array = []         # 試写会で写したコマ [時刻, ImageTexture か null, 印]（印：""・"scene:i"・"burst"・"react"）
@@ -926,10 +927,13 @@ func _frame(tex: Variant, mark: String) -> Control:
 # コマの下の札：そのコマで良かった点・だめな点と、コイン。
 # 札は下の合計・依頼主のふきだしに重ならない高さに収める：行が多い札は 2 列にし、長いせりふは短く切る（全文は、精算の画面のこぼれ話に出る）
 func _note(rows: Array) -> Control:
-	var two := rows.size() > NOTE_ROWS
+	var lines := 0
+	for row: Array in rows:
+		lines += ceili(brief(str(row[0])).length() / float(NOTE_LETTERS))
+	var two := lines > NOTE_ROWS
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", UI.box(Color(UI.BOARD, 0.94), UI.LINE, 1, 6, 12, 8))
-	panel.custom_minimum_size = Vector2(640 if two else 320, 0)
+	panel.custom_minimum_size = Vector2(760 if two else 320, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var column := GridContainer.new()
 	column.columns = 2 if two else 1
@@ -942,9 +946,9 @@ func _note(rows: Array) -> Control:
 		line.add_theme_constant_override("separation", 10)
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var voice: bool = bool(row[2])
-		var text := UI.label("", 17, UI.TAPE_HI if voice else UI.PAPER, "bold" if voice else "body")
+		var text := UI.label("", 16 if two else 17, UI.TAPE_HI if voice else UI.PAPER, "bold" if voice else "body")
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		text.custom_minimum_size = Vector2(228, 0)      # 折り返しの幅を先に決める（決めないと、1字ずつ折れて縦に伸びる）
+		text.custom_minimum_size = Vector2(290 if two else 228, 0)      # 折り返しの幅を先に決める（決めないと、1字ずつ折れて縦に伸びる）
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		CompanyLogo.show_in(text, "『%s』" % brief(str(row[0])) if voice else brief(str(row[0])))
 		line.add_child(text)
@@ -1225,6 +1229,7 @@ func _roll_screen(down: bool) -> void:
 
 # 見ている間：カメラはスクリーンの方に固定。プレイヤーの体は撮影カメラに映さない（家の前で撮った映画にも、見ている人は写らない）
 func _enter_audience() -> void:
+	_place_react_hint(true)
 	if _room == null and game.production != null and game.production.get("_office_root") != null:
 		_build_room()
 	game.audience = true
@@ -1245,10 +1250,32 @@ func _enter_audience() -> void:
 			_hidden_ui.append(ui)
 
 
+# 「Z 反応する」の札（production_performance.gd）：見ている間は、右下の「とばす」の上へ寄せる（左だと、壁の貼り紙に重なって読めない）
+func _place_react_hint(on: bool) -> void:
+	var react: Variant = game.performance.get("_hint") if game.get("performance") != null else null
+	if not react is Label:
+		return
+	var hint: Label = react
+	if on and not hint.has_meta("home"):
+		hint.set_meta("home", hint.position)
+		hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		hint.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		hint.offset_left = -24.0
+		hint.offset_right = -24.0
+		hint.offset_top = -78.0
+		hint.offset_bottom = -52.0
+	elif not on and hint.has_meta("home"):
+		hint.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		hint.grow_horizontal = Control.GROW_DIRECTION_END
+		hint.position = hint.get_meta("home")
+		hint.remove_meta("home")
+
+
 func _leave_audience() -> void:
 	if not game.audience:
 		return
 	game.audience = false
+	_place_react_hint(false)
 	_roll_screen(false)
 	for v: Object in _layers:
 		if is_instance_valid(v):

@@ -442,4 +442,5 @@ func _process(_delta: float) -> void:
 		return
 	var flow: Node = game.production
 	var on: bool = flow != null and not cards.is_empty() and int(flow.phase) in [1, 2, 3, 4] and not game.ui_blocking() and cards.any(func(c: Dictionary) -> bool: return bool(c["shown"]))
-	_paper.visible = on
+	var premiere: Object = game.hooks.feature("premiere")
+	_paper.visible = on and (premiere == null or int(premiere.screening) < 0)       # 試写会のあいだは出さない（依頼主の名前に重なる）
