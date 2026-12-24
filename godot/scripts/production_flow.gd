@@ -1325,6 +1325,8 @@ func gust(dir: Vector3, strength: float) -> int:
 # 風が吹いている間、毎フレーム呼ぶ。面が広くて軽い物ほど強く押され、重い物・小さい物は動かない
 func _blow(delta: float) -> int:
 	var moved := 0
+	var rig: Node = game.hooks.feature("contraptions") if game.get("hooks") != null else null
+	var rig_kinds: Array = rig.KIT if rig != null else []
 	for prop: Node in game.props.values():
 		if prop.absent or prop.immovable or prop.fixed or prop.holder != 0 or prop.kind == "mark":
 			continue
@@ -1332,6 +1334,9 @@ func _blow(delta: float) -> int:
 			continue
 		# カエルの警官が「止まれ！」で止めている物（cast_talent.gd）は、風にも押されない
 		if game.get("talent") != null and game.talent.halted(prop.pid):
+			continue
+		# 仕掛けの部品は、足が重い。試し運転で決まった並びが、本番の前に風で崩れないように
+		if rig_kinds.has(prop.kind):
 			continue
 		if _parked.has(prop.pid):
 			# 搬入口に並べたままの機材は、荷下ろしの間に風で倒さない。誰かが動かしたあとは、ふつうの物と同じ

@@ -166,6 +166,18 @@ func run() -> void:
 	put(b2, O + Vector3(7.0, 0.02, 0), PI * 0.5)
 	await frames(60)
 
+	# 野外の突風：軽い物は押されるが、組んだ部品は倒れない（試し運転どおりに、本番で動くように）
+	var sheet: RigidBody3D = game.stage.spawn("carton", O + Vector3(2.0, 0.02, 6.0))
+	await frames(20)
+	var parts_at: Array = [torch.global_position, b1.global_position, p1.global_position]
+	flow._gust_dir = Vector3(1, 0, 0)
+	for i in 54:
+		flow._blow(1.0 / 60.0)
+		await physics_frame
+	await frames(20)
+	check(torch.global_basis.y.y > 0.98 and torch.global_position.distance_to(parts_at[0]) < 0.03 and b1.global_position.distance_to(parts_at[1]) < 0.03 and p1.global_position.distance_to(parts_at[2]) < 0.03, "突風が吹いても、組んだ部品は倒れない（トーチの立ち %.2f）" % torch.global_basis.y.y)
+	check(sheet.global_position.x > O.x + 2.1, "段ボールは、風に押される")
+
 	# ---- D：試し運転のまま、本番へ ----
 	w.h_lever.rpc_id(1)
 	await frames(60)
