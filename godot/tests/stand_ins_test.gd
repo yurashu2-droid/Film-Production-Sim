@@ -59,6 +59,15 @@ func run() -> void:
 	await frames(3)
 	check(a.stand_in == me and not a.vis.visible, "役者 A は姿を消して、自分に付いていく")
 	check(me.vis.find_child("RoleProps", true, false) != null and me.vis.find_child("RoleProps", true, false).get_child_count() > 0, "自分に、役の小物が付く")
+	# 一人称の間は、衣装も自分には見せない（自分の体と同じ扱い）
+	var worn: Array = me.vis.find_child("RoleProps", true, false).find_children("*", "MeshInstance3D", true, false)
+	var third: bool = me.first_person
+	me.first_person = true
+	me._apply_view()
+	check(not worn.is_empty() and worn.all(func(m: MeshInstance3D) -> bool: return m.layers == me.SELF_LAYER), "一人称の間は、衣装が自分の視界に入らない")
+	me.first_person = third
+	me._apply_view()
+	check(worn.all(func(m: MeshInstance3D) -> bool: return m.layers != me.SELF_LAYER), "三人称に戻すと、衣装が見える")
 	# 役に入ったまま、キャラを替えても（C）、小物は新しい見た目に付き直す
 	var tag_now: String = str(me.vis.tag)
 	var other_tag: String = str((game.PLAYER_CASTS as Array).filter(func(t: Variant) -> bool: return str(t) != tag_now)[0])
@@ -134,6 +143,16 @@ func run() -> void:
 	roles.hook_return_office()
 	await frames(3)
 	check(a.stand_in == null and b.stand_in == null and a.vis.visible and b.vis.visible, "帰社すると、役から抜け、NPC の役者に戻る")
+	# どの台本のどの役にも、衣装のモデルがそろっている
+	var wear: GDScript = load("res://scripts/role_wear.gd")
+	check(wear.COSTUMES.size() == flow.JOBS.size(), "衣装の表は、台本の数だけある（%d / %d）" % [wear.COSTUMES.size(), flow.JOBS.size()])
+	var missing := []
+	for job in flow.JOBS.size():
+		for role in 4:
+			for item: String in wear.costume(job, role):
+				if not item.begins_with("necktie") and not ResourceLoader.exists(wear.DIR + item + ".glb"):
+					missing.append(item)
+	check(missing.is_empty(), "衣装のモデルが全部ある（無い物：%s）" % [missing])
 	print("STAND_INS_TEST_FAIL" if failed else "STAND_INS_TEST_OK")
 	await frames(2)
 	quit(1 if failed else 0)
