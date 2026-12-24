@@ -80,7 +80,7 @@ func hook_events() -> Array:
 
 func hook_event(n: String, a: Array) -> void:
 	if n == "stand_in":
-		_apply(a[0])
+		_apply(a[0], a.size() > 1 and bool(a[1]))
 	elif n == "film_wear":
 		_film = (a[0] as Array).duplicate(true)
 	elif n == "actor_plan":
@@ -168,10 +168,10 @@ func _dress_film() -> void:
 # 帰社したら、みんな役から抜ける（次の依頼で、また決める）
 func hook_return_office() -> void:
 	if Net.is_host():
-		game.host_ev("stand_in", [[["", 0], ["", 0], ["", 0], ["", 0]]])
+		game.host_ev("stand_in", [[["", 0], ["", 0], ["", 0], ["", 0]], true])      # 一日の終わり：「役から抜けた」は言わない
 
 
-func _apply(table: Array) -> void:
+func _apply(table: Array, quiet: bool = false) -> void:
 	var me: Node = game.local_player()
 	var mine_before: int = role_of("player", int(me.peer_id)) if me != null else -1
 	holders = table.duplicate(true)
@@ -184,7 +184,7 @@ func _apply(table: Array) -> void:
 			actor.set_stand_in(body)
 	_refresh_marks()
 	var mine: int = role_of("player", int(me.peer_id)) if me != null else -1
-	if mine != mine_before and game.get("hud") != null:
+	if mine != mine_before and game.get("hud") != null and not quiet:
 		if mine >= 0:
 			game.hud.show_toast("%sの役に入った（もう一度 Y で、ほかの役・やめる）" % _title(mine), game.hud.GREEN, 3.4)
 		else:
