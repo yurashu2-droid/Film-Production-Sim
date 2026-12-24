@@ -942,6 +942,7 @@ func ev(n: String, a: Array) -> void:
 		if directs():
 			hud.show_toast("%s　OK！" % scene_titles()[a[0]], Hud.GREEN, 2.0)
 			Sfx.play("ui_ok")
+		hooks.run("hook_core_event", [n, a])
 	else:
 		super.ev(n,a)
 		if n == "absent" and beats != null:

@@ -1391,6 +1391,13 @@ func _build_result(t: Dictionary, sel: int, prod: Node, saved: String) -> void:
 	film.add_theme_constant_override("separation", 0)
 	film.alignment = BoxContainer.ALIGNMENT_CENTER
 	result_view.add_child(film)
+	if not _ink_at.has(sel):
+		_ink_at[sel] = EditDesk.Cell.clock
+	if not results.is_empty() and results.all(func(r: Dictionary) -> bool: return bool(r["ok"])):
+		var shout: Control = EditDesk.Shout.new().setup("一発OK！" if sel == 0 else "OK！", float(_ink_at[sel]) + 0.35 + 0.26 * results.size() + 0.15)
+		shout.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(shout)
+		top.move_child(shout, fill.get_index())
 	var cell_w := minf(320.0, floorf(RESULT_W / float(maxi(results.size(), 1))))
 	for i in results.size():
 		var r: Dictionary = results[i]
@@ -1398,7 +1405,9 @@ func _build_result(t: Dictionary, sel: int, prod: Node, saved: String) -> void:
 		col.add_theme_constant_override("separation", 4)
 		col.custom_minimum_size.x = cell_w
 		film.add_child(col)
-		col.add_child(EditDesk.Cell.new().setup(stills[i] if i < stills.size() else null, bool(r["ok"]), i + 1, cell_w))
+		# 撮り終えて初めて見る時は、赤ペンの印が左から順に付く（作り直されても、続きから）
+		var cell: Control = EditDesk.Cell.new().setup(stills[i] if i < stills.size() else null, bool(r["ok"]), i + 1, cell_w)
+		col.add_child(cell.ink_from(float(_ink_at[sel]) + 0.35 + 0.26 * i))
 		var title := FilmSet.label("%d　%s" % [i + 1, str(r["title"])], 16, Color.WHITE, "marker")
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		title.custom_minimum_size.x = cell_w - 16
@@ -1511,9 +1520,12 @@ var _cap_next := 0.0
 var _cap_on := false
 var _cap_done: Dictionary = {}   # 撮り終えたテイクの {frames, passed}（テイク確認で場面ごとに分ける）
 var _stills := {}                # テイクの番号 → 場面ごとの絵
+var _ink_at := {}                # テイクの番号 → テイク確認を初めて開いた時刻（赤ペンの印が付き始める）
 
 
 func _capture_take(delta: float) -> void:
+	if result_view != null and result_view.is_visible_in_tree():
+		EditDesk.Cell.clock += delta          # テイク確認が見えてから、赤ペンが動く（「カット」のカチンコの間は待つ）
 	var S: Dictionary = game.S
 	var on: bool = game.state == S.TAKE and not game.replaying
 	if on and not _cap_on:
@@ -1523,6 +1535,7 @@ func _capture_take(delta: float) -> void:
 		_cap_next = 0.0
 		if game.takes.is_empty():
 			_stills.clear()
+			_ink_at.clear()
 	if on:
 		_cap_t += delta
 		if _cap_t >= _cap_next:
@@ -1541,7 +1554,7 @@ func _capture_take(delta: float) -> void:
 	_cap_on = on
 
 
-func _grab_frame() -> Texture2D:
+func _grab_frame(wide: int = 320) -> Texture2D:
 	if DisplayServer.get_name() == "headless":
 		return null
 	var camera: Node = game.program_camera()
@@ -1550,7 +1563,7 @@ func _grab_frame() -> Texture2D:
 	var img: Image = (camera.view as SubViewport).get_texture().get_image()
 	if img == null or img.is_empty():
 		return null
-	img.resize(320, 180, Image.INTERPOLATE_BILINEAR)
+	img.resize(wide, wide * 9 / 16, Image.INTERPOLATE_BILINEAR)
 	return ImageTexture.create_from_image(img)
 
 
