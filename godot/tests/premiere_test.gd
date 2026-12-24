@@ -42,6 +42,10 @@ func run() -> void:
 	game.h_depart()
 	await frames(490)
 	check(flow.phase == 4, "現場に着いた")
+	# 自分が役者A を演じる（映画の中でも、その役の衣装を着ている事を、あとで見る）
+	var roles: Node = game.hooks.feature("stand_ins")
+	roles.h_cast_actor("player", int(game.local_player().peer_id), 0)
+	await frames(3)
 	game.h_take()
 	for i in 400:
 		if game.state == S.TAKE:
@@ -88,6 +92,9 @@ func run() -> void:
 	check(game.audience and me.global_position.distance_to(premiere.SEATS) < 3.0, "試写会は、事務所のスクリーンの前に集まって見る（%s）" % str(me.global_position))
 	check(get_root().get_viewport().get_camera_3d() == premiere._cam, "カメラは、スクリーンの方を向いたまま")
 	check(not premiere._doubles.is_empty() and game.replay_doubles.size() == premiere._doubles.size(), "撮影中の班の動きは、人形が再現する（%d 体）" % premiere._doubles.size())
+	var worn: Node = premiere._doubles[int(me.peer_id)].vis.find_child("RoleProps", true, false)
+	check(worn != null and worn.items == roles._costume(0) and worn._worn.size() > 0, "映画の中の人形も、撮った時の役の衣装を着ている（%s）" % str(worn.items if worn != null else []))
+	check(worn != null and worn._worn.all(func(w: Dictionary) -> bool: return w["landed"] and w["node"].visible), "映画の中では、衣装は初めから着ている（落ちてこない）")
 	var before := me.global_position
 	var locked: bool = game.input_locked
 	game.input_locked = false
@@ -128,6 +135,7 @@ func run() -> void:
 	check(premiere._total.text.contains("+%d" % int(flow.last_payment)), "最後に、ギャラの合計が出る")
 	premiere.finish_tally()
 	check(not premiere._layer.visible and premiere.screening == -1, "読み上げを閉じると、いつもの精算の画面に戻る")
+	check(roles._film.is_empty() and roles._film_marks.is_empty(), "映画が終わると、人形の衣装の控えも片づく")
 	check(not game.audience and game.replay_doubles.is_empty() and get_root().get_viewport().get_camera_3d() != premiere._cam, "終わると、カメラも体も元に戻り、人形は片づく")
 	print("PREMIERE_TEST_FAIL" if failed else "PREMIERE_TEST_OK")
 	var sfx := root.get_node_or_null("Sfx")

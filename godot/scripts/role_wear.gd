@@ -150,6 +150,14 @@ func _build(holder: Node3D, color: Color) -> void:
 		top *= 1.0 / UNIT
 
 
+# もう着終わっていることにする（落ちてくる動きと音を出さない。試写会の映画の中など、前から着ていた時）
+func settle() -> void:
+	for w: Dictionary in _worn:
+		w["t"] = 10.0
+		w["landed"] = true
+		(w["node"] as Node3D).visible = true
+
+
 # 骨に付ける所。中身は、骨が最初の姿勢の時の、モデルの座標で置ける
 func _hook(skel: Skeleton3D, bone: String) -> Node3D:
 	var at := Node3D.new()

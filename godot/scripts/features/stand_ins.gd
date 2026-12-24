@@ -4,6 +4,7 @@ extends Node
 ##     等身大パネルを狙って（持って）Y：A → B → 物の役の見立てへ戻る（城・怪獣など）
 ##   ・役に入った人には、その台本の役の衣装（台所用品や紙で作った手作り。scripts/role_wear.gd）が、ぽんと付く（映画にも映る）。
 ##     何を着るかは、台本の番号と役で決める（role_wear.gd の COSTUMES）。雇った役者も、同じ衣装を着る
+##     試写会の映画の中でも、撮った時の役の衣装を着る（"film_wear"。撮影中の動きを再現する人形に着せる）
 ##   ・役に入っている間、NPC の役者は姿を消して、その人に付いていく（actor.gd の stand_in）。
 ##     判定・場面の進め方・試写会は、その人の位置と動きで数える。役に入った人は「映り込み」に数えない（production_notes.gd）
 ##   ・誰も入っていない役は、発注（電話）で雇った役者が演じる。ベテラン（高い・確実）か、劇団の新人（安い・出遅れる・通り過ぎる・
@@ -21,6 +22,8 @@ var game: Node
 var holders: Array = [["", 0], ["", 0], ["", 0], ["", 0]]     # 役ごとに [種類（"player"・"prop"・""）, 番号（プレイヤーの番号・物のID）]
 var _marks := {}                            # 役に入っている人・物・雇った役者 → [衣装（role_wear.gd）, 役, 着ている物の名前]
 var _dressed_job := -1                      # いまの衣装は、どの台本の物か
+var _film: Array = []                       # 流れている映画の中の、役の表（holders と同じ形。録画に残した分）
+var _film_marks := {}                       # 映画の中の人形 → [衣装, 役, 着ている見た目]
 var plan: Array = ["pro", "pro", "none", "none"]     # 役ごとに、誰が演じるか（"stand"・"pro"・"rookie"・"none"。全員の画面）
 
 
@@ -72,12 +75,14 @@ func role_of(kind: String, ref: int) -> int:
 # ---- 全員の画面：役に入った人に、役者を付ける ----
 
 func hook_events() -> Array:
-	return ["stand_in", "actor_plan"]
+	return ["stand_in", "actor_plan", "film_wear"]
 
 
 func hook_event(n: String, a: Array) -> void:
 	if n == "stand_in":
 		_apply(a[0])
+	elif n == "film_wear":
+		_film = (a[0] as Array).duplicate(true)
 	elif n == "actor_plan":
 		plan = (a[0] as Array).duplicate()
 		for i in mini(plan.size(), (game.actors as Array).size()):
@@ -89,6 +94,8 @@ func hook_sync(who: int) -> void:
 	if multiplayer.is_server() and who != multiplayer.get_unique_id():
 		game.ev.rpc_id(who, "stand_in", [holders])
 		game.ev.rpc_id(who, "actor_plan", [plan])
+		if not _film.is_empty():
+			game.ev.rpc_id(who, "film_wear", [_film])
 
 
 # 誰が演じるかを、役に入った人と、決めた発注（雇った役者）から決める（ホスト）
@@ -123,6 +130,41 @@ func plan_now() -> Array:
 	return out
 
 
+# 録画に、誰が何の役だったかを残す（ホスト）。撮り始めと、場転で役を替えた時
+func _record_roles(at: float) -> void:
+	game._rec_events.append([at, "film_wear", [holders.duplicate(true)]])
+
+
+func hook_take_start() -> void:
+	_record_roles(0.0)
+
+
+# 映画の中の人形（features/premiere.gd）にも、撮った時の役の衣装を着せる
+func _dress_film() -> void:
+	var premiere: Object = game.hooks.feature("premiere")
+	var doubles: Dictionary = premiere._doubles if premiere != null else {}
+	if doubles.is_empty():
+		_film_marks.clear()                 # 映画が終わった（衣装は、人形と一緒に消える）
+		_film = []
+		return
+	for id: int in doubles:
+		var vis: Node3D = doubles[id].vis
+		var role := -1
+		for i in _film.size():
+			if str(_film[i][0]) == "player" and int(_film[i][1]) == id:
+				role = i
+		var mark: Array = _film_marks.get(id, [null, -1, null])
+		if int(mark[1]) == role and (role < 0 or mark[2] == vis):
+			continue
+		if is_instance_valid(mark[0]) and mark[2] == vis:
+			mark[0].take_off()
+		_film_marks[id] = [null, role, vis]
+		if role >= 0:
+			var costume: Node3D = RoleWear.dress(vis, _costume(role), SASH[role])
+			costume.settle()
+			_film_marks[id][0] = costume
+
+
 # 帰社したら、みんな役から抜ける（次の依頼で、また決める）
 func hook_return_office() -> void:
 	if Net.is_host():
@@ -133,6 +175,8 @@ func _apply(table: Array) -> void:
 	var me: Node = game.local_player()
 	var mine_before: int = role_of("player", int(me.peer_id)) if me != null else -1
 	holders = table.duplicate(true)
+	if Net.is_host() and game.state == game.S.TAKE:
+		_record_roles(float(game.take_t))
 	for i in mini(holders.size(), (game.actors as Array).size()):
 		var body: Node3D = _resolve(str(holders[i][0]), int(holders[i][1]))
 		var actor: Node = game.actors[i]
@@ -207,6 +251,7 @@ func _fit_view(body: Node3D, top: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	_dress_film()
 	# 台本が替わったら、その台本の衣装に着替える
 	var job: int = int(game.production.chosen_job) if game.production != null else -1
 	if job != _dressed_job:
