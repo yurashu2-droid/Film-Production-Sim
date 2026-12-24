@@ -20,6 +20,7 @@ const REACH := 3.8 + 2.0                            # 等身大パネルに役�
 var game: Node
 var holders: Array = [["", 0], ["", 0], ["", 0], ["", 0]]     # 役ごとに [種類（"player"・"prop"・""）, 番号（プレイヤーの番号・物のID）]
 var _marks := {}                            # 役に入っている人・物・雇った役者 → [衣装（role_wear.gd）, 役, 着ている物の名前]
+var _dressed_job := -1                      # いまの衣装は、どの台本の物か
 var plan: Array = ["pro", "pro", "none", "none"]     # 役ごとに、誰が演じるか（"stand"・"pro"・"rookie"・"none"。全員の画面）
 
 
@@ -206,6 +207,11 @@ func _fit_view(body: Node3D, top: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	# 台本が替わったら、その台本の衣装に着替える
+	var job: int = int(game.production.chosen_job) if game.production != null else -1
+	if job != _dressed_job:
+		_dressed_job = job
+		_refresh_marks()
 	for body: Variant in _marks.keys():
 		if not is_instance_valid(body):
 			_marks.erase(body)          # 役に入ったまま、抜けた人（型を Object にしておくと、毎コマ エラーになった）

@@ -144,6 +144,9 @@ run_pair cast-talent-net 110 'CAST_TALENT_NET_TEST_OK' 'CAST_TALENT_NET_TEST_OK'
 PAIR_HOST=(res://tests/standin_net_test.tscn -- --standin-net-test-host)
 PAIR_CLIENT=(res://tests/standin_net_test.tscn -- --standin-net-test-client)
 run_pair standin-net 70 'STANDIN_NET_TEST_OK' 'STANDIN_NET_TEST_OK'
+PAIR_HOST=(res://tests/role_wear_net_test.tscn -- --role-wear-net-test-host)
+PAIR_CLIENT=(res://tests/role_wear_net_test.tscn -- --role-wear-net-test-client)
+run_pair role-wear-net 80 'ROLE_WEAR_NET_TEST_OK' 'ROLE_WEAR_NET_TEST_OK'
 PAIR_HOST=(res://tests/bomb_net_test.tscn -- --bomb-net-test-host)
 PAIR_CLIENT=(res://tests/bomb_net_test.tscn -- --bomb-net-test-client)
 run_pair bomb-net 80 'BOMB_NET_TEST_OK' 'BOMB_NET_TEST_OK'
