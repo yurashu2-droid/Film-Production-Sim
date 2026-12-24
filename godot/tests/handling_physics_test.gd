@@ -304,7 +304,7 @@ func test_glue_carry(player: Node) -> void:
 	measured("glue_carry_weight_walk",walked)
 	check(walked.offset<0.08 and walked.tilt<deg_to_rad(15.0) and walked.point<0.04 and walked.finite,"walking and turning keeps the held box on target with 12kg dangling")
 	game.h_release()
-	await frames(5)
+	await frames(30)     # 計算の上の重さは、少しずつ元へ戻る
 	check(PhysicsServer3D.body_get_direct_state(box.get_rid()).inverse_inertia.is_equal_approx(own_inertia),"releasing restores the box's own resistance to turning")
 	glue.clear()
 	box.set_absent(true)

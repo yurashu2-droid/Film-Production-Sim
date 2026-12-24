@@ -12,6 +12,11 @@ const HANG_GRIP := 3.0
 const HANG_DAMP := 1.1       # 手に持って垂れている物の、揺れの収まりやすさ（大きいほど早く止まる。小さいほど、ぶらんぶらん揺れる）
 const HANG_FOLLOW := 0.85      # 手が加えた動きを、点で留めてぶら下がっている物へ渡す割合（1＝手とぴったり同じ動き・揺れない。小さいほど、遅れて付いてきて大きく揺れる）
 const GROUP_GAIN := 60.0       # 固く留まった仲間を、手の動きに合わせる速さ（毎秒。60＝1コマで合わせる。1つだけ持った時と同じ）
+const HANG_HEFT := 3.0         # 持っている物を、計算の上では、ぶら下がっている重さのこの倍だけ重くする（軽い物に重い物が連なると、留めた点が離れ、手の物が振り回されるため）
+const LET_GO_SPEED := 5.0      # 重さを元に戻しているあいだ（手を離して0.3秒ほど）の、速さ（m/秒）と回る速さ（rad/秒）の上限
+const LET_GO_SPIN := 10.0
+const HEFT_FADE := 0.85        # 計算の上の重さを元に戻す時、1コマにこの割合までしか軽くしない
+const HANG_REACH := 0.6        # ぶら下がっている物の先までの長さを、この割合だけ「持っている物の長さ」に数える（長く連なるほど、振り向きを少しゆっくりにする）
 const HANG_SHAKE := 25.0     # 手の動きで揺れる強さの上限（手の加速度。m/秒²）
 
 var game: Node
@@ -55,6 +60,11 @@ var _hold_set_velocity := Vector3.ZERO
 var _hold_set_spin := Vector3.ZERO
 var _riders: Array = []              # 持っている間、上に載っている物（いっしょに運ぶ）
 var _hung: Array = []                 # 持っている間、点で留まってぶら下がっている物（_support_hanging が毎コマ入れ直す）
+var _heft := 0.0                      # 運んでいる間だけの、計算の上の重さ（kg。0＝mass のまま。_set_heft）
+var _heft_tick := 0
+var _glue_heft := 0.0                 # 接着の相手に合わせた、計算の上の重さの下限（adhesive.gd の _even_out が入れる）
+var _hang_reach := 0.0                # ぶら下がっている物の、いちばん先までの長さ
+var _fellows: Array[Node] = []        # いっしょに動かしている、固く留まった仲間（自分は除く）
 var _hold_brace := 0.0                # ぶら下がりを支えるために上げてある回りにくさ（0＝元のまま）
 var _layers: Array = []
 var _restore_pending := false
@@ -158,6 +168,13 @@ func small_item() -> bool:
 
 func set_holder(id: int, local_grip: Variant = null) -> void:
 	hand_held = false
+	if id == 0 and holder != 0 and is_host():
+		# 手を離すと勢いが弱まる。つながっている物も、同じだけ弱める（片方だけ止めると、接着の点で引っぱり合って跳ねる）
+		for body: Variant in _hung + _fellows:
+			if is_instance_valid(body) and not body.freeze and body.holder == 0:
+				body.linear_velocity -= linear_velocity * 0.75
+	_hung = []
+	_fellows = []
 	if id != 0 and (holder != id or not hold_reference_valid):
 		# つかむだけでは置き方を変えない。運搬の補助は別の明示操作。
 		hold_transform = global_transform
@@ -188,6 +205,7 @@ func set_holder(id: int, local_grip: Variant = null) -> void:
 		_held_roll_friction = -1.0
 	gravity_scale = 0.0 if id != 0 and not rolls else 1.0
 	_hold_set_valid = false
+	_hang_reach = 0.0
 	if id == 0:
 		_brace_for_hanging(0.0)
 		hold_reference_valid = false
@@ -217,6 +235,13 @@ func _physics_process(delta: float) -> void:
 			var c: Vector3 = d.to_local(ride_point())
 			if absf(c.x-d.deck_c.x)>d.deck_half.x+0.25 or absf(c.z-d.deck_c.y)>d.deck_half.y+0.25 or c.y < d.deck_top-0.2:
 				rider_of = 0
+	# だれの荷物でもなくなったら（手を離した・接着をはがした）、重さを元に戻す
+	if _heft != _glue_heft and Engine.get_physics_frames() - _heft_tick > 2:
+		_set_heft(0.0, false)
+		# 手を離した直後、つながった物どうしの張りがほどける勢いで、はじけ飛ばないように
+		if not freeze:
+			linear_velocity = linear_velocity.limit_length(LET_GO_SPEED)
+			angular_velocity = angular_velocity.limit_length(LET_GO_SPIN)
 	if holder != 0 and not fixed:
 		_drive_hold(delta)
 	_host_tick(delta)
@@ -267,9 +292,10 @@ func _drive_hold(delta: float) -> void:
 	var steady := _hold_set_valid
 	_hold_set_valid = false
 	var group := _hold_connected_bodies()
+	_fellows = group.slice(1)
 	if group.size() > 1:
 		_brace_for_hanging(0.0)
-		_drive_hold_group(tgt, want_basis, group, delta)
+		_drive_hold_group(tgt, want_basis, group, steady, delta)
 		return
 	# 人が乗っている物は「重くて持ち上がらない」。床の上をゆっくり引きずれるだけにする
 	# （乗っている人を、足場ごと放り投げないため）
@@ -296,7 +322,7 @@ func _drive_hold(delta: float) -> void:
 	if steady and hanging.x > 0.0:
 		# ぶら下がった物に引かれて変わった速さは、その重さの HANG_GRIP 倍で説明できる大きさまで、
 		# 手が受け止めたものとして取り除く。衝突や爆発で受けた、それより大きな勢いは残る
-		from_velocity -= (linear_velocity - _hold_set_velocity).limit_length(HANG_GRIP * hanging.x / mass * delta)
+		from_velocity -= (linear_velocity - _hold_set_velocity).limit_length(HANG_GRIP * maxf(9.8, hanging.x / solver_mass()) * delta)
 	var origin_goal: Vector3 = want - want_basis * center
 	# 古い4要素の機材用目標にも対応するが、通常保持に足元への自動持ち上げはない。
 	var max_speed := clampf(16.0 / (1.0 + mass * 0.07), 2.2, 11.0)
@@ -305,11 +331,15 @@ func _drive_hold(delta: float) -> void:
 		dq = -dq
 	var ang := dq.get_angle()
 	var axis := dq.get_axis() if ang > 0.001 else Vector3.UP
-	var lever := _hold_surface_lever(axis)
+	var lever := maxf(_hold_surface_lever(axis), _hang_reach * HANG_REACH)
 	var max_spin := minf(7.0 / (1.0 + mass * 0.004), 6.0 / maxf(lever, 0.25))
 	var angular_accel := minf(60.0 / (1.0 + mass * 0.008), 60.0 / maxf(lever, 0.25))
 	var spin := axis * minf(ang * 9.0, minf(max_spin, sqrt(2.0 * angular_accel * ang))) if ang > 0.001 else Vector3.ZERO
-	var next_spin := angular_velocity.move_toward(spin, angular_accel * delta)
+	var from_spin := angular_velocity
+	if steady and hanging.x > 0.0:
+		# 回る勢いも同じ：ぶら下がった物にひねられた分は、手が受け止める
+		from_spin -= (angular_velocity - _hold_set_spin).limit_length(HANG_GRIP * 9.8 / maxf(lever, 0.25) * delta)
+	var next_spin := from_spin.move_toward(spin, angular_accel * delta)
 	# 回していない間は、向きを保たない：掴んだ点を支点に、重さで垂れる・揺れる（振り子）。
 	# 真ん中を掴めば垂れず、端を掴むほど大きく垂れる。倒れないようにしてある物・転がす物は、今までどおり
 	var holder_node: Node = game.players.get(holder)
@@ -363,13 +393,15 @@ func _drive_hold(delta: float) -> void:
 	# 上に載った物へ渡すのは、前のコマに手が決めた速さからの変化（減衰や摩擦で落ちた分を補う分は渡さない）
 	var was_v := _hold_set_velocity if steady else linear_velocity
 	var was_w := _hold_set_spin if steady else angular_velocity
+	# ぶら下がった物へ渡すのは、手が加えた分だけ（相手に突かれて変わった分を渡すと、押し返し合って勢いが足され続ける）
+	var hand_w := next_spin - (angular_velocity if hanging_now else from_spin)
 	linear_velocity = from_velocity.move_toward(v, acceleration * delta)
 	angular_velocity = next_spin
 	_hold_set_velocity = linear_velocity
 	_hold_set_spin = angular_velocity
 	_hold_set_valid = true
 	_carry_riders(was_v, was_w, group)
-	_carry_hanging(linear_velocity - was_v, angular_velocity - was_w, angular_velocity, delta)
+	_carry_hanging(linear_velocity - from_velocity, hand_w, angular_velocity, delta)
 
 
 # 持っている物の上に載っている物（さらにその上に載っている物も、3段まで）。
@@ -418,8 +450,8 @@ func _carry_riders(was_v: Vector3, was_w: Vector3, group: Array[Node]) -> void:
 	var com: Vector3 = global_transform * _hold_com_local
 	var turn := angular_velocity - was_w
 	for rider: Variant in _riders:
-		if not is_instance_valid(rider) or group.has(rider):
-			continue
+		if not is_instance_valid(rider) or group.has(rider) or _hung.has(rider):
+			continue          # 点で留めてある物には、_carry_hanging が渡す（両方で渡すと2倍になる）
 		var body: RigidBody3D = rider
 		if body.freeze or body.holder != 0:
 			continue
@@ -473,6 +505,28 @@ func _hold_connected_bodies() -> Array[Node]:
 	return result
 
 
+# 計算の上の重さ。ふだんは mass と同じ
+func solver_mass() -> float:
+	return _heft if _heft > 0.0 else mass
+
+
+# 運んでいる間だけ、物理の計算で使う重さを変える（mass そのものは変えない。毎コマ言い続けないと、すぐ元に戻る）。
+# 軽い物の先に重い物が連なると、点で留める計算が追いつかない。手に近い物ほど重くしておくと、離れず、震えない
+func _set_heft(want: float, carried := true) -> void:
+	if carried:
+		_heft_tick = Engine.get_physics_frames()
+	# 軽くする時は少しずつ。一気に戻すと、重かった時に点を支えていた力が残っていて、軽くなった物が蹴とばされる
+	want = maxf(maxf(want, _glue_heft), _heft * HEFT_FADE)
+	if want <= mass:
+		want = 0.0
+	if want != _glue_heft and want != 0.0 and absf(want - _heft) <= 0.02 * maxf(want, _heft):
+		return
+	if want == _heft:
+		return
+	_heft = want
+	PhysicsServer3D.body_set_param(get_rid(), PhysicsServer3D.BODY_PARAM_MASS, solver_mass())
+
+
 # ぶら下がった物に振り回されないよう、持っている間だけ、この物を回りにくくする。
 # need＝ぶら下がった重さが留めた点に付いたとみた回りにくさ。0 で元に戻す。
 # 回す速さは手が直接決めているので、手の操作への反応は変わらない
@@ -492,12 +546,15 @@ func _brace_for_hanging(need: float) -> void:
 func _support_hanging(group: Array[Node]) -> Vector2:
 	var burden := Vector2.ZERO
 	_hung = []
+	_hang_reach = 0.0
+	var com: Vector3 = global_transform * _hold_com_local
 	var glue: Variant = game.get("adhesive") if game != null else null
 	if glue == null or not glue.has_method("hanging_groups"):
 		return burden
 	var ids: Array[int] = []
 	for member: Node in group:
 		ids.append(member.pid)
+	var all_heft := 0.0
 	for hang: Dictionary in glue.hanging_groups(ids):
 		var weight := Vector3.ZERO
 		var heft := 0.0       # 重力を受けてぶら下がっている重さ（kg）。ほかの人が持っている物は数えない
@@ -506,9 +563,13 @@ func _support_hanging(group: Array[Node]) -> Vector2:
 			var body: Node = game.props.get(id)
 			if body != null:
 				_hung.append(body)
+				if body.holder == 0:
+					body._set_heft(hang.load[id])
+				all_heft += body.solver_mass()
+				_hang_reach = maxf(_hang_reach, com.distance_to(body.center_global()) + (body.half as Vector3).length() * 0.5)
 			if body != null and (body._hold_gravity as Vector3).length_squared() > 0.01:
-				weight += body._hold_gravity * body.mass
-				heft += body.mass
+				weight += body._hold_gravity * body.solver_mass()
+				heft += body.solver_mass()
 				reach = maxf(reach, (body.half as Vector3).length())
 		var share: Vector3 = -weight / float((hang.points as Array).size())
 		for point: Array in hang.points:
@@ -523,10 +584,14 @@ func _support_hanging(group: Array[Node]) -> Vector2:
 				var lever: float = (arm - global_basis * _hold_com_local).length() + reach
 				burden.x += share.length()
 				burden.y += heft / float((hang.points as Array).size()) * lever * lever
+	# 2つだけなら、重くしなくても計算は追いつく（重くすると、ぶら下がる物が留めた縁に引っかかりやすい）
+	if not _hung.is_empty() and _hung.size() + group.size() >= 3:
+		for member: Node in group:
+			member._set_heft(member.mass + all_heft * HANG_HEFT)
 	return burden
 
 
-func _drive_hold_group(tgt: Array, basis: Basis, group: Array[Node], delta: float) -> void:
+func _drive_hold_group(tgt: Array, basis: Basis, group: Array[Node], steady: bool, delta: float) -> void:
 	var total_mass := 0.0
 	var centre_of_group := Vector3.ZERO
 	for member: Node in group:
@@ -537,8 +602,10 @@ func _drive_hold_group(tgt: Array, basis: Basis, group: Array[Node], delta: floa
 		total_mass += member.mass
 		centre_of_group += member_com * member.mass
 	centre_of_group /= maxf(total_mass, 0.1)
+	var hanging := false
 	if not rolls or hold_lifted:
 		_support_hanging(group)
+		hanging = not _hung.is_empty()
 	var difference := (Quaternion(basis) * Quaternion(global_basis.orthonormalized()).inverse()).normalized()
 	if difference.w < 0.0:
 		difference = -difference
@@ -551,6 +618,7 @@ func _drive_hold_group(tgt: Array, basis: Basis, group: Array[Node], delta: floa
 				for z in [-1.0, 1.0]:
 					var corner: Vector3 = member.to_global(member.center + member.half * Vector3(x, y, z))
 					lever = maxf(lever, axis.cross(corner - centre_of_group).length())
+	lever = maxf(lever, _hang_reach * HANG_REACH)
 	var angular_accel := minf(60.0 / (1.0 + total_mass * 0.008), 60.0 / lever)
 	var max_spin := minf(7.0 / (1.0 + total_mass * 0.004), 6.0 / lever)
 	var spin := axis * minf(angle * 9.0, minf(max_spin, sqrt(2.0 * angular_accel * angle))) if angle > 0.001 else Vector3.ZERO
@@ -560,30 +628,46 @@ func _drive_hold_group(tgt: Array, basis: Basis, group: Array[Node], delta: floa
 	if rolls and not hold_lifted:
 		velocity.y = 0.0
 	velocity = velocity.limit_length(clampf(16.0 / (1.0 + mass * 0.07), 2.2, 11.0))
-	velocity -= spin.cross(grip_now - centre_of_group)
 	var acceleration := clampf(48.0 / (1.0 + total_mass * 0.012), 22.0, 46.0)
+	# 手が決める動き（つかんだ点の速さと、全体の回る速さ）を、今の動きから少しずつ目標へ寄せる。
+	# ぶら下がった物に引かれて変わった分は、手が受け止めたものとして取り除く（1つだけ持った時と同じ）
+	var com: Vector3 = global_transform * _hold_com_local
+	var from_v := linear_velocity
+	var from_w := angular_velocity
+	if steady and hanging:
+		from_v -= (linear_velocity - _hold_set_velocity).limit_length(HANG_GRIP * 9.8 * delta)
+		from_w -= (angular_velocity - _hold_set_spin).limit_length(HANG_GRIP * 9.8 / lever * delta)
+	var turn: Vector3 = from_w.move_toward(spin, angular_accel * delta)
+	var from_pull: Vector3 = from_v + from_w.cross(grip_now - com)
+	var pull: Vector3 = from_pull.move_toward(velocity, acceleration * delta)
+	var set_v: Vector3 = pull + turn.cross(com - grip_now)
+	if steady:
+		# 渡すのは、手が加えた動きの変化だけ。ぶれを打ち消す力や、ぶら下がった物に突かれて変わった分まで渡すと、
+		# 突いた側がまた押し返され、勢いが足され続けて振り回される
+		_carry_hanging(pull - from_pull + (turn - from_w).cross(com - grip_now), turn - from_w, turn, delta)
+	_hold_set_velocity = set_v
+	_hold_set_spin = turn
+	_hold_set_valid = true
 	# 一部品だけへ速度を押し付けず、同じ剛体運動の速度場を、固く留まった仲間へ配る。
 	# 軽い部品をつかんでも、重い接着先の重力や慣性に操作が負けない。
 	for member: Node in group:
 		if member.freeze:
 			continue
 		var member_com: Vector3 = member.global_transform * member._hold_com_local
-		var wanted_velocity := velocity + spin.cross(member_com - centre_of_group)
+		var wanted_velocity := pull + turn.cross(member_com - grip_now)
 		var change: Vector3 = (wanted_velocity - member.linear_velocity) * GROUP_GAIN
 		change = change.limit_length(minf(96.0, acceleration + angular_accel * (member_com - grip_now).length()))
 		if rolls and not hold_lifted:
 			change.y = 0.0
 		elif member.gravity_scale != 0.0:
 			change -= member._hold_gravity
-		member.apply_central_force(change * member.mass)
-		var turn: Vector3 = ((spin - member.angular_velocity) * GROUP_GAIN).limit_length(angular_accel)
-		if member == self:
-			_carry_hanging(change * delta, turn * delta, angular_velocity, delta)
-		if turn.length_squared() > 0.000001:
-			var direction := turn.normalized()
+		member.apply_central_force(change * member.solver_mass())
+		var twist: Vector3 = ((turn - member.angular_velocity) * GROUP_GAIN).limit_length(angular_accel)
+		if twist.length_squared() > 0.000001:
+			var direction := twist.normalized()
 			var inverse: float = direction.dot(member._hold_inverse_inertia * direction)
 			if inverse > 0.000001:
-				member.apply_torque(turn / inverse)
+				member.apply_torque(twist / inverse)
 		member.sleeping = false
 
 

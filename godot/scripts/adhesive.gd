@@ -14,10 +14,25 @@ const PULL_DONE := 0.008
 const PULL_TIME := 0.8
 ## 留めた2つの物が、互いに回る勢いの弱まる速さ（毎秒）。回り続けて止まらないのを防ぐだけの弱い抵抗
 const SWING_DAMP := 1.5
+## 3つ以上つながっている時は、この倍だけ早く弱める（連なった物は、互いに振り回し合って長く暴れるため）
+const CROWD_DAMP := 2.5
 ## これより遅い回り方（rad/秒）には抵抗をかけない。止まりかけの物を起こし続けないため
 const SWING_REST := 0.05
+## 軽い物を、留めた相手に合わせて重くする時の、相手の重さの上限（kg。軽トラなどに留めても、とてつもなく重くしない）
+const HEFT_LIMIT := 60.0
+const HEFT_SHARE := 0.5    # 軽い方を、相手の重さのこの割合までは重くみる
 ## 3点目が、いちばん離れた2点を結ぶ線からこれ以上外れていれば「一直線でない」（固く留まっている）とみなす（m）
 const RIGID_SPREAD := 0.05
+## 留めた点がこれ以上離れたら、相手の裏側などに引っかかっているとみて、点が重なるまで互いに通り抜けさせる（m）
+const JAM_GAP := 0.05
+const JAM_CLEAR := 0.012
+const JAM_TICKS := 12
+## 引っかかりが続いたら周りの物も通り抜けさせるまでのコマ数・同じ組が何度も引っかかったら通り抜けさせたままにする回数
+const JAM_WIDE := 15
+const JAM_GIVE_UP := 3
+## 引っかかりがほどける時の、軽い方の速さ（重い方から見て。m/秒）と回る速さ（rad/秒）の上限
+const JAM_SPEED := 4.0
+const JAM_SPIN := 12.0
 const JOINED_TOAST := "接着した！ 留めた点を支点に回る。離れた所も留めると固まる"
 var game: Node
 var tool: RigidBody3D
@@ -36,6 +51,13 @@ var _preview_time := 0.0
 var _link_table := {}               # 物のID → {相手のID: {"points": [その物から見た、留めた点…], "rigid": 固く留まっているか}}（_links()）
 var _link_key := 0
 var _pass := {}                     # [参加者のID, 物のID] → true。持っている人の体を通り抜けさせている、ぶら下がった物（_let_pass）
+var _fused := {}                    # [物のID, 物のID] → true。固く留まっていて、互いにぶつからなくしてある組（_even_out）
+var _evened: Array[int] = []        # 計算の上の重さの下限を入れてある物（_even_out）
+var _jammed := {}                   # [物のID, 物のID] → {"left": あと何コマ, "age": 何コマ続いたか, "near": いっしょに通り抜けさせる周りの組}（_unjam）
+var _jam_count := {}                # [物のID, 物のID] → 引っかかった回数（接着の点が変わると数え直す）
+var _apart := {}                    # [物のID, 物のID] → true。いま、互いにぶつからなくしてある組（_sort_out）
+var _apart_time := 0
+var _crowd := {}                    # 3つ以上つながった中にいる物のID → true（_even_out）
 var hidden_among: Array[int] = []   # この物どうしの接着の点は見せない（金具に掛けた会社の看板の板。features/company_sign.gd）
 
 func _ready() -> void:
@@ -94,6 +116,7 @@ func _physics_process(delta: float) -> void:
 	_let_pass()
 	if not Net.is_host() or game.replaying: return
 	_calm_swing(delta)
+	_unjam()
 	var changed := false
 	for pair: Dictionary in pairs:
 		if pair.joined: continue
@@ -352,12 +375,138 @@ func rebuild() -> void:
 	drop_joints()
 	_sync_joints()
 
+# 留め具が変わるたびに、つないだ物どうしの釣り合いを整える（ホスト）。
+# 固く留まった組は、点だけで支えて、面どうしではぶつからないようにする（点と面が押し合うと、細かく震える）。
+# 3つ以上つながった中では、計算の上でだけ、軽い物を相手に合わせて重くする（挟まれた軽い物が、はじき飛ばされるため）
+func _even_out() -> void:
+	var links := _links() if Net.is_host() and not game.replaying else {}
+	var fused := {}
+	var floors := {}
+	for id: int in links:
+		var prop: Node = game.props.get(id)
+		if prop == null or not prop.has_method("solver_mass"): continue
+		for other: int in links[id]:
+			var mate: Node = game.props.get(other)
+			if mate == null: continue
+			floors[id] = maxf(floors.get(id,0.0),minf(mate.mass,HEFT_LIMIT)*HEFT_SHARE)
+			if links[id][other].rigid and id < other and not prop.absent and not mate.absent: fused[[id,other]] = true
+	_crowd.clear()
+	for id: int in links:
+		if _crowd.has(id): continue
+		var all := connected_ids(id)
+		if all.size() >= 3:
+			for member: int in all: _crowd[member] = true
+	_fused = fused
+	_jammed.clear()
+	_jam_count.clear()
+	_sort_out(true)
+	for id: int in _evened:
+		if not floors.has(id) and game.props.has(id): game.props[id]._glue_heft = 0.0
+	_evened.clear()
+	for id: int in floors:
+		var prop: Node = game.props[id]
+		prop._glue_heft = floors[id] if _crowd.has(id) and floors[id] > prop.mass else 0.0
+		_evened.append(id)
+
+# ぶつからなくする組（固く留まった組・引っかかっている組）を、物理へ伝える。
+# 留め具を作る・手を離す時に、エンジンや持つ処理がこの設定を消すことがあるので、check の時は付け直す
+func _sort_out(check := false) -> void:
+	var want := {}
+	for key: Array in _fused: want[key] = true
+	for key: Array in _jam_count:
+		if _jam_count[key] >= JAM_GIVE_UP: want[key] = true
+	for key: Array in _jammed:
+		want[key] = true
+		for near: Array in _jammed[key].near: want[near] = true
+	for key: Array in _apart.keys():
+		if want.has(key): continue
+		var a: Node = game.props.get(key[0])
+		var b: Node = game.props.get(key[1])
+		# めり込んだまま戻すと、押し合って一気にはじける。離れるまで待つ（10コマに1回だけ確かめる）
+		if a != null and b != null and _links().has(key[0]) and (not check or _overlap(a,b)): continue
+		_apart.erase(key)
+		if a == null or b == null: continue
+		a.remove_collision_exception_with(b)
+		b.remove_collision_exception_with(a)
+	for key: Array in want:
+		if _apart.has(key) and not check: continue
+		_apart[key] = true
+		var a: Node = game.props.get(key[0])
+		var b: Node = game.props.get(key[1])
+		if a == null or b == null: continue
+		if not b in a.get_collision_exceptions(): a.add_collision_exception_with(b)
+		if not a in b.get_collision_exceptions(): b.add_collision_exception_with(a)
+
+# 2つの物の当たりの形が、はっきり重なっているか（ふれているだけなら false）
+func _overlap(a: RigidBody3D, b: RigidBody3D) -> bool:
+	if a.absent or b.absent: return false
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = b.collision_layer
+	query.exclude = [a.get_rid()]
+	var space := a.get_world_3d().direct_space_state
+	for owner: int in a.get_shape_owners():
+		if a.is_shape_owner_disabled(owner): continue
+		for i in a.shape_owner_get_shape_count(owner):
+			query.shape = a.shape_owner_get_shape(owner,i)
+			query.transform = a.global_transform * a.shape_owner_get_transform(owner) * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*0.9),Vector3.ZERO)
+			for hit: Dictionary in space.intersect_shape(query,16):
+				if hit.collider == b: return true
+	return false
+
+func _key(one: int, other: int) -> Array:
+	return [mini(one,other),maxi(one,other)]
+
+# 留めた点が離れたままの組（振り回した拍子に、相手の裏側へ回って引っかかった）を、点が重なるまで通り抜けさせる。
+# それでも戻らなければ、間に挟まっている周りの物も。何度も引っかかる組は、接着が変わるまで通り抜けさせたままにする
+func _unjam() -> void:
+	var changed := false
+	for index: int in joints:
+		if index >= pairs.size(): continue
+		var pair: Dictionary = pairs[index]
+		var a: RigidBody3D = game.props.get(pair.a)
+		var b: RigidBody3D = game.props.get(pair.b)
+		if a == null or b == null or (a.sleeping and b.sleeping): continue
+		var key := _key(pair.a,pair.b)
+		var gap: float = a.to_global(pair.pa).distance_to(b.to_global(pair.pb))
+		# 固く留めた組は、面のでこぼこの分だけ点が合いきらないことがある。それは引っかかりに数えない
+		var slack := JAM_GAP if _fused.has(key) else 0.0
+		if gap <= (JAM_CLEAR if _jammed.has(key) else JAM_GAP) + slack: continue
+		if not _jammed.has(key):
+			_jammed[key] = {"left":0,"age":0,"near":[]}
+			_jam_count[key] = int(_jam_count.get(key,0)) + 1
+			changed = true
+		_jammed[key].left = JAM_TICKS
+		# 戻る勢いで、軽い方がはじけ飛ばないように
+		var light := a if a.mass < b.mass else b
+		var heavy := b if light == a else a
+		if not light.freeze:
+			light.linear_velocity = heavy.linear_velocity + (light.linear_velocity-heavy.linear_velocity).limit_length(JAM_SPEED)
+			light.angular_velocity = light.angular_velocity.limit_length(JAM_SPIN)
+	for key: Array in _jammed.keys():
+		var jam: Dictionary = _jammed[key]
+		jam.left -= 1
+		jam.age += 1
+		if jam.left <= 0:
+			_jammed.erase(key)
+			changed = true
+		elif jam.age == JAM_WIDE:
+			var around := {key[0]:true,key[1]:true}
+			for id: int in key:
+				for other: int in _links().get(id,{}): around[other] = true
+			for one: int in around:
+				for other: int in around:
+					if one < other: jam.near.append([one,other])
+			changed = true
+	_apart_time += 1
+	if changed or _apart_time % 10 == 0: _sort_out(_apart_time % 10 == 0)
+
 func _joint_spec(pair: Dictionary) -> Dictionary:
 	return {"a":pair.a,"b":pair.b,"pa":pair.pa,"pb":pair.pb,"body_a":game.props[pair.a].get_rid(),"body_b":game.props[pair.b].get_rid()}
 
 func _sync_joints() -> void:
 	if not Net.is_host() or game.replaying:
 		drop_joints()
+		_even_out()
 		return
 	var live := {}
 	for i in pairs.size():
@@ -391,12 +540,14 @@ func _sync_joints() -> void:
 		_joint_specs[i] = live[i]
 		a.sleeping = false
 		b.sleeping = false
+	_even_out()
 
 # 留めた2つの物が互いに回る勢いを、少しずつ弱める（回り続けて止まらないのを防ぐ）。
 # 同じ大きさで逆向きの回す力を両方へ加えるだけ。点のまわりに回る自由も、重力でぶら下がる動きも残る
 func _calm_swing(delta: float) -> void:
 	if delta <= 0.0: return
-	var fade := 1.0 - exp(-SWING_DAMP * delta)
+	var lone := 1.0 - exp(-SWING_DAMP * delta)
+	var crowd := 1.0 - exp(-SWING_DAMP * CROWD_DAMP * delta)
 	for index: int in joints:
 		if index >= pairs.size(): continue
 		var pair: Dictionary = pairs[index]
@@ -413,7 +564,7 @@ func _calm_swing(delta: float) -> void:
 		var axis := spin / speed
 		var give := _turn_give(a,state_a,a.to_global(pair.pa),axis) + _turn_give(b,state_b,b.to_global(pair.pb),axis)
 		if give < 0.000001: continue
-		var impulse := axis * (fade * speed / give)
+		var impulse := axis * ((crowd if _crowd.has(pair.a) else lone) * speed / give)
 		if not a.freeze: a.apply_torque_impulse(impulse)
 		if not b.freeze: b.apply_torque_impulse(-impulse)
 
@@ -424,7 +575,7 @@ func _turn_give(body: RigidBody3D, state: PhysicsDirectBodyState3D, point: Vecto
 	var give := axis.dot(state.inverse_inertia_tensor * axis)
 	if give < 0.000001: return 0.0
 	var arm := point - state.transform.origin - state.center_of_mass
-	return 1.0 / (1.0/give + body.mass * (arm - axis*arm.dot(axis)).length_squared())
+	return 1.0 / (1.0/give + (arm - axis*arm.dot(axis)).length_squared() / maxf(state.inverse_mass,0.000001))
 
 # 持っている物に留めてぶら下がっている物は、持っている人の体を通り抜ける（全員の画面で。体を動かすのは、その人の画面なので）。
 # ぶつかると、歩くたびに自分の荷物へ引っかかって止まる。手に持った物そのものと、固く留まった仲間は、main.gd の _hold_exception が受け持つ。
@@ -517,7 +668,8 @@ func rigid_ids(pid: int) -> Array[int]:
 	return _reach(pid,true)
 
 ## 手で動かしている仲間（held）に、点で留まってぶら下がっている物のまとまり。
-## 1つのまとまりは {"bodies":[ぶら下がっている物のID…], "points":[[仲間のID, 留めた点（その仲間から見た位置）]…]}。
+## 1つのまとまりは {"bodies":[ぶら下がっている物のID…], "points":[[仲間のID, 留めた点（その仲間から見た位置）]…],
+## "load":{物のID: その物より先にぶら下がっている物の重さの合計。自分の方が重ければ、自分の重さ}}。
 ## 固めてある物（車体など）につながっているまとまりは、ぶら下がっていないので返さない
 func hanging_groups(held: Array) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -531,24 +683,35 @@ func hanging_groups(held: Array) -> Array[Dictionary]:
 			# first から、手で動かしている仲間を通らずにつながる物をぜんぶ集める
 			var bodies: Array[int] = []
 			var anchored := false
+			var load := {}
+			var above := {}                # 物のID → 1つ手前（手に近い側）の物のID
 			var todo: Array[int] = [first]
 			while not todo.is_empty():
-				var id: int = todo.pop_back()
+				var id: int = todo.pop_front()
 				if taken.has(id): continue
 				taken[id] = true
 				var prop: Node = game.props.get(id)
 				if prop == null or prop.absent: continue
 				bodies.append(id)
 				anchored = anchored or prop.freeze
-				for next: int in links.get(id,{}): todo.append(next)
+				for next: int in links.get(id,{}):
+					if not taken.has(next) and not above.has(next): above[next] = id
+					todo.append(next)
 			if anchored or bodies.is_empty(): continue
+			# 先の方から順に、手前の物へ重さを足していく
+			for i in range(bodies.size()-1,-1,-1):
+				var id: int = bodies[i]
+				var own: float = game.props[id].mass
+				var beyond: float = load.get(id,0.0)
+				load[id] = maxf(own,beyond)
+				if above.has(id): load[above[id]] = load.get(above[id],0.0) + own + beyond
 			var points: Array = []
 			for holder_id: int in held:
 				var spots: Dictionary = links.get(holder_id,{})
 				for other: int in spots:
 					if not other in bodies: continue
 					for spot: Vector3 in spots[other].points: points.append([holder_id,spot])
-			if not points.is_empty(): result.append({"bodies":bodies,"points":points})
+			if not points.is_empty(): result.append({"bodies":bodies,"points":points,"load":load})
 	return result
 
 # 点の広がり：いちばん離れた2点を結ぶ線から、ほかの点がどれだけ外れているか（2点以下や一直線なら 0）
