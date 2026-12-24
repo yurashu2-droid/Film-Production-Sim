@@ -697,7 +697,8 @@ func _start_hold(next: int) -> void:
 	game.host_ev("music", [""])
 	game.host_ev("sfx", ["clap", null])
 	var title := hold_title(next_scene)
-	game.host_ev("toast", ["カット！ 録画を止めた。場転：『%s』の用意ができたら、台本を読める人が 1 で回す" % title, 0])
+	if not flow.learning():      # 1日目は、講師が同じ事を言う（features/day1_guide.gd）
+		game.host_ev("toast", ["カット！ 録画を止めた。場転：『%s』の用意ができたら、台本を読める人が 1 で回す" % title, 0])
 	holding = true          # 止めてから配る（止めた知らせは、見返しの記録に入らない）
 	_broadcast()
 

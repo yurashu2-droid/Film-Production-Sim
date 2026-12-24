@@ -343,3 +343,5 @@ func _process(_delta: float) -> void:
 		_premiere_hint = in_premiere()
 		_update_hint()
 	_hint.visible = allowed() and not game.ui_blocking() and (game.production == null or game.production.phase == 4)
+	if _hint.visible and game.production != null and game.production.learning() and game.hooks.feature("day1_guide").hides_pose_key():
+		_hint.visible = false      # 1日目は、講師がポーズを教える番まで出さない

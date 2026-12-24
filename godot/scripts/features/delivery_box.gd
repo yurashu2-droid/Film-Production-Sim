@@ -30,11 +30,10 @@ const STAGE := Vector3(0.0, 0.0, 1.15)   # 講師が映る所（箱から見て�
 const DRONE_RISE := 1.1              # ドローンが箱から出て、上で止まるまでの秒数（そのあと、講師が映る）
 const LINE_SEC := 4.2                # 1つのせりふを見せる秒数
 const LINES := [
-	"お買い上げ、ありがとうございます！\n代金引換、100万コイン、たしかに",
-	"わたくし、講師のバズ山です。\nこの教材で、あなたの会社も絶対バズる！",
-	"機材が無い？\n成功者は、機材に頼らない！",
-	"では、ついてきなさい。\nひとつずつ、教えます",
+	"お買い上げ、ありがとうございます。\n講師のバズ山です",
+	"お金は、もう残っていませんね。\n大丈夫です。このまま、会社の紹介動画を撮ります",
 ]
+# 2つだけ：誰か・いま何が起きたか（お金が無い）・何をするか。
 # あいさつのあとは、features/day1_guide.gd の講師が、やる事を1つずつ教える（長ぜりふで全部を先に言わない）
 # ---- 放り込まれる ----
 const DROP_WAIT := 2.2               # 動けるようになってから、箱が落ち始めるまでの秒数（空っぽの事務所を見せる間）
@@ -919,7 +918,7 @@ func _say(i: int) -> void:
 		return
 	line = i
 	_bubble.text = str(LINES[i])
-	_talk.face = ["happy", "normal", "stern", "normal"][i % 4]
+	_talk.face = ["happy", "normal"][i % 2]
 	_vis.play("ORDER" if i % 2 == 0 else "idle", 0.15, true)
 	_vis.set_face("happy")
 	Sfx.play("ui_select", box.global_position, -8.0)

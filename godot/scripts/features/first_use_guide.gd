@@ -10,33 +10,33 @@ const TIP_GAP := 1.1
 const LOOK_TIME := 0.72
 const ARRIVAL_TIME := 2.8
 const DAY_ONE_LESSONS := ["carton", "script", "clapper", "spray"]
-const ROTATE := "持ったら、右クリックを押したままマウスを動かす！\nほら、その場で回してみなさい。"
+const ROTATE := "持った物は、右クリックを押したまま\nマウスを動かすと、回せます"
 const HELD := {
-	"carton": ["carton", "段ボールは F でふたを開ける。\n小物を持って開いた箱を見れば、F でしまえるぞ。"],
-	"trashbag": ["bags", "その袋を持ったまま左右に振る。\nうまくいかなければ F でも中身が出るぞ。"],
-	"tarpbundle": ["bags", "包みを持ったまま左右に振る。\nF でも中の大道具を出せるぞ。"],
-	"script": ["script", "台本は持って F で開ける。\n場面と配役を、仲間にも伝えなさい。"],
-	"cue_card": ["cue_card", "F でカンペに書く。\n読み手のほうへ表を向けて見せるのだ。"],
-	"clapper": ["clapper", "このカチンコを持って F で本番！\n今の画が撮れたら、台本のそばで次の合図だ。"],
-	"glue": ["glue", "F で接着剤を塗って、点同士を合わせる。\n回ってしまうなら、離れた場所も留めるのだ。"],
-	"rope": ["rope", "ロープの先を結ぶ場所を見て F。\n荷台では、荷物の上を通って反対側に結ぶ。"],
-	"pulley": ["pulley", "掛けたい場所を見て F で滑車を留める。\nロープを持って滑車に掛ければ、力の向きが変わる。"],
-	"harness": ["harness", "吊りたい人を見て F で着せる。\nロープの端は、背中の金具に結ぶのだ。"],
-	"scrap_fan": ["fan", "床に置いて F で回してみなさい。\n正面の軽い物が動くぞ。"],
-	"timer": ["timer", "F で時計を巻くと、鳴るまでの時間が延びる。\nケーブルでつないだ機材を、鳴ったときに動かせる。"],
-	"buzzer": ["buzzer", "押しボタンは機材とケーブルでつなぐ。\nこれで、離れた場所から仕掛けを動かせるぞ。"],
-	"igniter": ["igniter", "トーチは F で火を出せる。\nつないだボタンや時計からも動かせるぞ。"],
-	"nightgel": ["nightgel", "これを持ってカメラを見て F。\n映像は夜になる。役者の顔にはライトを忘れるな！"],
-	"slowray": ["slowray", "F で光線を出す。\n遅くなるのは光を浴びている人と物だけだ。"],
-	"spray_paint": ["spray", "段ボール板に向けて F を押している間、色が出る。\n試しに会社の名前を書いてみなさい。"],
-	"standin": ["standin", "このパネルを持ったまま Y で、代役を決められる。\n誰も入っていない役に使ってみなさい。"],
-	"powdersack": ["powder", "火薬は爆弾の口の上で F を押して入れる。\n口を外すと床にこぼれるぞ。"],
+	"carton": ["carton", "段ボールは、F でふたが開きます。\n小物を持って、開いた箱を見て F で、しまえます"],
+	"trashbag": ["bags", "袋は、持ったまま左右に振ると、中身が出ます。\nF でも出せます"],
+	"tarpbundle": ["bags", "包みは、持ったまま左右に振ると、中身が出ます。\nF でも出せます"],
+	"script": ["script", "台本は、持って F で開きます。\n読めるのは、持っている人だけです。仲間に伝えます"],
+	"cue_card": ["cue_card", "カンペは、F で書けます。\n字を、読む人のほうへ向けます"],
+	"clapper": ["clapper", "カチンコを持って F で、本番です。\n次の場面は、台本のそばで 1"],
+	"glue": ["glue", "F で塗って、点と点を合わせると、くっつきます。\n回ってしまう時は、離れた所をもう1か所"],
+	"rope": ["rope", "結ぶ所を見て F で、ロープの先を結びます。\n荷台では、荷物の上を通して、反対側へ"],
+	"pulley": ["pulley", "掛けたい所を見て F で、滑車を留めます。\nロープを掛けると、引く向きが変わります"],
+	"harness": ["harness", "吊る人を見て F で、着せます。\nロープは、背中の金具に結びます"],
+	"scrap_fan": ["fan", "床に置いて F で、風が出ます。\n正面の軽い物が、動きます"],
+	"timer": ["timer", "F で巻くと、鳴るまでの時間が延びます。\nつないだ機材が、鳴った時に動きます"],
+	"buzzer": ["buzzer", "機材とケーブルでつなぐと、\n離れた所から、押して動かせます"],
+	"igniter": ["igniter", "F で、火が出ます。\nつないだボタンや時計からも、火を付けられます"],
+	"nightgel": ["nightgel", "持ったまま、カメラを見て F で、映像が夜になります。\n顔には、ライトが要ります"],
+	"slowray": ["slowray", "F で、光線が出ます。\n浴びた人と物だけ、遅くなります"],
+	"spray_paint": ["spray", "段ボール板へ向けて F を押している間、\n色が出ます"],
+	"standin": ["standin", "パネルを持って Y で、代役になります。\n人が足りない時は、板で十分です"],
+	"powdersack": ["powder", "爆弾の口の上で F を押すと、火薬が入ります。\n外すと、床にこぼれます"],
 }
 const TARGETS := {
-	"monitor": ["monitor", "モニターを右クリック。\n3台の映像を見比べて、使うカメラを選びなさい。"],
-	"lift_cart": ["lift", "カメラを台に載せたら、台を見て F。\nカメラごと高さを変えて撮れるぞ。"],
-	"crane": ["crane", "荷物をロープで結んで、塔の滑車に掛ける。\n反対の端を引けば、持ち上げられるぞ。"],
-	"fx": ["bomb", "爆弾の口にロープを F で結ぶと導火線になる。\n火を付けるのは、離れた導火線の先からだ。"],
+	"monitor": ["monitor", "モニターは、右クリックで開きます。\n3台の映像から、使うカメラを選べます"],
+	"lift_cart": ["lift", "台にカメラを載せて、台を見て F。\nカメラごと、高さが変わります"],
+	"crane": ["crane", "荷物をロープで結んで、塔の滑車に掛けます。\n反対の端を引くと、上がります"],
+	"fx": ["bomb", "爆弾の口に、ロープを F で結ぶと、導火線になります。\n火は、離れた先から付けます"],
 }
 
 var game: Node
@@ -100,7 +100,7 @@ func _process(delta: float) -> void:
 			_arrow.hide()
 			_active = "rotated"
 			_left = 1.5
-			_guide.show_field_tip("そう、その向き！ 左クリックで置けるぞ。", _guide._field_focus, _guide._field_stand)
+			_guide.show_field_tip("回りました。左クリックで置けます", _guide._field_focus, _guide._field_stand)
 	elif _active != "" and _active != "rotated" and context != _active_context:
 		_finish()
 	if _active != "":
@@ -142,15 +142,17 @@ func _track(context: String, delta: float) -> void:
 func _lesson(me: Node3D, flow: Node) -> Dictionary:
 	var held: Node3D = game.props.get(me.held)
 	if held != null:
-		if not _seen.has("rotate") and held.pid != _attempt_pid and me.operating == 0:
+		# 1日目に講師が教えている間は、回す必要がある番（城の板）まで、回し方を割り込ませない（一度に1つだけ）
+		var early: bool = _guide.on and str(_guide.step) not in ["castle", "castle_turn"]
+		if not _seen.has("rotate") and held.pid != _attempt_pid and me.operating == 0 and not early:
 			return _cue("rotate", ROTATE, _nearby_focus(me), held.pid, 0.55)
 		return _held_tip(held, me, flow)
 	var operating: Node3D = game.props.get(me.operating)
 	if operating != null:
 		if operating.kind == "camera":
-			return _cue("camera", "マウスでカメラの向き、ホイールでズーム。\nまず役者に寄ってみなさい。離れるのは F。", operating.global_position, operating.pid, 0.22)
+			return _cue("camera", "マウスで向き、ホイールで寄り引きです。\n離れるのは F", operating.global_position, operating.pid, 0.22)
 		elif operating.kind == "spot":
-			return _cue("light", "マウスで光の向き、ホイールで明るさ。\nまず役者の顔に当ててみなさい。離れるのは F。", operating.global_position, operating.pid, 0.22)
+			return _cue("light", "マウスで光の向き、ホイールで明るさです。\n役者の顔に当てます。離れるのは F", operating.global_position, operating.pid, 0.22)
 		return {}
 	if me.target != null:
 		var entry: Array = TARGETS.get(me.target.get("kind"), [])
@@ -159,21 +161,21 @@ func _lesson(me: Node3D, flow: Node) -> Dictionary:
 				return _cue(entry[0], entry[1], me.target.global_position, me.target.pid)
 	var station: String = game.station() if flow.phase == 2 else ""
 	if station == "packing" and (me.target == null or me.target == game.truck):
-		return _cue("depart", "会社のカメラやライトは自動で届く。\n全員が軽トラに集まったら、手ぶらで F だ。", flow.HOME_TRUCK)
+		return _cue("depart", "会社のカメラやライトは、勝手に届きます。\n全員がここに集まったら、手ぶらで F", flow.HOME_TRUCK)
 	var desk_order: bool = game.director != null and game.director.aimed() == "order"
 	if flow.phase == 2 and flow.orderer == 0 and (station == "order" or desk_order):
-		return _cue("order", "ここで F を押すと機材の発注だ。\n借りるなら制作費、買うなら会社の貯金を使う。", _nearby_focus(me))
+		return _cue("order", "この電話は、F で機材を頼めます。\n借りる分は制作費、買う分は会社の貯金から出ます", _nearby_focus(me))
 	if _arrival_age >= ARRIVAL_TIME and _arrival_age < 12.0 and me.global_position.distance_to(game.SPAWN) < 6.0:
-		return _cue("arrival", "荷物を降ろしたら、辺りも見てみなさい。\n現地の小道具が撮影に使えるぞ。", game.SPAWN, 0, 0.0)
+		return _cue("arrival", "荷物を降ろしたら、まわりも見てみます。\nここにある物も、撮影に使えます", game.SPAWN, 0, 0.0)
 	return {}
 
 
 func _held_tip(prop: Node3D, me: Node3D, flow: Node) -> Dictionary:
 	var focus := _nearby_focus(me)
 	if flow.phase == 2 and not _seen.has("pack") and me.global_position.distance_to(flow.HOME_TRUCK) < 4.5:
-		return _cue("pack", "その小道具を持ったまま F。\n空いている荷台の床に積めるぞ。", focus, prop.pid)
+		return _cue("pack", "持ったまま、荷台のそばで F で、積めます", focus, prop.pid)
 	if prop.kind.begins_with("bgcan_"):
-		return _cue("backdrop", "この缶を持ってカメラを見て F。\n緑の布を撮ると、その緑が背景に変わるぞ。", focus, prop.pid)
+		return _cue("backdrop", "持ったまま、カメラを見て F。\n映った緑の布が、この背景に変わります", focus, prop.pid)
 	var entry: Array = HELD.get(prop.kind, [])
 	if entry.is_empty() or (flow.day <= 1 and _guide.on and entry[0] in DAY_ONE_LESSONS):
 		return {}

@@ -1,16 +1,21 @@
 extends Node
 ## 夜の撮影（依頼の "night"）。1日目の紹介動画は夜に撮る（2026-11-13 ユーザー「紹介動画は夜でいいよ。ライトのチュートリアルも入れる」）。
-##   ・ふつうに遊ぶ1日目は、準備の間に日が暮れる（同日「準備中にだんだん暗くなって、その時にライトをバズ山が教える」）：
-##     依頼を受けた時は昼。撮影時間（lease）が DUSK_START 秒たつと夕方になり始め、DUSK_END 秒で夜。
-##     暗くなると、講師がライトを教える（features/day1_guide.gd）。準備が先に全部済んだら、急いで暮れる（hurry）
+##   ・ふつうに遊ぶ1日目は、撮影の途中で日が暮れる（同日「準備中にだんだん暗くなって、その時にライトをバズ山が教える」）：
+##     2カット目までは昼。3カット目の用意に入ると、DUSK_SEC 秒かけて夕方 → 夜になる（時計ではなく、撮影の進みで暮れる。
+##     ゆっくり覚えている人が、はじめから暗い中で撮ることにならないように。2026-12-24）。
+##     昼の間は、日の光で顔が明るい（sunlit。judge.gd がライトを問わない）。だから、暗くなって初めてライトが要る。
+##     暗くなると、講師がライトを教える（features/day1_guide.gd）。用意が先に全部済んだら、急いで暮れる（hurry）
 ##   ・そのほかの夜の依頼は、受けている間ずっと夜（2 秒かけて替える）
 ##   ・昼 → 夕方（日が傾いて影が長くなり、空が橙）→ 夜（青い月明かり、空は紺）。目で見る現場も、撮影カメラの映像も同じ
 ##   ・顔の明るさの判定は、もとから光の当たり方（judge.gd の brightness）で決めている。夜はライトが要る、が見て分かる
+##   ・見返し・上映では、撮った時の空に戻す（カットの間に日が暮れるので、昼のカットが夜に映っていた。2026-12-24）。
+##     本番の記録（game._rec_events）に、暗さが変わるたびに "sky" を残して、流す時に同じ所で受け取る
 ## 舞台（stage.gd）の日の光と、拠点の空（production_flow.gd・production_look.gd）は書き換えず、元の値を覚えておいて掛け合わせる
-## 全員の画面で、そろって届いている依頼・日にち・撮影時間から決める（合図は要らない。少しのずれは、ゆっくり追うのでならす）
+## 全員の画面で、そろって届いている依頼・日にち・場面から決める（合図は要らない。少しのずれは、ゆっくり追うのでならす）
 const BLEND_SEC := 2.0                # 夜の依頼で、昼 → 夜にかける秒数（急いで暮れる時も）
-const DUSK_START := 40.0              # 1日目：依頼を受けてから、暮れ始めるまでの秒数
-const DUSK_END := 200.0               # 1日目：この秒数で、夜になりきる
+const DUSK_SCENE := 2                 # 1日目：この番号の場面（3カット目）の用意に入ると、暮れ始める
+const DUSK_SEC := 22.0                # 1日目：暮れ始めてから、夜になりきるまでの秒数
+const NOTE_STEP := 0.04               # 暗さがこれだけ変わるたびに、本番の記録に残す
 const DARK := 0.8                     # これより暗ければ「暗くなった」（講師がライトを教える）
 # 夕方（night = 0.5）
 const DUSK_SUN := 0.75
@@ -35,6 +40,10 @@ var game: Node
 var force := false                    # 自動確認でも、1日目に日を暮れさせる
 var hurry := false                    # 準備が先に済んだ：すぐ夜にする（講師が立てる）
 var night := 0.0                      # 0 昼 〜 0.5 夕方 〜 1 夜
+var _dusk := false                    # 1日目：暮れ始めた（撮り直しで場面が戻っても、昼には戻さない）
+var _shown := -1.0                    # 見返しで見せる暗さ（-1＝見返しではない）
+var _noted := -1.0                    # 本番の記録に残した、最後の暗さ（ホスト）
+var _drawn := 0.0                     # いま画面に出している暗さ
 var _base := {}                       # 元の値（はじめて暮れる時に覚える）
 var _suns: Array = []
 
@@ -44,16 +53,11 @@ func goal() -> float:
 	var flow: Node = game.get("production")
 	if flow == null:
 		return 0.0
-	if int(flow.day) <= 1 and ((bool(flow.daily) and not _debug()) or force):
-		# ふつうに遊ぶ1日目：依頼を受けてから、撮影時間の進みで暮れる
+	if _first_day():
+		# ふつうに遊ぶ1日目：撮影の進みで暮れる
 		if int(flow.phase) >= 5:
 			return 1.0          # 納品したあとも、その日は夜のまま
-		if int(flow.phase) < 4:
-			return 0.0
-		if hurry:
-			return 1.0
-		var spent: float = float(flow.lease_time()) - float(flow.lease_left)
-		return clampf((spent - DUSK_START) / (DUSK_END - DUSK_START), 0.0, 1.0)
+		return 1.0 if int(flow.phase) == 4 and (_dusk or hurry) else 0.0
 	if bool(flow.job().get("night", false)) and int(flow.phase) >= 4:
 		return 1.0
 	return 0.0
@@ -61,6 +65,17 @@ func goal() -> float:
 
 func dark() -> bool:
 	return night >= DARK
+
+
+# 日の光で、顔が明るい（1日目の、暮れるまで）
+func sunlit() -> bool:
+	return _first_day() and int(game.production.phase) == 4 and not dark()
+
+
+# ふつうに遊ぶ1日目（撮影の途中で日が暮れる日）か
+func _first_day() -> bool:
+	var flow: Node = game.get("production")
+	return flow != null and int(flow.day) <= 1 and ((bool(flow.daily) and not _debug()) or force)
 
 
 func _debug() -> bool:
@@ -74,14 +89,40 @@ func _process(delta: float) -> void:
 	var flow: Node = game.production
 	if int(flow.day) > 1 or int(flow.phase) < 4:
 		hurry = false
-	var g := goal()
-	if is_equal_approx(night, g):
+		_dusk = false
+	elif not _dusk and int(flow.phase) == 4 and _first_day():
+		var beats: Node = game.get("beats")
+		_dusk = beats != null and bool(beats.active()) and maxi(int(beats.scene), int(beats.next_scene)) >= DUSK_SCENE
+	# 1日目の日暮れは、ゆっくり。夜の依頼・急ぐ時・朝に戻る時は 2 秒で
+	night = move_toward(night, goal(), delta / (DUSK_SEC if _dusk and not hurry else BLEND_SEC))
+	if Net.is_host() and int(game.state) == int(game.S.TAKE) and absf(night - _noted) >= NOTE_STEP:
+		_noted = night
+		game._rec_events.append([float(game.take_t), "sky", [night]])
+	if _shown >= 0.0 and int(game.state) != int(game.S.REPLAY):
+		_shown = -1.0
+	_draw(_shown if _shown >= 0.0 else night)
+
+
+func _draw(k: float) -> void:
+	if is_equal_approx(k, _drawn) or (_base.is_empty() and not _remember()):
 		return
-	if _base.is_empty() and not _remember():
-		return
-	# 撮影時間は少しずつ届くので、ゆっくり追う。夜の依頼・急ぐ時は 2 秒で
-	night = move_toward(night, g, delta / BLEND_SEC)
-	_apply(night)
+	_drawn = k
+	_apply(k)
+
+
+# ---- 見返し ----
+
+func hook_events() -> Array:
+	return ["sky"]
+
+
+func hook_event(_n: String, a: Array) -> void:
+	_shown = float(a[0])
+
+
+func hook_take_start() -> void:
+	_noted = night
+	game._rec_events.append([0.0, "sky", [night]])
 
 
 # 元の値を覚える（拠点の空ができてから）

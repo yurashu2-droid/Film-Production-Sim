@@ -272,6 +272,9 @@ script_case director 200 'DIRECTOR_TEST_OK' director_test.gd --fixed-fps 60
 PAIR_HOST=(res://tests/director_net_test.tscn -- --director-net-test-host)
 PAIR_CLIENT=(res://tests/director_net_test.tscn -- --director-net-test-client)
 run_pair director-net 120 'DIRECTOR_NET_TEST_OK' 'DIRECTOR_NET_TEST_OK'
+PAIR_HOST=(res://tests/day1_net_test.tscn -- --day1-net-test-host)
+PAIR_CLIENT=(res://tests/day1_net_test.tscn -- --day1-net-test-client)
+run_pair day1-net 120 'DAY1_NET_TEST_OK' 'DAY1_NET_TEST_OK'
 run_case autotest 150 AUTOTEST_OK "$GD" --headless --log-file "$LOG_DIR/autotest-engine.log" --path godot -- --autotest
 run_case autotest-balcony 150 AUTOTEST_OK "$GD" --headless --log-file "$LOG_DIR/autotest-balcony-engine.log" --path godot -- --autotest --route=balcony
 run_case failure-path 150 FAILTEST_OK "$GD" --headless --log-file "$LOG_DIR/failure-path-engine.log" --path godot -- --failtest

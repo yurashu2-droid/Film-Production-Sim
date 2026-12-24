@@ -1,6 +1,6 @@
 extends Node
 ## 1日目の最初のムービー（docs/production/tutorial-cm.md）：怪しい情報商材の広告のパロディ。約20秒。
-##   「あなたの会社、バズってますか？」→ 成功者の声（段ボールの豪邸）→「今なら100万コイン！」→ 購入のボタンを押す → 暗転。
+##   「あなたの会社、バズってますか？」「お金も、機材も、いりません！」→ 成功者の声（段ボールの豪邸）→「今なら100万コイン！」→ 購入のボタンを押す → 暗転。
 ##   終わると、いつものゲームの画面（事務所の前）になり、少しして宅配の箱が落ちてくる（features/delivery_box.gd）。
 ## 役目は「なぜ箱が届くのか・なぜお金が無いのか」を先に見せること。操作は教えない（教えるのは、そのあとの講師）。
 ## 動画ファイルではなく、ゲームの中の物（キャラ・段ボール箱）とカメラで組む。自分だけの小さな世界（SubViewport）に並べて、
@@ -17,6 +17,7 @@ const LAYER := 60                    # ゲームの画面の案内より上、�
 # 場面（始まる秒・名前）。最後の "black" が終わると、ムービーも終わる
 const SHOTS := [[0.0, "hook"], [5.0, "voice"], [10.5, "price"], [15.5, "buy"], [20.0, "black"]]
 const END_SEC := 21.0
+const PROMISE_SEC := 2.6             # "hook" の中で、題の字が約束の字に替わる秒数
 const PRESENTER := "BZ"              # 講師バズ山（サングラスのモアイ。宅配の箱から出てくる講師と同じ）
 const TeacherVisual := preload("res://scripts/buzzyama_visual.gd")
 const WINNER := "01"                 # 成功者 Aさん（仮名）
@@ -497,6 +498,10 @@ func _build_hook() -> void:
 	var g := _group("hook")
 	_band(g, Vector2(0.5, 0.19), Vector2(1.1, 0.27), RED, -0.02)
 	_text(g, "あなたの会社、\nバズってますか？", 62, YELLOW, INK, Vector2(0.5, 0.19), 14).name = "Title"
+	# 途中で、同じ場所の字が替わる。この約束のあとに 100万コインを払わされて、このあとの講師は、本当にお金も機材も使わない
+	var promise := _text(g, "お金も、機材も、\nいりません！", 62, YELLOW, INK, Vector2(0.5, 0.19), 14)
+	promise.name = "Promise"
+	promise.visible = false
 	_burst = _starburst(86.0 * _k, 14, YELLOW)
 	_burst.position = Vector2(0.12, 0.47) * _size
 	g.add_child(_burst)
@@ -674,6 +679,12 @@ func _animate(delta: float) -> void:
 				_wave(_presenter, "ORDER")
 			if shot == "hook":
 				_burst.rotation = 0.12 * sin(t * 5.0)
+				var promise: Label = _groups["hook"].get_node("Promise")
+				if local >= PROMISE_SEC and not promise.visible:
+					(_groups["hook"].get_node("Title") as Label).visible = false
+					promise.visible = true
+					_pop(promise, 0.0)
+					Sfx.play("ui_select", null, -4.0)
 			else:
 				var now: Node2D = _groups["price"].get_node("NowBurst")
 				if local > 2.0:

@@ -4,7 +4,7 @@ extends SceneTree
 #   ・箱を F で開けると、100万が引き落とされて 600 になる。画面の数字は、くるくる減ってから 600 に止まる
 #   ・開いた箱から講師（青いホログラム）が出てきて話す。F で次のせりふへ飛ばせる
 #   ・開けずに買い物をしても、そこで箱が開いて払う（100万は使えない）
-#   ・紹介動画の依頼を受けると、事務所の前に青い影が出る。カメラ・箱・城・書割を合わせると緑になる。映画には映らない
+#   ・紹介動画の依頼を受けると、事務所の前に青い影が出る。カメラ・箱・城・書割・ライト・看板を合わせると緑になる。映画には映らない
 #   godot --headless --path godot --fixed-fps 60 --script res://tests/tutorial_box_test.gd
 #   TUTBOX_SHOTS=1 を付けて画面ありで流すと、tests/shots/tutorial/ に絵を残す
 var game: Node
@@ -181,8 +181,8 @@ func run() -> void:
 	await frames(30)
 	check(guides.active() and guides.root != null and guides.root.visible, "紹介動画の依頼を受けると、事務所の前に青い影が出る")
 	var names: Array = guides.guides.map(func(g: Dictionary) -> String: return str(g["name"]))
-	check("box0" in names and "box1" in names and "camera" in names and "castle" in names and "blast" in names and names.filter(func(n: String) -> bool: return n.begins_with("mark")).size() == 0,
-		"影は、箱2つ・カメラ・城・書割（役者の印は出さない）（%s）" % ", ".join(names))
+	check("box0" in names and not "box1" in names and "light" in names and "sign" in names and "camera" in names and "castle" in names and "blast" in names and names.filter(func(n: String) -> bool: return n.begins_with("mark")).size() == 0,
+		"影は、箱1つ・カメラ・城・書割・ライト・看板（役者の印は出さない）（%s）" % ", ".join(names))
 	var crew_only := true
 	for mi: VisualInstance3D in guides.root.find_children("*", "VisualInstance3D", true, false):
 		crew_only = crew_only and mi.layers == guides.CREW_LAYER
@@ -190,26 +190,28 @@ func run() -> void:
 	check(not guides.done("camera") and not guides.done("box0"), "置く前は、影は青いまま")
 	var o: Vector3 = flow.HOME_SET
 	await shot(cam, o + Vector3(3.2, 2.4, 9.0), o + Vector3(0, 0.4, 0.5), "guides_blue")
-	# 箱を2つ積んで、その上にカメラ
+	# 箱を1つ置いて、その前のふちにカメラ
 	var boxes: Array = game.props.values().filter(func(p: Node) -> bool: return p.kind == "carton" and not p.absent and not p.opened)
 	var spot: Vector3 = o + guides.CAM_AT
 	var top := 0.0
-	for k in 2:
+	for k in 1:
 		place(boxes[k], spot + Vector3(0, 0.05 + top, 0))
 		top += float(boxes[k].half.y) * 2.0
 		await frames(20)
-	place(game.film, spot + Vector3(0, top + 0.1, 0))
+	place(game.film, spot + Vector3(0, top + 0.02, -guides.CAM_EDGE))
 	var flat: Node = game.props.values().filter(func(p: Node) -> bool: return p.kind == "flat" and not p.absent)[0]
 	place(flat, o + guides.CASTLE_AT)
 	var boom: Node = game.props.values().filter(func(p: Node) -> bool: return p.kind == "boomflat" and not p.absent)[0]
 	place(boom, o + guides.FLAT_AT)
+	place(game.props.values().filter(func(p: Node) -> bool: return p.kind == "spot" and not p.absent)[0], o + guides.LIGHT_AT)
+	place(game.props.values().filter(func(p: Node) -> bool: return p.kind == "cardboard" and not p.absent)[0], o + guides.SIGN_AT)
 	await frames(90)
 	var all_ok := true
 	for g: Dictionary in guides.guides:
 		all_ok = all_ok and bool(g["ok"])
 		if not bool(g["ok"]):
 			print("TUTBOX_NOTE まだ青い：", g["name"])
-	check(all_ok, "カメラ・箱・城・書割を合わせると、全部緑になる")
+	check(all_ok, "カメラ・箱・城・書割・ライト・看板を合わせると、全部緑になる")
 	await shot(cam, o + Vector3(3.2, 2.4, 9.0), o + Vector3(0, 0.4, 0.5), "guides_green")
 	print("TUTBOX_TEST_FAIL" if failed else "TUTBOX_TEST_OK")
 	await frames(2)

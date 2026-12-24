@@ -302,6 +302,10 @@ func _pivot_height(pl: Node) -> float:
 
 # 電話のそばで発注している人（外のレンタルのカウンターで開いた人は、数えない）
 func _desk_caller() -> int:
+	# 2日目の朝にかかってきた電話に出ている人（features/debut_calls.gd）
+	var call: Node = game.hooks.feature("debut_calls") if game.get("hooks") != null else null
+	if call != null and int(call.talker) != 0 and game.players.has(int(call.talker)):
+		return int(call.talker)
 	var who: int = _user("phone")
 	if who == 0 or not flow.office_prep() or not game.players.has(who):
 		return 0

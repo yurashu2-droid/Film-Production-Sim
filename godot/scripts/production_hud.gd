@@ -1182,7 +1182,7 @@ func _refresh() -> void:
 			_wallet_popup(production.wallet - _last_wallet)
 		_last_wallet = production.wallet
 	# 場面の列を持つ依頼の本番中は、秒を刻む時計を画面に出さない（時計は、カメラのリールとモニターの枠の目盛り）
-	_clock.visible = phase in [1, 2, 4] and not game.hides_take_clock()
+	_clock.visible = phase in [1, 2, 4] and not game.hides_take_clock() and not production.learning()     # 1日目、教えている間は時間が減らない
 	_clock_div.visible = _clock.visible
 	# 出す物を絞る（必要以上に情報を増やさない）：
 	#   撮影現場では、お金と場所の名前は出さない（そこでは使わない・見れば分かる）。残り時間だけ
@@ -1209,7 +1209,7 @@ func _refresh() -> void:
 	UI.recolor(_clock, UI.STAMP_RED.lightened(0.2) if _clock_urgent else UI.CLAP_WHITE)
 	_warning.visible = phase == 4 and (production.expired or seconds < 60)
 	_warning.text = "管理人が来た！ いまあるテイクを納品しよう" if production.expired else "あと少しで借り時間終了。撮れたテイクを確かめよう"
-	_sync_bonus(production, phase == 4 and not picker_open and not game.help_open)
+	_sync_bonus(production, phase == 4 and not picker_open and not game.help_open and not production.learning())     # 1日目は、追加の注文を見せない
 	if phase == 2:
 		_packing_aside.text = "借り物 %d ／ 制作費 %d コイン" % [production.expenses, production.budget()]
 		_packing_sub.text = str(production.job().get("title", "今日の撮影"))
@@ -1417,6 +1417,8 @@ func _talent_sign_wanted(hint: Dictionary, playing: bool) -> bool:
 		_talent_intro_count += 1
 		_talent_intro_until = now + int(TALENT_INTRO * 1000.0)
 	_talent_was_playing = playing
+	if game.production.learning():
+		return false             # 1日目、教えている間は、特技の札を出さない（一度に1つだけ）
 	if keys.begins_with("F ") or str(hint["label"]) != "" or str(hint["target"]) != "":
 		return true
 	for busy: String in ["頭から出す", "手帳を閉じる", "毛ひもをしまう", "首を戻す"]:

@@ -1244,7 +1244,7 @@ func _take_or_cut(who: int) -> void:
 		if false in got and Time.get_ticks_msec() - _cut_asked > 4000:
 			_cut_asked = Time.get_ticks_msec()
 			ev.rpc_id(who, "toast", ["まだ途中（%d / %d カット）。ここで終えるなら、もう一度 %s" % [got.count(true), got.size(), Keybinds.label("cut")], 1])
-			host_ev("guide_say", ["カットはまだ！　テイクは%dカット続けて撮る。\n止まっている間に用意して、台本のそばで 1" % got.size(), "raw"])
+			host_ev("guide_say", ["カットは、まだです。全部で%dカットあります。\n止まっている間に用意して、台本のそばで 1" % got.size(), "raw"])
 			return
 	super._take_or_cut(who)
 

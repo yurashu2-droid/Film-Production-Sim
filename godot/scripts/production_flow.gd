@@ -1726,7 +1726,8 @@ func _physics_process(delta: float) -> void:
 		if _gust_left > 0.0:
 			_gust_left -= delta
 			_blow(delta)
-		lease_left = maxf(0.0,lease_left - delta)
+		if not learning():
+			lease_left = maxf(0.0,lease_left - delta)
 		if _notice < _warnings.size() and lease_left <= _warnings[_notice]:
 			game.host_ev("toast", ["スタジオ返却まで %d秒！" % int(_warnings[_notice]),0])
 			_notice += 1
@@ -1803,11 +1804,19 @@ func _shoot_home(debut := false) -> void:
 	while _notice < _warnings.size() and lease_left <= _warnings[_notice]: _notice += 1
 	game._set_state(game.S.PREP)
 	game.production_sync.rpc(snapshot())
-	if debut:
-		# 1日目：廃材置き場は閉まったまま。使えそうな物は、事務所の前に出してある（features/tutorial_day.gd）
+	if debut and learning():
+		pass          # 1日目：講師が言う（features/day1_guide.gd）。同じ事を、知らせでも言わない
+	elif debut:
+		# 紹介動画の撮り直しの日：廃材置き場は閉まったまま。使えそうな物は、事務所の前に出してある（features/tutorial_day.gd）
 		game.host_ev("toast",["撮影は、事務所の前で。使えそうな物は、事務所の前に出しておいた。撮影に使えるのは%d分%02d秒" % [int(lease_left)/60,int(lease_left)%60],0])
 	else:
 		game.host_ev("toast",["ここで撮る！ 撮影現場は、事務所の前。廃材置き場も機材置き場も、すぐそば。撮影に使えるのは%d分%02d秒" % [int(lease_left)/60,int(lease_left)%60],0])
+
+
+# 1日目、講師が教えている間：撮影時間を減らさない（覚えている最中に、時間で急がせない）
+func learning() -> bool:
+	var guide: Node = game.hooks.feature("day1_guide") if game.get("hooks") != null else null
+	return guide != null and bool(guide.on)
 
 
 func expire() -> void:

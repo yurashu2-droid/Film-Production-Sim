@@ -140,7 +140,7 @@ func _apply(table: Array) -> void:
 	var mine: int = role_of("player", int(me.peer_id)) if me != null else -1
 	if mine != mine_before and game.get("hud") != null:
 		if mine >= 0:
-			game.hud.show_toast("役者%sに入った。台本の %s のせりふと動きを演じる（もう一度 Y で、ほかの役・やめる）" % [ROLE_NAMES[mine], ROLE_NAMES[mine]], game.hud.GREEN, 3.4)
+			game.hud.show_toast("%sの役に入った（もう一度 Y で、ほかの役・やめる）" % _title(mine), game.hud.GREEN, 3.4)
 		else:
 			game.hud.show_toast("役から抜けた（裏方にもどる）", game.hud.YELLOW)
 
@@ -284,8 +284,9 @@ func _follow_head(holder: Node3D, body: Node3D, mark: Array) -> void:
 
 
 func _process(_delta: float) -> void:
-	for body: Object in _marks.keys():
+	for body: Variant in _marks.keys():
 		if not is_instance_valid(body):
+			_marks.erase(body)          # 役に入ったまま、抜けた人（型を Object にしておくと、毎コマ エラーになった）
 			continue
 		var b := body as Node3D
 		var mark: Array = _marks[body]
@@ -322,15 +323,20 @@ func hook_key(event: InputEvent, me: Node) -> bool:
 	return false
 
 
+# 役の呼び名（台本に名前があれば、その名前。無ければ「役者A」）
+func _title(role: int) -> String:
+	return str(game.beats.role_name(role)) if game.get("beats") != null else "役者%s" % ROLE_NAMES[role]
+
+
 func hook_hud(me: Node, _label: String, _keys: String) -> Dictionary:
 	if game.production == null or int(game.production.phase) not in [2, 4] or not _may_cast():
 		return {}
 	if me.held == 0 and me.target == null:
 		var now: int = role_of("player", int(me.peer_id))
-		return {"keys": "Y %s" % ("役をやめる" if now >= _cast_n() - 1 else "役者%sになる" % ROLE_NAMES[now + 1])}
+		return {"keys": "Y %s" % ("役をやめる" if now >= _cast_n() - 1 else "%sの役に入る" % _title(now + 1))}
 	var subject: Node = game.props.get(me.held) if me.held != 0 else me.target
 	if subject != null and subject.kind == "standin":
 		var now: int = role_of("prop", int(subject.pid))
 		if now >= 0:
-			return {"tail": "　（役者%s）" % ROLE_NAMES[now]}
+			return {"tail": "　（%s役）" % _title(now)}
 	return {}

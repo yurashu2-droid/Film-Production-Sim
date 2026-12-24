@@ -97,7 +97,7 @@ func run() -> void:
 	await frames(5)
 	check(sign.tutorial_step() == "", "箱を開けたあと、看板は急がせない（掲示板へ）")
 	var guide: Node = game.hooks.feature("day1_guide")
-	check(guide != null and str(guide.SAY["hold3"]).contains("看板") and str(guide.SAY["hold3"]).contains("段ボール"), "講師は、4カット目の前に、看板の作り方を言う")
+	check(guide != null and str(guide.SAY["sign_paint"]).contains("看板") and str(guide.SAY["sign_paint"]).contains("段ボール"), "講師は、4カット目の前に、看板の作り方を言う")
 	# ---- 板を3枚：A（フックに掛ける）・B（右に、少し傾けてつなぐ）・C（Aの下に、1点でつないで垂れている） ----
 	var a: RigidBody3D = kit.sheets[0]
 	var b: RigidBody3D = kit.sheets[1]

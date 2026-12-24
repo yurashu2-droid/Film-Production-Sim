@@ -1,12 +1,18 @@
 extends Node
 ## 1日目の講師の案内（docs/production/tutorial-cm.md の「講師は、一度に1つだけ教える」）。
 ## 宅配の箱（features/delivery_box.gd）を開けて、講師のあいさつが済んだあと、紹介動画を納品するまで：
+##   ・筋は一本：お金が無い → 段ボールや板で足りる → カメラに映る所だけ、本物に見えればいい。せりふは、全部この筋の上で言う
+##   ・掲示板も打ち合わせも通らない（自分が買った教材の講師から、自分の会社の依頼を受ける、は分かりにくい）。
+##     あいさつが済むと、そのまま撮影の準備に入る。掲示板は、2日目に電話の相手が教える（features/debut_calls.gd）
+##   ・覚える事は、1カットに1つか2つ。最初の本番までは、台・カメラ・役・カチンコの4つだけ。
+##     残りは、カットのあとフィルムが止まっている間に、次のカットで使う物だけを教える（城 → 爆発とライト → 看板）
 ##   ・小型のドローン（scripts/holo_drone.gd）が、次に使う物・行く場所のそばへ先に飛んで行く。
 ##     講師（青いホログラム）は、ドローンが真下に映す像（少し遅れてついて来る）。目当ての物・場所は、ドローンのライトが照らす
-##   ・言うのは、いまやる事を1つだけ（吹き出し。scripts/guide_speech.gd）。できたら次を言う。しばらく進まなければ、同じ事をもう一度言う
-##   ・画面の下の案内の先頭にも、いまやる事を1枚だけ出す
+##   ・同じ事を2か所に出さない：せりふ（画面の下の帯）が出ている間は、やる事の札を出さない。せりふが消えたら、短い札に替わる
 ##   ・順番を飛ばしても進む（先に済ませた事は、済みとして数える）
 ##   ・本番中は、場面が変わるたびにひとこと。撮れないままなら、何が足りないか（採点の理由そのまま）を言う
+##   ・教えている間は、撮影時間が減らない（production_flow.gd の learning）。撮り直しても、置いた物は片づかない（_keep_set）
+## 講師の口ぶりは「〜です・〜します」（教材のDVDの、落ち着いた講師。命令しない・叫ばない）。箱・道具の案内（first_use_guide.gd）も同じ。
 ## 教えるのは、操作と流れだけ。何を城に見立てるか・どこに置けばよく映るか、は言わない。
 ## 何の番か（step）は、全員が自分の画面で、そろって届いている状態（依頼の段階・物の場所・役・場面）から決める。
 ## 撮れない理由だけは、ホストが決めて全員に送る（理由を数えているのはホストだけ）。
@@ -23,68 +29,93 @@ const LINE_SEC := 5.5                # 1つのせりふを見せる秒数
 const AGAIN_SEC := 30.0              # 進まないまま、これだけたったら、同じ事をもう一度言う
 const HINT_SEC := 9.0                # 本番中、撮れないままこれだけたったら、足りない事を言う（ホスト）
 const BESIDE := Vector3(1.1, 0.0, 0.5)       # 講師が立つ所（目当ての物・場所から）
-const SCRIPT_NEAR := 8.0             # 台本が、撮る場所からこの距離までにあれば、置いたと数える
-# 講師のせりふ（何の番か → 言う事）
+# 講師のせりふ（何の番か → 言う事）。1つ目の文で「なぜ」か「次に何」、2つ目の文で「どうする」
 const SAY := {
-	"board": "まず、そこの掲示板。\n自分の会社の動画の依頼を、自分で受ける",
-	"boxes": "カメラの台を作る。段ボールを2つ、\n青い影の所に積みなさい",
-	"camera": "その上に、カメラを載せる。\n三脚？　成功してから買いなさい",
-	"light": "暗くなってきた！　夜は、顔が映らない。\nライトを持ってきて、カメラの後ろに立てる",
-	"castle": "次は、お城。その板を、\n奥の青い影に立てる",
-	"castle_turn": "城が後ろ向き！　持ったまま\n右ドラッグで、絵の面をカメラへ回す",
-	"blast": "爆発は、この板で十分。\n城のとなりの影に立てる",
-	"sign_paint": "最後のカットは、会社の看板。\nスプレー缶で、段ボール板に会社の名前を書く",
-	"sign_stand": "書いた看板を、城のとなりに立てかける。\n表を、カメラのほうへ",
-	"script": "事務所の机の上に、台本がある。\n持ってきて、撮る場所のそばに置く",
-	"role": "主役の社長は、あなた。\n何も持たず、何も見ずに Y",
-	"face": "会社の紹介だぞ。どんな顔で映りたい？\nF3 を長押し。顔を選んで、離してみな",
-	"act": "次は、社長らしいポーズをひとつ。\nF3 を押したまま下の段で選んで、離す！",
-	"take": "カチンコを持って F で本番。\n鳴らしたら、カメラの前へ走る！",
-	"scene0": "1カット目、社員紹介。\nカメラに近づいて、胸から上を大きく映す",
-	"scene1": "2カット目。お城が後ろに映るように、\n少し下がって立つ",
-	"scene2": "3カット目、爆発。\n何があっても、動じない！",
-	"scene3": "最後。会社の名前を書いた看板の前に、\n全員集合！",
-	"hold0": "カット！　でも、まだ続く。\nカメラを次の人へ寄せ直して、台本のそばで 1",
-	"hold1": "カット！　まだ続く。止まっている間に、次の用意。\nできたら、台本のそばで 1",
-	"hold2": "カット！　次は爆発。書割が後ろに映るかを見て、\n台本のそばで 1",
-	"hold3": "最後は、看板の前に全員集合。\n看板が映るかを見て、台本のそばで 1",
-	"deliver": "撮れた！　『このテイクを納品』を選べば、\nネットに上がる",
-	"retake": "まだ途中で終わっている！　4カット全部撮れたら、\n今日の撮影はおしまい。Space で撮り直す",
-	"bye": "以上！　あとは、バズるのを待つだけ。\n……たぶん",
+	"boxes": "三脚は高いので、段ボールを使います。\nひとつ、青い影に置きます",
+	"camera": "その上に、カメラを載せます。\n映れば、それが三脚です",
+	"camera_aim": "カメラが、よそを向いています。\nカメラを見て F で、マウスで向きを直します",
+	"role": "社長の役は、あなたです。\n何も持たずに Y で、役に入ります",
+	"take": "カチンコを持って、F で本番です。\n鳴ったら、カメラの前へ行きます",
+	"scene0": "カメラに近づきます。\n胸から上が大きく映れば、それで十分です",
+	"hold0": "カットです。フィルムは止まっています。\nカメラを次の人へ向けて、台本のそばで 1",
+	"castle": "次は、お城を建てます。この板で十分です。\nカメラに映る所だけ、お城ならいいのです",
+	"castle_turn": "裏が映っています。持ったまま\n右ドラッグで、絵の面をカメラへ回します",
+	"face": "お城の前に立つ、社長の顔を決めます。\nF3 を長押しして、選んで、離します",
+	"roll1": "台本のそばで 1 を押すと、また回ります。\nお城が後ろに映る所まで、下がります",
+	"scene1": "お城の前で、カメラを向きます。\nお城も、一緒に映します",
+	"blast": "次は、爆発します。これも板です。\nお城のとなりの、青い影に立てます",
+	"light": "日が暮れました。顔が映りません。\nライトを、カメラの後ろの青い影に置きます",
+	"roll2": "台本のそばで 1 を押すと、爆発します。\n社長は、動じません",
+	"scene2": "お城の前で、カメラを向きます。\nうしろは、見ません",
+	"sign_paint": "最後は、看板です。スプレー缶で、\n段ボール板に会社の名前を書きます",
+	"sign_stand": "お城のとなりの、青い影に立てます。\n手描きで十分です。読めれば、看板です",
+	"act": "最後のポーズを決めます。\nF3 を押したまま、下の段で選んで、離します",
+	"roll3": "台本のそばで 1 です。\n看板の前で、いまのポーズを Z でやります",
+	"scene3": "看板の前で、カメラを向きます。\n看板も、一緒に映します",
+	"deliver": "撮れました。『このテイクを納品』を選ぶと、\nネットに上がります",
+	"retake": "まだ、撮れていないカットがあります。\nSpace で撮り直します。置いた物は、そのままです",
+	"bye": "以上です。あとは、バズるのを待つだけです。\n……たぶん",
 }
-# 画面の下の案内に出す、いまやる事（本番中は出さない。場面の知らせが出る）
+const NOT_YET := "まだ、撮れていません。"
+# 撮れない理由（採点の文に入っている言葉 → 講師の言い方。%s は役の名前）。何が起きているか、と、いま何をするか
+const ADVICE := [
+	["画面に入っていない", "%sが、画面に入っていません。\nカメラの前に立ちます"],
+	["物に隠れている", "%sが、物に隠れています。\nカメラから見える所へ動きます"],
+	["小さすぎる", "%sが、小さく映っています。\nカメラへ近づきます"],
+	["顔が暗い", "%sの顔が、暗いです。\nライトの光の中に立ちます"],
+	["寄りが足りない", "もっと、近づきます。\n胸から上を、大きく映します"],
+	["スタッフが映っていた", "役の無い人が、映っています。\nカメラの後ろへ回ります"],
+	["城の裏側", "お城の裏が、映っています。\n持って、右ドラッグで回します"],
+	["城役の物", "お城が、映っていません。\n少し横へよけて、お城を見せます"],
+	["爆発が画面に", "爆発が、映っていません。\n板を、お城のとなりに立て直します"],
+	["二人より手前", "爆発が、手前すぎます。\n板を、社長より後ろに立てます"],
+	["手描きの看板", "看板が、映っていません。\n字を、カメラへ向けて立てます"],
+]
+const WRITE_REST := 2.0              # 看板に書く手が止まってから、この秒数で「書けた」
+const AWAY_DOT := 0.72               # カメラの向きと、撮る場所の向きが、これより離れていれば「よそを向いている」
+# やる事の札（画面の下の案内の先頭）。せりふが消えてから出す。本番中は出さない（場面の知らせが出る）
 const TASK := {
-	"board": "掲示板で、自分の会社の依頼を受けよう",
-	"boxes": "段ボールを2つ、青い影の所に積もう（持ったまま ホイールで、近づける・離す）",
-	"camera": "積んだ段ボールの上に、カメラを載せよう（F2 で一人称にすると、載せやすい）",
-	"light": "ライトを、カメラの後ろの青い輪に置こう（持ったまま見た方へ光が向く。置いたあと F で、向きと明るさ）",
-	"castle": "城の板を、奥の青い影に立てよう（持ったまま 右ドラッグで、向きを回す）",
-	"castle_turn": "城の板を持って、右ドラッグで回し、絵の面をカメラへ向けよう",
-	"blast": "爆炎の書割を、城のとなりの影に立てよう",
-	"sign_paint": "スプレー缶を持って、段ボール板に会社の名前を書こう（F を押している間、吹く）",
-	"sign_stand": "書いた看板を、城のとなりに立てかけよう（表をカメラへ）",
-	"script": "机の上の台本を、撮る場所のそばに置こう",
-	"role": "何も持たず、何も見ずに Y で、社長の役に入ろう",
-	"face": "F3 を長押し → 顔をマウス左右で選ぶ → 離して確定",
-	"act": "F3 を長押し → マウスを下へ動かしてポーズの段へ → 選んで離す",
-	"take": "カチンコを持って F で本番",
-	"hold0": "フィルムは止まっているだけ。次の用意をして、台本のそばで 1（まだ続く）",
-	"hold1": "フィルムは止まっているだけ。次の用意をして、台本のそばで 1（まだ続く）",
-	"hold2": "フィルムは止まっているだけ。次の用意をして、台本のそばで 1（まだ続く）",
-	"hold3": "看板がカメラに映るかを見て、台本のそばで 1（これが最後のカット）",
-	"retake": "まだ途中のテイク。Space で撮り直して、4カット続けて撮ろう",
+	"boxes": "段ボールを、青い影に置く",
+	"camera": "カメラを、段ボールの上に載せる",
+	"camera_aim": "カメラを見て F → マウスで向きを直す → F で離れる",
+	"role": "何も持たず、何も見ずに Y",
+	"take": "カチンコを持って F",
+	"hold0": "カメラを次の人へ向けて、台本のそばで 1",
+	"castle": "城の板を、青い影に立てる",
+	"castle_turn": "城の板を持って、右ドラッグで回す",
+	"face": "F3 を長押し → マウスで顔を選ぶ → 離す",
+	"roll1": "台本のそばで 1",
+	"blast": "爆発の板を、青い影に立てる",
+	"light": "ライトを、青い影に置く（見ているほうへ光が向く）",
+	"roll2": "台本のそばで 1",
+	"sign_paint": "スプレー缶を持って、段ボール板に F で書く",
+	"sign_stand": "書いた板を、青い影に立てる",
+	"act": "F3 を長押し → 下の段でポーズを選ぶ → 離す",
+	"roll3": "台本のそばで 1",
+	"retake": "Space で撮り直す",
 }
-# 本番の前に、この順で教える（済んでいない最初の物が、いまの番）
-const PREP := ["boxes", "camera", "castle", "castle_turn", "blast", "sign_paint", "sign_stand", "script", "role", "face", "act"]
-# ライトの番は、PREP の順には入れない：準備の間に日が暮れて（features/night_sky.gd）、暗くなった時に割り込む。
-# 物を持っている間は、置くまで待つ。暮れる前に準備が全部済んだら、急いで暮れさせて、ライトの番にする
-const LIGHT_AT := Vector3(-0.8, 0.0, 7.0)    # ライトを立てる所（撮る場所の中心から。カメラの少し後ろ、左）
+# 最初の本番の前に、この順で教える（済んでいない最初の物が、いまの番）。これだけで、1カット目が撮れる
+# （"camera_aim" は、載せたカメラがよそを向いている時だけ。向いていれば、言わずに飛ばす）
+const PREP := ["boxes", "camera", "camera_aim", "role"]
+# カットのあと、フィルムが止まっている間に教える事（次に撮る場面の番号 → この順）。全部済むと "roll<番号>"（台本のそばで 1）
+const CUTS := {
+	1: ["castle", "castle_turn", "face"],
+	2: ["blast"],
+	3: ["sign_paint", "sign_stand", "act"],
+}
+# ライトの番は、上の順には入れない：3カット目の用意の間に日が暮れて（features/night_sky.gd）、暗くなった時に割り込む。
+# 物を持っている間は、置くまで待つ。暮れる前に用意が済んだら、急いで暮れさせて、ライトの番にする
+const Holo := preload("res://scripts/features/holo_guides.gd")
+const Setup := preload("res://scripts/features/tutorial_day.gd")
+const LIGHT_AT := Holo.LIGHT_AT              # ライトを立てる所（撮る場所の中心から。青い影と同じ所）
 const LIGHT_CHECK := Vector3(0.0, 1.6, 1.5)  # ここ（役者の顔の高さ）が照らされていれば、ライトを立てたと数える
 const FACING := 0.5                          # 城の板の表が、カメラのほうを向いていると数える内積
-const SIGN_AT := Vector3(-1.9, 0.0, -2.3)    # 看板を立てかける所（撮る場所の中心から。城の、爆炎の書割と反対のとなり）
+const SIGN_AT := Holo.SIGN_AT                # 看板を立てかける所（青い影と同じ所）
 const SIGN_PAINTED := 0.02                   # 描いたと数える、塗った所の割合（features/signboard.gd の PAINTED と同じ）
-# もとの案内のうち、いまやる事と重なる文（これを含む札は外して、いまやる事の札に替える）
-const REPLACED := ["今日の依頼を選ぼう", "青い影に合わせて置こう", "軽トラへ運ぼう"]
+# もとの案内のうち、教えている間は出さない札（これを含む札は外す）：いまやる事と重なる文と、まだ教えていない操作
+const REPLACED := ["今日の依頼を選ぼう", "青い影に合わせて置こう", "軽トラへ運ぼう", "カチンコを持って F で本番開始", "リハーサル", "通し稽古",
+	"2 もう一度", "カット（場転へ）", "カチンコでテイク終了", "カチンコでカット", "回す（アクション）", "役をやめる",
+	"Y 役を決める", "箱を開く", "箱を閉じる", "箱に入れる", "F 発注する", "バミリ", "モニター", "映像を確認"]
 
 var game: Node
 var force := false                   # 自動確認でも出す
@@ -105,6 +136,9 @@ var _line_t := 0.0
 var _same_t := 0.0                   # 同じ番のまま、たった秒数
 var _hint_t := 0.0
 var _ended := false                  # 最後のあいさつまで済んだ
+var _was_holding := false            # ひとつ前のコマで、フィルムが止まっていたか（ホスト）
+var _ink := -1                       # 看板の板の、書いた回数（増えている間は、まだ書いている）
+var _ink_at := 0
 var _stand := Vector3.INF            # 講師が向かっている所
 var _t := 0.0
 var _field_words := ""
@@ -184,8 +218,13 @@ func _process(delta: float) -> void:
 		return
 	if not on:
 		return
+	if Net.is_host():
+		_host_start()
+		_keep_set()
 	var now := _now()
 	if now != step:
+		if now == "scene0" and Net.is_host():
+			_put_clapper_down()
 		step = now
 		_same_t = 0.0
 		_hint_t = 0.0
@@ -205,21 +244,58 @@ func _process(delta: float) -> void:
 			if step == "bye":
 				_ended = true      # 最後のひとことを言い終えたら、消える
 	_label.text = said
-	_label.visible = said != "" and not game.ui_blocking()
+	# 投稿・見返しの間は、言いかけの札を画面にかぶせない（もう選んだ事を、言い続けていた）
+	var screening: bool = int(game.production.phase) == 4 and int(game.state) in [int(game.S.REPLAY), int(game.S.DELIVERED)]
+	_label.visible = said != "" and not game.ui_blocking() and not screening
 	_place(delta)
 
 
 # ---- 何の番か ----
+
+# 「Z 演技」の小さな案内は、ポーズを教えるまで隠しておく（production_performance.gd）
+func hides_pose_key() -> bool:
+	return on and step not in ["act", "roll3", "scene3"]
+
+
+# あいさつが済んだら、掲示板へ行かせずに、そのまま紹介動画の準備に入る（ホスト）
+func _host_start() -> void:
+	var flow: Node = game.production
+	if int(flow.phase) == 0 and int(flow.debut_job()) in flow.offered():
+		game.h_accept_job(flow.debut_job())
+
+
+# 本番が回ったら、役者の手からカチンコを放して、元の所へ戻す（ホスト）。持ったままカメラへ寄ると、
+# カチンコが顔を隠し、カメラにぶつかって向きが変わった（2026-12-24、通しで動かして見つけた）
+func _put_clapper_down() -> void:
+	var clap: Node3D = game.clapper
+	var stand: Node = game.hooks.feature("stand_ins")
+	if clap == null or int(clap.holder) == 0 or stand == null or int(stand.role_of("player", int(clap.holder))) < 0:
+		return
+	game.host_release(clap)
+	for row: Array in Setup.GEAR:
+		if str(row[0]) == "clapper":
+			clap.restore([row[1], Quaternion(Vector3.UP, float(row[2])), false])
+
+
+# フィルムが止まっている間に置いた物は、撮り直しても片づけない（ホスト）。
+# 撮り直しは、テイクを始めた時の並びへ戻す（main.gd の _back_to_prep）。1日目は、途中で置いた城や看板まで
+# 元の山へ戻ってしまうので、回し始めるたびに、戻す先の並びを覚え直す
+func _keep_set() -> void:
+	var beats: Node = game.get("beats")
+	var holding: bool = beats != null and bool(beats.holding)
+	if _was_holding and not holding and int(game.state) == int(game.S.TAKE):
+		game._layout = game.capture()["p"]
+		game._layout_glue = game.adhesive.snapshot()
+	_was_holding = holding
+
 
 func _now() -> String:
 	var flow: Node = game.production
 	var st: int = int(game.state)
 	var S: Dictionary = game.S
 	match int(flow.phase):
-		0:
-			return "board"
-		1, 2, 3:
-			return ""          # 会社の前で撮る依頼は、受けるとすぐ撮影の準備に入る（ここは通らない）
+		0, 1, 2, 3:
+			return ""          # 会社の前で撮る依頼は、受けるとすぐ撮影の準備に入る（ここは通り過ぎるだけ）
 		5:
 			return "bye"
 	var beats: Node = game.get("beats")
@@ -232,15 +308,20 @@ func _now() -> String:
 		return "deliver"
 	if st in [int(S.REPLAY), int(S.DELIVERED), int(S.ORDER)]:
 		return ""
-	if beats != null and bool(beats.active()) and bool(beats.holding):
-		return "hold%d" % int(beats.next_scene)
-	if st in [int(S.COUNTDOWN), int(S.TAKE)]:
-		return "scene%d" % (int(beats.scene) if beats != null else 0)
 	# 済んだかは、全部の番を毎回見る（先に済ませた事は、その時に済みにする。あとで物を動かしても戻らない）
-	var first := ""
-	for id: String in PREP:
-		if not _is_done(id) and first == "":
-			first = id
+	var first := _first(PREP)
+	var cut := 0
+	if beats != null and bool(beats.active()) and bool(beats.holding):
+		cut = int(beats.next_scene)
+	for n: int in CUTS:
+		var left := _first(CUTS[n])
+		if n == cut:
+			first = left
+	if st in [int(S.COUNTDOWN), int(S.TAKE)]:
+		if beats == null or not bool(beats.holding):
+			return "scene%d" % (int(beats.scene) if beats != null else 0)
+		if cut <= 0:
+			return "hold0"
 	if not _is_done("light"):
 		var sky: Node = game.hooks.feature("night_sky")
 		var dark: bool = sky == null or bool(sky.dark())
@@ -248,29 +329,38 @@ func _now() -> String:
 		var free: bool = me == null or int(me.held) == 0 or _holding(["spot"])
 		if dark and (free or first == "" or step == "light"):
 			return "light"
-		if first == "":
-			if sky != null:
-				sky.hurry = true       # 準備が先に済んだ：すぐ暮れる
-			return "wait_dark" if not dark else "light"
-	return first if first != "" else "take"
+		if first == "" and cut >= 2:
+			sky.hurry = true       # 用意が先に済んだ：すぐ暮れる
+			return "wait_dark"
+	if first != "":
+		return first
+	return "roll%d" % cut if cut > 0 else "take"
+
+
+# その並びのうち、まだ済んでいない最初の番（全部済んでいれば ""）。途中で止めずに、全部を見る
+func _first(ids: Array) -> String:
+	var first := ""
+	for id: String in ids:
+		if not _is_done(id) and first == "":
+			first = id
+	return first
 
 
 # その番が済んだか（一度済んだら、あとで物を動かしても、戻さない）
 func _is_done(id: String) -> bool:
-	if _done.has(id):
+	if _done.has(id) or (id == "boxes" and _done.has("camera")):
 		return true
 	var ok := false
 	var flow: Node = game.production
 	var guides: Node = game.hooks.feature("holo_guides")
 	match id:
 		"boxes":
-			# 三脚があれば、段ボールの台は要らない（青い影も出ない）
-			ok = guides != null and not (guides.guides as Array).is_empty() and (not _has_guide(guides, "box1") or bool(guides.done("box1")))
+			# カメラを載せるまでは、崩れたら、もう一度この番に戻る（済みにしない）。三脚があれば、段ボールの台は要らない（青い影も出ない）
+			ok = guides != null and not (guides.guides as Array).is_empty() and (not _has_guide(guides, "box0") or bool(guides.done("box0")))
 		"camera", "castle", "blast":
 			ok = guides != null and bool(guides.done(id))
-		"script":
-			var book: Node3D = flow.script_prop
-			ok = book != null and (int(book.holder) != 0 or book.global_position.distance_to(flow.site_center()) < SCRIPT_NEAR)
+		"camera_aim":
+			ok = _camera_faces_set() and int(game.film.holder) == 0
 		"role":
 			var stand: Node = game.hooks.feature("stand_ins")
 			ok = stand != null and str((stand.holders as Array)[0][0]) != ""
@@ -294,10 +384,17 @@ func _is_done(id: String) -> bool:
 			if castle != null:
 				ok = str(castle.get("kind")) != "flat" or _facing_camera(castle)
 		"sign_paint":
-			ok = _sign_board(false) != null
+			# 書いている途中で、次の話を始めない：手が止まって、少ししてから
+			var sheet := _sign_board(false)
+			if sheet != null:
+				var ink := int(sheet.get("revision")) if sheet.get("revision") != null else 0
+				if ink != _ink:
+					_ink = ink
+					_ink_at = Engine.get_physics_frames()
+				ok = float(Engine.get_physics_frames() - _ink_at) / float(Engine.physics_ticks_per_second) >= WRITE_REST
 		"sign_stand":
 			ok = _sign_board(true) != null
-	if ok:
+	if ok and (id != "boxes" or _done.has("camera")):
 		_done[id] = true
 	return ok
 
@@ -382,8 +479,6 @@ func target() -> Vector3:
 	var guides: Node = game.hooks.feature("holo_guides")
 	var o: Vector3 = flow.HOME_SET
 	match step:
-		"board":
-			return flow.Office.CONTRACT_POINT
 		"boxes":
 			var spot: Vector3 = o + guides.CAM_AT
 			if _holding(["carton"]):
@@ -403,7 +498,7 @@ func target() -> Vector3:
 					far_d = d
 					far = prop
 			return far.global_position if far != null else spot
-		"camera":
+		"camera", "camera_aim":
 			var film: Node3D = game.film
 			return o + guides.CAM_AT if film == null or int(film.holder) != 0 else film.global_position
 		"castle":
@@ -420,9 +515,9 @@ func target() -> Vector3:
 		"blast":
 			var boom := _nearest("boomflat", o)
 			return o + guides.FLAT_AT if boom == null or _holding(["boomflat"]) else boom.global_position
-		"script":
+		"roll1", "roll2", "roll3", "hold0":
 			var book: Node3D = flow.script_prop
-			return o + guides.CAM_AT + Vector3(1.8, 0.0, 0.6) if book == null or int(book.holder) != 0 else book.global_position
+			return Vector3.INF if book == null or int(book.holder) != 0 else book.global_position
 		"sign_paint":
 			# スプレー缶を持つまでは缶、持ったら段ボール板
 			if _holding(["spray_paint"]):
@@ -583,9 +678,7 @@ func _pose_picker_available() -> bool:
 
 func _step_words() -> String:
 	if step == "act" and not _pose_picker_available():
-		return "次は、社長らしいポーズをひとつ。\nH で演技を選んで、Z で見せてくれ"
-	if step == "scene0" and _done.has("act"):
-		return "1カット目、社員紹介。胸から上を映して、\nさっきのポーズを Z でもう一回！"
+		return "最後のポーズを決めます。\nH で選んで、Z でやってみます"
 	return str(SAY.get(step, ""))
 
 
@@ -594,18 +687,14 @@ func _say(words: String) -> void:
 		return
 	said = words
 	_line_t = 0.0
-	# 顔の絵の表情：叱る（撮れていない・三脚をねだるな）／得意げ（うまくいった・送り出す）／驚く（爆発）／ふだん
+	# 顔の絵の表情：困る（撮れていない・裏が映っている）／うれしい（本番・納品）／驚く（爆発）／ふだん
 	var look := "normal"
-	if words.begins_with("まだ撮れていない") or step in ["camera", "castle_turn"]:
-		look = "stern"
-	elif step == "retake":
+	if words.begins_with(NOT_YET) or (step.begins_with("scene") and words != str(SAY.get(step, ""))) or step in ["camera_aim", "castle_turn", "retake", "light"]:
 		look = "troubled"
-	elif step in ["take", "deliver", "bye", "role", "face", "act"]:
+	elif step in ["take", "deliver", "bye", "roll3"]:
 		look = "happy"
 	elif step == "scene2":
 		look = "surprised"
-	elif step.begins_with("hold"):
-		look = "troubled" if step == "hold3" else "normal"
 	_speech.face = look
 	_vis.play("ORDER", 0.15, true)
 	Sfx.play("ui_select", teacher.global_position, -8.0)
@@ -637,12 +726,57 @@ func hook_events() -> Array:
 func hook_event(n: String, a: Array) -> void:
 	if n == "guide_say" and on:
 		# "raw" が付いていれば、そのまま言う（本番の途中でカットしかけた時。production_main.gd の _take_or_cut）
-		_say(str(a[0]) if a.size() > 1 and str(a[1]) == "raw" else "まだ撮れていない！\n" + str(a[0]))
+		_say(str(a[0]) if a.size() > 1 and str(a[1]) == "raw" else _advice(str(a[0])))
 
 
-# 画面の下の案内：いまやる事を、先頭に1枚出す（もとの案内のうち、同じ事を言っている札は外す）
+# カメラが、撮る場所のほうを向いているか（左右の向きだけを見る）
+func _camera_faces_set() -> bool:
+	var film: Node3D = game.film
+	var to: Vector3 = game.production.HOME_SET - film.global_position
+	var front: Vector3 = film.shoot_dir()
+	return Vector2(front.x, front.z).normalized().dot(Vector2(to.x, to.z).normalized()) >= AWAY_DOT
+
+
+# 採点の理由を、講師の言い方に直す。カメラがよそを向いている時は、まずそれを言う（人が動いても映らない）
+func _advice(reason: String) -> String:
+	if not _camera_faces_set():
+		return str(SAY["camera_aim"])
+	for row: Array in ADVICE:
+		if reason.contains(str(row[0])):
+			var line := str(row[1])
+			if not line.contains("%s"):
+				return line
+			var who := "社長"
+			for k: int in 4:
+				if reason.begins_with("役者" + "ABCD"[k]):
+					who = str(game.beats.role_name(k))
+			return line % who
+	return NOT_YET + "\n" + reason
+
+
+# 1日目の、講師のあいさつが済むまでか
+func _before() -> bool:
+	var flow: Node = game.production
+	if on or flow == null or _ended or not (bool(flow.daily) or force) or int(flow.day) > 1 or int(flow.phase) != 0:
+		return false
+	var box: Node = game.hooks.feature("delivery_box")
+	return box != null and bool(box.on)
+
+
+# F：あいさつが済む前に掲示板を開こうとした → 先に箱（受けられる依頼は1つだけで、このあと自動で始まる）
+func hook_f(me: Node) -> bool:
+	if not _before() or str(game.station()) != "board" or bool(game.hooks.feature("delivery_box").near(me)):
+		return false
+	game.hud.show_toast("先に、届いた箱を開けます", game.hud.YELLOW)
+	return true
+
+
+# 画面の下の案内：せりふが消えたら、いまやる事を先頭に1枚出す。もとの案内のうち、重なる札・まだ教えていない操作は外す
 func hook_hud(_me: Node, _label_text: String, keys: String) -> Dictionary:
-	if not on or not TASK.has(step):
+	if _before():
+		# 箱を開けて、あいさつが済むまで：掲示板の札は出さない（1日目は、掲示板を通らない）
+		return {"keys_all": keys.replace("F 依頼を見る ／ ", "").replace("F 依頼を見る", "")} if keys.contains("F 依頼を見る") else {}
+	if not on:
 		return {}
 	var lines: Array = []
 	for line: String in keys.split("\n"):
@@ -656,5 +790,8 @@ func hook_hud(_me: Node, _label_text: String, keys: String) -> Dictionary:
 		if not kept.is_empty():
 			lines.append(" ／ ".join(kept))
 	var rest := "\n".join(lines)
-	var task := "H でポーズを選ぶ → Z で演じる" if step == "act" and not _pose_picker_available() else str(TASK[step])
-	return {"keys_all": task + (" ／ " + rest if rest != "" else "")}
+	var task := ""
+	if said == "" and _field_words.is_empty():
+		task = "H でポーズを選ぶ → Z でやる" if step == "act" and not _pose_picker_available() else str(TASK.get(step, ""))
+	var out := task + (" ／ " if task != "" and rest != "" else "") + rest
+	return {} if out == keys else {"keys_all": out}

@@ -113,10 +113,13 @@ func look() -> Dictionary:
 		"monster": {"exists": false, "in": false, "seen": false, "up": false, "size": 0.0, "pid": 0},
 		"monster_down": false, "city_n": 0, "city_max": 0.0, "roles_in": {}, "present": []}
 
-	# 日なたで撮る依頼（依頼の "daylight"）：顔は日の光で明るいとして、ライトを問わない。いまは使っている依頼は無い
-	# （1日目の紹介動画は、夜に撮ってライトを教える形にした。2026-11-13）
+	# 日なたで撮る（依頼の "daylight"、または1日目の日が暮れるまで。features/night_sky.gd の sunlit）：
+	# 顔は日の光で明るいとして、ライトを問わない。1日目は途中で日が暮れて、そこからライトが要る
 	var flow: Variant = game.get("production")
 	var daylight: bool = flow != null and bool(flow.job().get("daylight", false))
+	var sky: Node = game.hooks.feature("night_sky") if game.get("hooks") != null else null
+	if sky != null and bool(sky.sunlit()):
+		daylight = true
 	for a: CharacterBody3D in game.actors:
 		var head: Vector3 = a.head_pos()
 		var pts: Array = [head, a.chest_pos(), a.global_position + Vector3(0, 0.35, 0)]

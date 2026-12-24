@@ -52,6 +52,7 @@ var hand_held := false
 const SMALL_SIZE := 0.35     # いちばん長い辺がこれ以下で、
 const SMALL_MASS := 2.5      # 重さがこれ以下なら小物（G で手持ちになる。箱馬・段ボール箱などは入らない）
 var _held_roll_friction := -1.0
+var _held_slide_friction := -1.0     # 手で持っている間、滑りやすくしている物の、もとの摩擦（-1＝もとのまま）
 var _hold_com_local := Vector3.ZERO
 var _hold_inverse_inertia := Basis.IDENTITY
 var _hold_gravity := Vector3(0, -9.8, 0)
@@ -203,6 +204,8 @@ func set_holder(id: int, local_grip: Variant = null) -> void:
 		if physics_material_override != null:
 			physics_material_override.friction = _held_roll_friction
 		_held_roll_friction = -1.0
+	if id == 0:
+		_slide_while_held(false)
 	gravity_scale = 0.0 if id != 0 and not rolls else 1.0
 	_hold_set_valid = false
 	_hang_reach = 0.0
@@ -318,6 +321,7 @@ func _drive_hold(delta: float) -> void:
 	if not rolls or hold_lifted:
 		hanging = _support_hanging(group)
 	_brace_for_hanging(hanging.y)
+	_slide_while_held(not rolls and _riders.is_empty())
 	var from_velocity := linear_velocity
 	if steady and hanging.x > 0.0:
 		# ぶら下がった物に引かれて変わった速さは、その重さの HANG_GRIP 倍で説明できる大きさまで、
@@ -402,6 +406,22 @@ func _drive_hold(delta: float) -> void:
 	_hold_set_valid = true
 	_carry_riders(was_v, was_w, group)
 	_carry_hanging(linear_velocity - from_velocity, hand_w, angular_velocity, delta)
+
+
+# 手で持っている間は、床や壁に当たっても滑る（2026-12-24）。床に立てた板を持って右ドラッグで回すと、床との摩擦で
+# ほとんど回らなかった（1秒で半回転ぶんの操作をして、15度）。上に物を載せて運んでいる間は、載せた物が滑り落ちないよう、もとのまま
+const HELD_SLIDE := 0.05
+
+
+func _slide_while_held(on: bool) -> void:
+	if on == (_held_slide_friction >= 0.0) or physics_material_override == null:
+		return
+	if on:
+		_held_slide_friction = physics_material_override.friction
+		physics_material_override.friction = minf(_held_slide_friction, HELD_SLIDE)
+	else:
+		physics_material_override.friction = _held_slide_friction
+		_held_slide_friction = -1.0
 
 
 # 持っている物の上に載っている物（さらにその上に載っている物も、3段まで）。
