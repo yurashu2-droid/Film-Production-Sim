@@ -322,6 +322,9 @@ func run() -> void:
 	clear()
 	var dolly := make("dolly", P + Vector3(-2.0, 0.05, 4.0))
 	await frames(40)
+	var cargo := make("sandbag", dolly.center_global() + Vector3(-0.2, float(dolly.deck_top) - dolly.center.y + 0.15, 0))
+	await frames(40)
+	var seat: Vector3 = dolly.to_local(cargo.global_position)
 	line = rig.host_add_row(on(dolly, dolly.center_global() + Vector3(dolly.half.x, 0, 0)), [-1, Vector3.ZERO], [])
 	rig.rows[line]["len"] = 1.6
 	stand(P + Vector3(0.4, 0.05, 4.0))
@@ -330,6 +333,9 @@ func run() -> void:
 	var x0 := dolly.global_position.x
 	await back_off(120)
 	check(dolly.global_position.x > x0 + 1.5, "台車に結んだロープを引くと、台車が付いて来る（%.2f m）" % (dolly.global_position.x - x0))
+	check(dolly.to_local(cargo.global_position).distance_to(seat) < 0.25, "荷台の荷物も、置いていかれずに付いて来る（ずれ %.2f m）" % dolly.to_local(cargo.global_position).distance_to(seat))
+	await frames(60)
+	check(not rig._rolling.has(dolly.pid) and dolly.physics_material_override.friction > 0.5, "引くのをやめると、台車の摩擦が元に戻る")
 	# ---- E：帰社 ----
 	rig.hook_take_ready()
 	rig.hook_retake()

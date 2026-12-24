@@ -98,7 +98,7 @@ func step(delta: float, list: Array, gaps: Array, space: PhysicsDirectSpaceState
 	if list.is_empty():
 		return
 	if spans.size() != list.size():
-		_split(list)
+		_split(list, space, skip)
 	# 何も動いていなければ、計算しない
 	var ends: Array = []
 	for one: Dictionary in list:
@@ -141,7 +141,7 @@ func _join() -> void:
 
 
 # 区間の数が変わった：いまの形を、新しい区間へ分け直す
-func _split(list: Array) -> void:
+func _split(list: Array, space: PhysicsDirectSpaceState3D = null, skip: Array[RID] = []) -> void:
 	var total := 0.0
 	for one: Dictionary in list:
 		total += float(one["len"])
@@ -159,12 +159,36 @@ func _split(list: Array) -> void:
 			pts = spread(cut_out(was, have * run / maxf(total, 0.001), have * (run + l) / maxf(total, 0.001)), n)
 		else:
 			var path: PackedVector3Array = one["path"]
-			pts = spread(path if path.size() >= 2 else PackedVector3Array([path[0], path[0] + Vector3(0.02, -l, 0.01)]), n)
+			pts = spread(path if path.size() >= 2 else _hang(path[0], l, space, skip), n)
 		spans.append({"pts": pts, "old": pts.duplicate(), "rest": 0.0})
 		_was_taut.append(false)
 		run += l
 	if not keep.is_empty():
 		spans[0] = keep
+
+
+# 前の形が無い、ぶら下がった端の、最初の形：まっすぐ下へ。床に届いたら、残りは床の上に輪を描いて寝る（床の下へは伸ばさない）
+func _hang(from: Vector3, l: float, space: PhysicsDirectSpaceState3D, skip: Array[RID]) -> PackedVector3Array:
+	var out := PackedVector3Array([from])
+	var end := from + Vector3(0.02, -l, 0.01)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, end, HITS, skip)) if space != null else {}
+	if hit.is_empty():
+		out.append(end)
+		return out
+	var foot := (hit["position"] as Vector3) + Vector3(0, THICK, 0)
+	out.append(foot)
+	var left := l - from.distance_to(foot)
+	var turn := fposmod(from.x * 7.3 + from.z * 3.1, TAU)       # 輪の向き（場所で決める：どの画面でも同じ）
+	var r := 0.2
+	var mid := foot + Vector3(cos(turn), 0, sin(turn)) * r
+	var a := turn + PI
+	while left > 0.0:
+		var bit := minf(left, 0.08)
+		a += bit / r
+		r += bit * 0.03
+		out.append(mid + Vector3(cos(a), 0, sin(a)) * r)
+		left -= bit
+	return out
 
 
 func _step_span(delta: float, sp: Dictionary, one: Dictionary, index: int, space: PhysicsDirectSpaceState3D, skip: Array[RID]) -> float:

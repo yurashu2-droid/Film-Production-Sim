@@ -219,6 +219,7 @@ script_case dress-level 120 'DRESS_LEVEL_TEST_OK' dress_level_test.gd --fixed-fp
 script_case standin 80 'STANDIN_TEST_OK' standin_test.gd --fixed-fps 60
 script_case bomb 180 'BOMB_TEST_OK' bomb_test.gd --fixed-fps 60
 script_case rope-grab 180 'ROPE_GRAB_TEST_OK' rope_grab_test.gd --fixed-fps 60
+script_case rope-hands 180 'ROPE_HANDS_TEST_OK' rope_hands_test.gd --fixed-fps 60
 script_case premiere 120 'PREMIERE_TEST_OK' premiere_test.gd --fixed-fps 60
 script_case cameo-frame 150 'CAMEO_TEST_OK' cameo_frame_test.gd --fixed-fps 60
 script_case cuts 150 'CUTS_TEST_OK' cuts_test.gd --fixed-fps 60
@@ -275,6 +276,9 @@ run_pair cuts-net 160 'CUTS_NET_TEST_OK' 'CUTS_NET_TEST_OK'
 PAIR_HOST=(res://tests/rope_grab_net_test.tscn -- --rope-grab-net-test-host)
 PAIR_CLIENT=(res://tests/rope_grab_net_test.tscn -- --rope-grab-net-test-client)
 run_pair rope-grab-net 90 'ROPE_GRAB_NET_TEST_OK' 'ROPE_GRAB_NET_TEST_OK'
+PAIR_HOST=(res://tests/rope_hands_net_test.tscn -- --rope-hands-net-test-host)
+PAIR_CLIENT=(res://tests/rope_hands_net_test.tscn -- --rope-hands-net-test-client)
+run_pair rope-hands-net 120 'ROPE_HANDS_NET_TEST_OK' 'ROPE_HANDS_NET_TEST_OK'
 script_case purchase 120 'PURCHASE_TEST_OK' purchase_test.gd --fixed-fps 60
 PAIR_HOST=(res://tests/purchase_net_test.tscn -- --purchase-net-test-host)
 PAIR_CLIENT=(res://tests/purchase_net_test.tscn -- --purchase-net-test-client)

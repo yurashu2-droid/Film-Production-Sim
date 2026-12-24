@@ -1377,11 +1377,15 @@ func _host_tick(delta: float) -> void:
 	# 引かれていない台車は、もとの止まりやすさに戻す
 	for pid: int in _rolling.keys():
 		_rolling[pid][1] = float(_rolling[pid][1]) - delta
+		var p := _prop(pid)
 		if float(_rolling[pid][1]) <= 0.0:
-			var p := _prop(pid)
 			if p != null and p.holder == 0 and p.physics_material_override != null:
 				p.physics_material_override.friction = float(_rolling[pid][0])
+			if p != null and p.holder == 0:
+				p.contact_monitor = bool(_rolling[pid][2])
 			_rolling.erase(pid)
+		elif p != null:
+			_deck_grip(p, float(_rolling[pid][0]), delta)
 	if not _rewinding():
 		_host_fire(delta)
 		_host_buttons(delta)
@@ -1699,9 +1703,42 @@ func _roll(body: RigidBody3D) -> void:
 	if body.physics_material_override == null:
 		return
 	if not _rolling.has(body.pid):
-		_rolling[body.pid] = [body.physics_material_override.friction, 0.0]
+		_rolling[body.pid] = [body.physics_material_override.friction, 0.0, body.contact_monitor]
+	body.contact_monitor = true          # 荷台に載っている物を知るため（_deck_grip）
+	body.max_contacts_reported = maxi(body.max_contacts_reported, 16)
 	body.physics_material_override.friction = 0.05
 	_rolling[body.pid][1] = 0.6
+
+
+# 転がしている台車は、体ごと摩擦を下げてある（車輪が回る代わり）。そのままだと荷台まで滑り、載せた物が置いていかれるので、
+# 荷台の上の物とのあいだの摩擦だけ、もとの強さ（grip）で効かせる。急に引けば、滑って落ちる
+func _deck_grip(cart: RigidBody3D, grip: float, delta: float) -> void:
+	if cart.freeze or cart.holder != 0:
+		return
+	var state := PhysicsServer3D.body_get_direct_state(cart.get_rid())
+	if state == null:
+		return
+	var done: Array = []
+	for i in state.get_contact_count():
+		var other: Object = state.get_contact_collider_object(i)
+		if done.has(other) or absf(state.get_contact_local_normal(i).y) < 0.6 or not cart._can_ride(other, state.get_contact_local_position(i).y):
+			continue
+		done.append(other)
+		var load := other as RigidBody3D
+		var on := PhysicsServer3D.body_get_direct_state(load.get_rid())
+		if on == null:
+			continue
+		var foot := Vector3(on.transform.origin.x, state.get_contact_local_position(i).y, on.transform.origin.z)
+		var slip := state.get_velocity_at_local_position(foot - state.transform.origin) - on.linear_velocity
+		slip.y = 0.0
+		var hold := minf(grip, load.physics_material_override.friction if load.physics_material_override != null else 1.0)
+		# 両方の重さから、滑りを止めるのに要る力。摩擦の上限まで
+		var push := (slip / (1.0 / load.mass + 1.0 / cart.mass)).limit_length(hold * load.mass * state.total_gravity.length() * delta)
+		load.sleeping = false
+		load.apply_central_impulse(push)
+		cart.apply_central_impulse(-push)
+		var turn := clampf(state.angular_velocity.y - on.angular_velocity.y, -0.2, 0.2)
+		load.angular_velocity += Vector3(0, turn, 0)
 
 
 # 火：燃えている所は、時間がたつと焼き切れる。導火線の先・トーチの炎・燃えている所が触れたロープに、火が移る
