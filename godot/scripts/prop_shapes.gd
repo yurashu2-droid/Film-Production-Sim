@@ -79,6 +79,10 @@ const TABLE := {
 		["cyl", Vector3(0, 0.43, -0.03), 0.12, 0.12],
 		["ball", Vector3(0.012, 0.27, 0.365), 0.115],
 	]},
+	# まな板のドミノ（features/rig_sample.gd）：板1枚。びんのふたの分は、ほんの少し出るだけなので省く
+	"rig_domino": {"com": Vector3(0, 0.4, 0), "shapes": [
+		["box", Vector3(0, 0.4, 0), Vector3(0.42, 0.8, 0.09)],
+	]},
 	# 仕掛けワゴン（features/rig_wagon.gd）：棚の間は空ける
 	"rig_wagon": {"com": Vector3(0, 0.3, 0), "shapes": [
 		["box", Vector3(0, 0.12, 0), Vector3(1.32, 0.24, 0.66)],

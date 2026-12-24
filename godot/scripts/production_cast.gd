@@ -134,6 +134,7 @@ const PROPS := {
 	"carton": {"attrs": ["紙", "四角い", "入れ物"], "role": "city"},
 	"cardboard": {"attrs": ["紙", "四角い"]},
 	"applebox": {"attrs": ["四角い"], "role": "city"},
+	"rig_domino": {"attrs": ["四角い", "背が高い", "建物"]},          # まな板のドミノ。並べて立てると、ビル街
 	# --- ジョーカー ---
 	"standin": {"attrs": ["ジョーカー"], "joker": true},
 	# --- 役の決まっていない物 ---

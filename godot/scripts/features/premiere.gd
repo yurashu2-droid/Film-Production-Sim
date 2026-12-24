@@ -34,6 +34,7 @@ const NET_VIEWS := [37, 480, 1520, 4890, 12800]
 
 var game: Node
 var screening := -1          # いま流しているテイク（全員の画面。-1＝流していない）
+var making := false          # 映画のあとの、仕掛けの裏側を流しているか（全員の画面。features/rig_making.gd）
 var last_line := ""          # いちばん新しい、依頼主のひとこと（確認用）
 var tally: Array = []        # 読み上げる行 [文, コイン（無ければ null）, 依頼主のせりふか]
 # ホストだけ
@@ -468,8 +469,47 @@ func hook_playback(on: bool) -> void:
 	if on or screening < 0:
 		return
 	var index := screening
+	# 仕掛けが続けて動いたテイクは、最後まで見たあとに、その裏側を流す（features/rig_making.gd）。流し終わると、もう一度ここへ来る
+	var maker: Node = game.hooks.feature("rig_making")
+	if maker != null and not making and maker.wants(index) and float(game.replay_t) >= float(game._replay.get("dur", 0.0)) - 0.05:
+		making = true
+		maker.host_start.call_deferred(index)
+		return
+	making_over()
+
+
+# 裏側を流し終わった（流さなかった）：締めのひとことを出して、納品する（ホスト）
+func making_over() -> void:
+	if screening < 0:
+		return
+	var index := screening
+	game.host_ev("making_off", [])
 	game.host_ev("premiere_off", [_closing(index), index])
 	_finish.call_deferred(index)
+
+
+# 裏側を流し始める（全員の画面。rig_making.gd から）
+func making_open() -> void:
+	making = true
+	CompanyLogo.show_in(_title, "メイキング")
+	_hint.text = "Enter・Esc：とばす"
+	_want_shots = []
+	_bubble.visible = false
+	_show_card("", "メイキング", game.hooks.feature("rig_making").CARD_SEC + 0.35)
+	if Net.is_host():
+		_cues = game.hooks.feature("rig_making").cues()
+		_cue_i = 0
+		_cue_gap = 0.0
+
+
+# 裏側の1コマ（精算のフィルムに足す。仕掛けのギャラの行が、この下に付く）
+func making_shot(view: SubViewport) -> void:
+	_shoot(100000.0, "rig", view)
+
+
+# 裏側の画面に重ねる物（電球の列）を置く所
+func making_layer() -> Control:
+	return _film.get_parent() as Control
 
 
 func _finish(index: int) -> void:
@@ -528,6 +568,7 @@ func hook_event(n: String, a: Array) -> void:
 	match n:
 		"premiere_on":
 			screening = int(a[0])
+			making = false
 			_open()
 		"premiere_react":
 			if str(a[1]).begins_with("chapter:"):
@@ -546,6 +587,7 @@ func hook_event(n: String, a: Array) -> void:
 		"premiere_off":
 			_drop_doubles()
 			screening = -1
+			making = false
 			_closing_line = [str(a[0]), "sad" if str(a[0]).begins_with("…") or str(a[0]).begins_with("えーと") else "happy"]
 			# 会社の紹介動画は、ネットの動画の終わり方。ほかは映画の「終」
 			if _online():
@@ -561,7 +603,7 @@ func hook_event(n: String, a: Array) -> void:
 # 試写会の間の爆発には、依頼主がびっくりする（見返しでも、爆発の知らせは届く）
 # 見ごたえのある爆発（scripts/features/spectacle.gd の測り方。見返しの撮影カメラで、各自の画面で測る）には、もっと驚く
 func hook_core_event(n: String, a: Array) -> void:
-	if n != "burst" or screening < 0:
+	if n != "burst" or screening < 0 or making:
 		return
 	var line: String = WOW[_wow_i % WOW.size()]
 	_wow_i += 1
@@ -683,6 +725,8 @@ func _process(delta: float) -> void:
 	var camera: Node = game.program_camera()
 	if camera != null and camera.get("view") is SubViewport:
 		_film.texture = (camera.view as SubViewport).get_texture()
+	if making:
+		_film.texture = game.hooks.feature("rig_making").vp.get_texture()
 	if _card_t > 0.0:
 		_card_t -= delta
 		_card_box.modulate.a = clampf(_card_t / 0.35, 0.0, 1.0)
@@ -706,12 +750,12 @@ func _process(delta: float) -> void:
 	if _await_tally and _end_t <= 0.0 and game.state == game.S.DELIVERED and int(game.production.phase) == 5:
 		_await_tally = false
 		_start_tally()
-	if screening >= 0 and game.state == game.S.REPLAY and _online():
+	if screening >= 0 and game.state == game.S.REPLAY and _online() and not making:
 		# 見ている間、再生数がじわじわ伸びる（最後の数は、見終わったときに出る）
 		var goal := float(views_for(screening))
 		views_now = minf(views_now + delta * maxf(goal / 16.0, 1.5), goal * 0.8)
 		_views.text = "%s\n回 再生" % _coins(int(views_now))
-	if screening >= 0 and game.state == game.S.REPLAY:
+	if screening >= 0 and game.state == game.S.REPLAY and not making:
 		var now: float = float(game.replay_t)
 		if now >= _next_shot:
 			_shoot(now, "")
@@ -748,6 +792,8 @@ func build_tally() -> Array:
 			kind = "burst"
 		elif line.contains("名前") or line.contains("看板"):
 			kind = "sign"
+		elif line.begins_with("仕掛け"):
+			kind = "rig"             # メイキングのコマ（features/rig_making.gd）
 		if line.begins_with("依頼主『"):
 			out.append([line.trim_prefix("依頼主『").trim_suffix("』"), null, true, kind])
 		else:
@@ -762,12 +808,14 @@ func build_tally() -> Array:
 
 
 # 試写会の間に、撮影カメラの絵を1コマ写しておく（各自の画面）
-func _shoot(at: float, mark: String) -> void:
+func _shoot(at: float, mark: String, view: SubViewport = null) -> void:
 	var tex: ImageTexture = null
 	var camera: Node = game.program_camera()
+	if view == null and camera != null and camera.get("view") is SubViewport:
+		view = camera.view
 	# 画面なしの実行（自動確認）では、絵は無い（コマの時刻と印だけを控える）
-	if camera != null and camera.get("view") is SubViewport and DisplayServer.get_name() != "headless":
-		var img: Image = (camera.view as SubViewport).get_texture().get_image()
+	if view != null and DisplayServer.get_name() != "headless":
+		var img: Image = view.get_texture().get_image()
 		if img != null and not img.is_empty():
 			img.resize(SHOT_SIZE.x, SHOT_SIZE.y, Image.INTERPOLATE_BILINEAR)
 			tex = ImageTexture.create_from_image(img)
@@ -869,7 +917,7 @@ func _start_tally() -> void:
 						used[k] = true
 						break
 			_:
-				if kind.begins_with("scene:") or kind.begins_with("cameo:"):
+				if kind.begins_with("scene:") or kind.begins_with("cameo:") or kind == "rig":
 					for k in range(1, frames.size() - 1):
 						if str(frames[k][1]) == kind:
 							at = k
@@ -1086,7 +1134,7 @@ class Band extends Control:
 # 場面の見出し（場面の列を持つ依頼。見返しで場面が進むたび）。カット割りの依頼では、つなぎ目が白く光る
 func _sync_chapter() -> void:
 	var beats: Node = game.get("beats")
-	if screening < 0 or _card_t > 0.0 or beats == null or not beats.active():
+	if screening < 0 or making or _card_t > 0.0 or beats == null or not beats.active():
 		return
 	var now: int = int(beats.scene)
 	if now < 0 or now == _scene_seen:

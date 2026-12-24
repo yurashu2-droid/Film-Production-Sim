@@ -42,7 +42,7 @@ func run() -> void:
 		quit(1)
 		return
 	var kinds := {}
-	for p: RigidBody3D in rig.parts:
+	for p: RigidBody3D in rig.parts.slice(0, rig.KIT.size()):          # あとの分は、事務所の見本（rig_sample.gd）
 		kinds[p.kind] = int(kinds.get(p.kind, 0)) + 1
 	check(kinds == {"pulley": 2, "buzzer": 2, "igniter": 2, "timer": 1, "punch": 2}, "会社の備品：滑車2・押しボタン2・点火トーチ2・目覚まし時計1・びっくりパンチ2（%s）" % str(kinds))
 	var me: Node3D = game.local_player()

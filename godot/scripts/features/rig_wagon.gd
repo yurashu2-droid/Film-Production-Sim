@@ -137,6 +137,12 @@ func host_dock(p: RigidBody3D) -> bool:
 	return true
 
 
+# 掛けてある部品を、外へ出す（置き場所は、呼ぶ側が決める）
+func host_undock(p: RigidBody3D) -> void:
+	_free(p.pid)
+	_send()
+
+
 func _free(pid: int) -> void:
 	slots.erase(pid)
 	var p: RigidBody3D = game.props.get(pid)

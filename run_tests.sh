@@ -153,6 +153,9 @@ run_pair bomb-net 80 'BOMB_NET_TEST_OK' 'BOMB_NET_TEST_OK'
 PAIR_HOST=(res://tests/contraptions_net_test.tscn -- --rig-net-test-host)
 PAIR_CLIENT=(res://tests/contraptions_net_test.tscn -- --rig-net-test-client)
 run_pair rig-net 100 'RIG_NET_TEST_OK' 'RIG_NET_TEST_OK'
+PAIR_HOST=(res://tests/rig_wagon_net_test.tscn -- --rigwagon-net-test-host)
+PAIR_CLIENT=(res://tests/rig_wagon_net_test.tscn -- --rigwagon-net-test-client)
+run_pair rigwagon-net 130 'RIGWAGON_NET_TEST_OK' 'RIGWAGON_NET_TEST_OK'
 script_case camera-operation 35 'CAMERA_OPERATION_TEST_OK' camera_operation_test.gd
 script_case monitor-switcher 35 'MONITOR_SWITCHER_TEST_OK' monitor_switcher_test.gd
 PAIR_HOST=(res://tests/monitor_net_test.tscn -- --monitor-host)
@@ -229,6 +232,8 @@ script_case hire 60 'HIRE_TEST_OK' hire_test.gd --fixed-fps 60
 script_case contraptions 90 'RIG_TEST_OK' contraptions_test.gd --fixed-fps 60
 script_case bami 150 'BAMI_TEST_OK' bami_test.gd --fixed-fps 60
 script_case contraptions-play 120 'RIGPLAY_TEST_OK' contraptions_play_test.gd --fixed-fps 60
+script_case rig-run 180 'RIGRUN_TEST_OK' rig_run_test.gd --fixed-fps 60
+script_case rig-sample 180 'SAMPLE_TEST_OK' rig_sample_test.gd --fixed-fps 60
 script_case panel-dolly 120 'PANEL_DOLLY_TEST_OK' panel_dolly_test.gd --fixed-fps 60
 script_case trap-job 150 'TRAP_TEST_OK' trap_job_test.gd --fixed-fps 60
 script_case boulder 170 'BOULDER_TEST_OK' boulder_test.gd --fixed-fps 60

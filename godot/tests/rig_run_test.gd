@@ -55,7 +55,7 @@ func run() -> void:
 	var me: Node3D = game.local_player()
 	var home: Array = flow.gear_home("rig_wagon", 0)
 	check((home[0] as Vector3).distance_to(w.HOME_AT) < 0.01 and is_equal_approx(home[1], w.HOME_YAW), "ワゴンの置き場所は、機材の表と同じ")
-	check(w.slots.size() == rig.parts.size(), "部品は全部、ワゴンに掛かっている（%d / %d）" % [w.slots.size(), rig.parts.size()])
+	check(w.slots.size() == rig.KIT.size(), "部品は全部、ワゴンに掛かっている（%d / %d）" % [w.slots.size(), rig.KIT.size()])
 
 	# ---- A：取る・戻す ----
 	var bell := part("buzzer", 0)
@@ -81,7 +81,7 @@ func run() -> void:
 	await frames(3)
 	game.h_depart()
 	await frames(550)
-	check(flow.phase == 4 and flow.at_site(w.wagon) and w.slots.size() == rig.parts.size(), "現場に着くと、ワゴンに部品が全部掛かっている")
+	check(flow.phase == 4 and flow.at_site(w.wagon) and w.slots.size() == rig.KIT.size(), "現場に着くと、ワゴンに部品が全部掛かっている")
 
 	# ---- B：組む ----
 	var O := Vector3(5.0, 0.0, -6.5)          # 倉庫の空いている所
@@ -95,11 +95,13 @@ func run() -> void:
 	var b2 := part("buzzer", 1)
 	var torch := part("igniter", 0)
 	var tall := 0.0
+	# 重りの台は箱馬3つ、パンチの台は2つ（げんこつの真ん中が、重りに当たる高さ）
 	for i in 3:
-		var box: RigidBody3D = game.stage.spawn("applebox", O + Vector3(0.0, 0.02 + tall, 0), 0.0)
-		game.stage.spawn("applebox", O + Vector3(0.62, 0.02 + tall, 0), 0.0)
+		var box: RigidBody3D = game.stage.spawn("applebox", O + Vector3(0.62, 0.02 + tall, 0), 0.0)
+		if i < 2:
+			game.stage.spawn("applebox", O + Vector3(0.0, 0.02 + tall, 0), 0.0)
 		tall += box.half.y * 2.0 + 0.004
-	put(p1, O + Vector3(-0.05, tall + 0.03, 0), PI * 0.5)
+	put(p1, O + Vector3(-0.05, tall * 2.0 / 3.0 + 0.03, 0), PI * 0.5)
 	var ball: RigidBody3D = game.stage.spawn("sandbag", O + Vector3(0.7, tall + 0.03, 0), PI * 0.5)
 	put(b1, O + Vector3(4.55, 0.02, 0), PI * 0.5)
 	put(torch, O + Vector3(5.7, 0.02, 0))
@@ -208,7 +210,7 @@ func run() -> void:
 	await frames(4)
 	game.h_return_office()
 	await frames(90)
-	check(flow.phase == 0 and w.slots.size() == rig.parts.size() and Vector2(w.wagon.global_position.x - w.HOME_AT.x, w.wagon.global_position.z - w.HOME_AT.z).length() < 0.1, "帰社すると、ワゴンは元の場所へ。部品も全部、掛かっている")
+	check(flow.phase == 0 and w.slots.size() == rig.KIT.size() and Vector2(w.wagon.global_position.x - w.HOME_AT.x, w.wagon.global_position.z - w.HOME_AT.z).length() < 0.1, "帰社すると、ワゴンは元の場所へ。部品も全部、掛かっている")
 	print("RIGRUN_TEST_FAIL" if failed else "RIGRUN_TEST_OK")
 	await frames(2)
 	quit(1 if failed else 0)

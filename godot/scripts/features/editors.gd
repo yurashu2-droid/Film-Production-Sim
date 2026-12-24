@@ -518,7 +518,7 @@ func _physics_process(delta: float) -> void:
 # いま、その編集のテイクを試写会で流しているか
 func _screening() -> bool:
 	var premiere: Node = game.hooks.feature("premiere")
-	return premiere != null and int(premiere.screening) == edit_index and edit_index >= 0
+	return premiere != null and int(premiere.screening) == edit_index and edit_index >= 0 and not bool(premiere.making)
 
 
 # 誰も映っていない間・班が映り込んだ間を、テイクの時計で控える
@@ -1001,7 +1001,7 @@ func _process(_delta: float) -> void:
 	if picker_open() and game.state != game.S.RESULT:
 		_picker.close()
 	var premiere: Node = game.hooks.feature("premiere")
-	var on: bool = not edit.is_empty() and str(edit.get("id", "none")) != "none" and game.state == game.S.REPLAY and premiere != null and int(premiere.screening) == edit_index
+	var on: bool = not edit.is_empty() and str(edit.get("id", "none")) != "none" and game.state == game.S.REPLAY and premiere != null and int(premiere.screening) == edit_index and not bool(premiere.making)
 	if not on:
 		_undress()
 		return

@@ -352,7 +352,8 @@ func _clear_chain() -> void:
 func _watch_parts(delta: float) -> void:
 	if game.state != game.S.TAKE or game.take_held():
 		return
-	var list: Array = (_rig().parts as Array).filter(func(p: RigidBody3D) -> bool: return not p.absent and not _wagon().in_slot(p.pid))
+	var sample: Node = game.hooks.feature("rig_sample")
+	var list: Array = (_rig().parts as Array).filter(func(p: RigidBody3D) -> bool: return not p.absent and not _wagon().in_slot(p.pid) and not (sample != null and sample.idle(p)))
 	list.append(_wagon().wagon)
 	_watch = (_watch + 1) % list.size()
 	var p: RigidBody3D = list[_watch]
@@ -414,9 +415,9 @@ func hook_fee_lines(index: int) -> Array:
 	var got: Dictionary = by_take.get(index, {})
 	if int(got.get("best", 0)) < 2 or index >= (game.takes as Array).size() or (game.takes[index]["passed"] as Array).count(true) == 0:
 		return []
-	var out: Array = [["仕掛けが、ひとりでに %d つ続けて動いた" % int(got["best"]), coins_for(int(got["best"]))]]
+	var out: Array = [["仕掛けが %d つ続けて動いた" % int(got["best"]), coins_for(int(got["best"]))]]
 	if float(got["seen"]) < HIDDEN_SEC:
-		out.append(["仕掛けの部品は、映らなかった", HIDDEN_COINS])
+		out.append(["仕掛けは映っていない", HIDDEN_COINS])
 	return out
 
 

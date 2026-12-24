@@ -90,6 +90,8 @@ const PLUGS := {                                     # ケーブルの差し込�
 	"punch": Vector3(0, 0.12, -0.26), "rig_wagon": Vector3(0, 0.72, 0.36), "spot": Vector3(0, 0.12, 0.1), "scrap_fan": Vector3(0, 0.1, -0.2),
 }
 const PUNCH_FORCE := 95.0                            # 1発の勢い（N・s）。重い物ほど動かない
+const PUNCH_FULL := 0.45                             # 伸びきる所から、これだけ手前までは、勢いがそのまま乗る
+const PUNCH_WEAK := 0.16                             # 伸びきった所での、勢いの割合
 const SHOVE_SEC := 0.12                              # 当たってから、げんこつが押し続ける時間（上に物が載っていても、だるま落としのように抜ける）
 
 var game: Node
@@ -1148,7 +1150,9 @@ func _punch_hit(p: RigidBody3D) -> void:
 			game.host_unload(body)
 		var rb := body as RigidBody3D
 		rb.sleeping = false
-		var push: float = minf(PUNCH_SPEED * rb.mass, PUNCH_FORCE)
+		# 伸びきる所では、もう勢いが無い：離して置いた物ほど、弱く当たる（こつんと押して、ドミノを倒す）
+		var gap := long * _touch(q, rb)
+		var push: float = minf(PUNCH_SPEED * rb.mass, PUNCH_FORCE) * clampf((long - gap) / PUNCH_FULL, PUNCH_WEAK, 1.0)
 		var at: Vector3 = from + dir * clampf((rb.center_global() - from).dot(dir), 0.0, long)
 		rb.apply_impulse((dir + Vector3(0, 0.18, 0)) * push, at - rb.global_position)
 		_shoving.append([rb, dir, push / rb.mass, SHOVE_SEC])
@@ -1156,6 +1160,41 @@ func _punch_hit(p: RigidBody3D) -> void:
 		p.sleeping = false
 		p.apply_central_impulse((-dir + Vector3(0, 0.35, 0)) * p.mass * 3.6)
 	game.host_ev("rig_hit", [p.pid, reach, people, dir, not seen.is_empty() or solid])
+
+
+# げんこつの通り道の、どこで当たるか（0＝手前の端、1＝伸びきった所）
+func _touch(way: PhysicsShapeQueryParameters3D, rb: RigidBody3D) -> float:
+	var box := way.shape as BoxShape3D
+	var local := way.transform.affine_inverse()
+	var near := box.size.z * 0.5
+	for c: Node in rb.get_children():
+		var shape := c as CollisionShape3D
+		if shape == null or shape.shape == null:
+			continue
+		var e := _extent(shape.shape)
+		var b: AABB = (local * shape.global_transform) * AABB(-e, e * 2.0)
+		if b.end.x < -box.size.x * 0.5 or b.position.x > box.size.x * 0.5 or b.end.y < -box.size.y * 0.5 or b.position.y > box.size.y * 0.5:
+			continue
+		near = minf(near, b.position.z)
+	return clampf(near / box.size.z + 0.5, 0.0, 1.0)
+
+
+# 当たり判定の形の、半分の大きさ
+static func _extent(s: Shape3D) -> Vector3:
+	if s is BoxShape3D:
+		return (s as BoxShape3D).size * 0.5
+	if s is SphereShape3D:
+		return Vector3.ONE * (s as SphereShape3D).radius
+	if s is CylinderShape3D:
+		return Vector3((s as CylinderShape3D).radius, (s as CylinderShape3D).height * 0.5, (s as CylinderShape3D).radius)
+	if s is CapsuleShape3D:
+		return Vector3((s as CapsuleShape3D).radius, (s as CapsuleShape3D).height * 0.5, (s as CapsuleShape3D).radius)
+	if s is ConvexPolygonShape3D:
+		var far := Vector3.ZERO
+		for v: Vector3 in (s as ConvexPolygonShape3D).points:
+			far = far.max(v.abs())
+		return far
+	return Vector3.ONE * 0.1
 
 
 # 1段すすんだ（連鎖を数える。rig_run.gd）

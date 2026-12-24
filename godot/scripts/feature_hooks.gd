@@ -50,7 +50,9 @@ const ORDERS := {
 	"hook_f": ["director", "bami", "talent", "adhesive", "rope_grab", "bomb_kit", "cargo_kit", "cue_cards"],
 	# テイクを始める直前：試し運転で動いた仕掛けを元へ戻してから、ほかの仕組みが、いまの様子を覚える
 	"hook_take_ready": ["rig_run"],
-	"hook_depart": ["rig_run", "rig_wagon"],
+	"hook_depart": ["rig_run", "rig_sample", "rig_wagon"],
+	# 次の日の事務所：見本の部品をワゴンから外して組んでから、ワゴンの部品を掛け直す
+	"hook_office_ready": ["rig_sample", "rig_wagon"],
 	# 手ぶらの左クリック：立ち位置を教えている途中（床を指す）なら、それが先
 	"hook_click": ["bami"],
 	# 開いている画面：のぞき箱・発注 → 接着剤 → カンペを書く画面
