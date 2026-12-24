@@ -120,13 +120,7 @@ func _make_lash(id: int, coil: int = 0) -> Dictionary:
 
 # ひもの色を替える（足した束から出たひも）
 func _tint_cord(cord: Node3D, color: Color) -> void:
-	for part: MultiMeshInstance3D in cord.find_children("*", "MultiMeshInstance3D", true, false):
-		var mat := part.multimesh.mesh.surface_get_material(0) as StandardMaterial3D
-		if mat != null:
-			mat = mat.duplicate() as StandardMaterial3D
-			mat.albedo_color = color
-			mat.emission = color
-			part.material_override = mat
+	cord.skin.tint(color, color.darkened(0.45))
 
 
 func _drop_lash(id: int) -> void:

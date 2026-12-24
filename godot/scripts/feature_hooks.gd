@@ -45,9 +45,9 @@ const HOOKS := {
 const ORDER := ["adhesive", "cue_cards", "cargo_kit", "bomb_kit", "beats", "rope_grab", "talent", "director"]
 # 関数ごとの順番（順番で結果が変わる物）。書いてある仕組みが先。書いていない仕組みは、そのあとに ORDER の順で続く
 const ORDERS := {
-	# F：机の物 → 役者を見て立ち位置を教える（バミリ）→ 仲間の頭の道具箱 → 接着剤の点（素手ではがす）→ つかんだロープの端 → 爆弾の道具 → 箱とロープ → カンペ・等身大パネル。
+	# F：机の物 → 役者を見て立ち位置を教える（バミリ）→ 仲間の頭の道具箱 → 接着剤の点（素手ではがす）→ つかんだロープの端 → つかんだ仕掛けのロープ → 爆弾の道具 → 箱とロープ → カンペ・等身大パネル。
 	# どれも使わなければ、production_main.gd の残り（荷台に積む・台本・仕掛けを動かす・その場所の画面）へ回る
-	"hook_f": ["director", "bami", "talent", "adhesive", "rope_grab", "bomb_kit", "cargo_kit", "cue_cards"],
+	"hook_f": ["director", "bami", "talent", "adhesive", "rope_grab", "rope_hands", "bomb_kit", "cargo_kit", "cue_cards"],
 	# テイクを始める直前：試し運転で動いた仕掛けを元へ戻してから、ほかの仕組みが、いまの様子を覚える
 	"hook_take_ready": ["rig_run"],
 	"hook_depart": ["rig_run", "rig_sample", "rig_wagon"],

@@ -578,9 +578,9 @@ func run() -> void:
 	check(await load_by_hand(partition, 0.0, (hooks[1] as Vector3).z), "the folding partition is loaded across the side boards")
 	check(game.overhangs(partition, truck), "it is wider than the deck")
 	await frames(40)
-	var coil_look: float = kit.rope.visual.scale.x
+	var coil_look: float = game.bomb_kit._coil_skin.length
 	var left_over: float = kit.stock()
-	check(coil_look < float(game.stage.DEFS["rope"]["scale"]) * 0.9, "the coil looks thinner once rope has been used")
+	check(absf(coil_look - left_over) < 0.3 and coil_look < float(game.bomb_kit.COIL_M) - 0.5, "the coil has exactly as much rope wound on it as is left (%.1f m drawn, %.1f m left)" % [coil_look, left_over])
 	# 1つ目のフックのそばから、向こうのフックへ投げて結ぼうとする：届かないので、結べない
 	var third: int = await lash(1, 6, false)
 	check(third == 0 and kit.lash_count() == 2 and not kit.open_lash().is_empty() and int(kit.open_lash()["a"]) == 1, "with %.1f m left on the coil the rope does not reach over the tall partition: the second end is refused" % left_over)

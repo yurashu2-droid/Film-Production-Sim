@@ -7,6 +7,7 @@ extends Node3D
 # 形の計算は、全員がそれぞれの画面で行う（節の位置は送らない）。
 # つながり・長さ・切れた場所・火が付いたかどうかは、ホストが決めて配る（bomb_kit.gd）。
 
+const RopeSkin := preload("res://scripts/rope_skin.gd")
 const SEG := 0.1              # 節の間隔（m）
 const THICK := 0.02           # 線の半径。床からこの高さに寝る
 const ITER := 8               # 1コマあたりの、長さをそろえる計算の回数
@@ -36,7 +37,7 @@ var iterations := ITER        # 1コマあたりの、長さをそろえる計�
 var hit_tip := false          # 先をつないだ物にも当てる（荷台のフックからフックへ掛けたロープ：軽トラの壁や荷台に当たる。cargo_kit.gd）
 var hands: Dictionary = {}    # 手でつかまれている節（節の番号 → 手の場所）。毎コマ rope_grab.gd が入れる。その節は手について行く
 
-var _mesh: MultiMeshInstance3D
+var skin: RopeSkin            # 見た目（rope_skin.gd）
 var _spark: Node3D
 var _spark_light: OmniLight3D
 var _sparks: CPUParticles3D
@@ -52,29 +53,8 @@ var _had_hands := false
 func _ready() -> void:
 	top_level = true
 	global_transform = Transform3D.IDENTITY
-	_mesh = MultiMeshInstance3D.new()
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var tube := CylinderMesh.new()
-	tube.top_radius = THICK
-	tube.bottom_radius = THICK
-	tube.height = 1.0
-	tube.radial_segments = 6
-	tube.rings = 1
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.80, 0.66, 0.40)       # ロープの色（cargo_kit.gd の ROPE_COLOR と同じ）
-	mat.roughness = 0.9
-	mat.emission_enabled = true
-	mat.emission = Color(0.80, 0.66, 0.40)
-	mat.emission_energy_multiplier = 0.15           # 暗い現場でも、床の線が見える
-	tube.material = mat
-	mm.mesh = tube
-	mm.instance_count = 64
-	mm.visible_instance_count = 0
-	_mesh.multimesh = mm
-	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mesh.custom_aabb = AABB(Vector3(-600, -100, -600), Vector3(1200, 300, 1200))
-	add_child(_mesh)
+	skin = RopeSkin.new()
+	add_child(skin)
 	# 火花：燃えている間だけ、線の先に出る
 	_spark = Node3D.new()
 	_spark.visible = false
@@ -641,25 +621,8 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	_drawn = true
-	if _mesh == null:
+	if skin == null:
 		return
-	var mm := _mesh.multimesh
-	var n := pts.size()
-	if n < 2:
-		mm.visible_instance_count = 0
-		return
-	if mm.instance_count < n - 1:
-		mm.instance_count = mini(MAX_NODES, maxi(n - 1, mm.instance_count * 2))
-	var shown := mini(n - 1, mm.instance_count)
-	for i in shown:
-		var a := pts[i]
-		var b := pts[i + 1]
-		var d := b - a
-		var dist := d.length()
-		var basis := Basis.IDENTITY
-		if dist > 0.0001:
-			basis = Basis(Quaternion(Vector3.UP, d / dist)) * Basis.from_scale(Vector3(1.0, dist + 0.008, 1.0))
-		else:
-			basis = Basis.from_scale(Vector3(1.0, 0.001, 1.0))
-		mm.set_instance_transform(i, Transform3D(basis, (a + b) * 0.5))
-	mm.visible_instance_count = shown
+	skin.show_line(pts)
+	skin.fire(skin.length if burning else -10.0, 0.55 if burning else 0.0)
+	skin.scorch(0.0, 0.09 if burning else 0.0)

@@ -15,6 +15,8 @@ extends Node
 ##   "bombnum" の合図＝数だけ（伸びている・燃えている・注いでいる間、1秒に数回）
 ## 爆弾に入っている量と袋の残りは、物の状態（fx_box.gd・powder_sack.gd の get_state）で届く
 const Cord := preload("res://scripts/fuse_cord.gd")
+const RopeSkin := preload("res://scripts/rope_skin.gd")
+const Knot := preload("res://scripts/rope_knot.gd")
 const Sack := preload("res://scripts/powder_sack.gd")
 const FxBox := preload("res://scripts/fx_box.gd")
 
@@ -60,6 +62,8 @@ var _spill_root: Node3D
 var _spill_sig := ""
 var _aim_mark: MeshInstance3D
 var _crackle := 0.0
+var _coil_skin: RopeSkin                      # 束の見た目
+var _coil_shown := -1.0
 
 
 func _ready() -> void:
@@ -962,13 +966,21 @@ func playback_changed(on: bool) -> void:
 
 # ---- 見た目 ----
 
-# 束の残り：使うほど、束が細くなる
+# 束の残り：手で巻いたロープを、残っている長さのとおりに描く（使った分だけ、巻きが減る）
 func _show_coil() -> void:
 	if coil == null or coil.visual == null:
 		return
-	var k := clampf(stock / COIL_M, 0.0, 1.0)
-	var base: float = float(game.stage.DEFS["rope"].get("scale", 1.0))
-	coil.visual.scale = Vector3(base * lerpf(0.55, 1.0, k), base * lerpf(0.3, 1.0, k), base * lerpf(0.55, 1.0, k))
+	if _coil_skin == null:
+		for part: MeshInstance3D in coil.visual.find_children("*", "MeshInstance3D", true, false):
+			part.visible = false          # 巻いたケーブルのモデルは、大きさの決まった土台としてだけ使う
+		_coil_skin = RopeSkin.new()
+		coil.visual.add_child(_coil_skin)
+		var scale_of: Vector3 = coil.visual.scale
+		_coil_skin.transform = Transform3D(Basis.from_scale(Vector3.ONE / scale_of), Vector3((coil.center.x) / scale_of.x, 0.0, coil.center.z / scale_of.z))
+	if absf(_coil_shown - stock) < 0.03:
+		return
+	_coil_shown = stock
+	_coil_skin.show_line(Knot.coil_line(maxf(stock, 0.25), minf(coil.half.x, coil.half.z) - 0.03))
 
 
 func _show_spills() -> void:

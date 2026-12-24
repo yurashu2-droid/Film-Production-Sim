@@ -6,6 +6,9 @@ extends Node
 ##     途中で滑車を見て F なら、ロープは滑車に掛かって向きを変える（何個でも）。床には結ばない。
 ##     結んだロープは、引っぱるだけ（押さない）：重りをぶら下げる・台車を引く・倒れる物を支える。
 ##     束を持って、結んだロープを見て F でほどく（束に巻き戻る）。束の長さは、荷台のロープ・導火線と同じ1本（bomb_kit.gd の stock）
+##     ロープは、物や壁の角に掛かる・たるむと垂れて床に寝る・切れるとはねて落ちる（道すじと形は rope_works.gd）
+##   ・つかむ：手ぶらで、結んだロープを見て左クリック（features/rope_hands.gd）。歩けば引ける。物を見て F で、つかんだ所を結ぶ。
+##     結び目のそばをつかむと、ほどけて、端を持つ。どこにも結んでいない端の番号は −1（rope_works.gd の FREE）
 ##   ・火：手ぶらで、結んだロープを見て F で火を付ける。少しして、そこで焼き切れる（重りが落ちる・引かれていた物が走り出す）。
 ##     燃えている導火線の先・燃えているロープ・点火トーチの炎が触れても、火が移る。爆発のそばのロープは、その場で切れる。はさみでも切れる
 ##   ・滑車（クランプ付き）：持って、壁・柱・物を見て F で、そこに留める（物に留めたら、その物と一緒に動く）。留めた滑車を見て F で外す
@@ -30,13 +33,11 @@ const Prop := preload("res://scripts/prop.gd")
 const VfxFire := preload("res://vfx/vfx_fire.gd")
 const PropShapes := preload("res://scripts/prop_shapes.gd")
 const Wagon := preload("res://scripts/features/rig_wagon.gd")
+const Works := preload("res://scripts/rope_works.gd")
 
 const CREW_LAYER := 1 << 11
-const ROPE_COLOR := Color(0.80, 0.66, 0.40)          # 会社のロープの色（cargo_coils.gd と同じ）
-const ROPE_DARK := Color(0.55, 0.38, 0.20)           # 　〃　の、より目の影
 const CABLE_COLOR := Color("f07a24")                 # ケーブルの色（部品のコンセントと同じ、だいだい）
 const CABLE_R := 0.017
-const THICK := 0.02                                  # ロープの太さ（半径）。導火線と同じ
 const KNOT := 0.02                                   # 結ぶときに足す、ゆるみ
 const BURN_SEC := 1.6                                # 火が付いてから、焼き切れるまで
 const FLAME_SEC := 3.0                               # 点火トーチの炎が出ている長さ
@@ -52,6 +53,13 @@ const BETA := 0.25                                   # ロープの伸びを、1
 const MAX_PULL := 40.0                               # 1コマに加える引きの上限（N・s）
 const PRESS_MASS := 0.3                              # ボタンを押せる、いちばん軽い物（kg）
 const PRESS_GAP := 0.5                               # 押してから、次に押せるまで（秒）
+const REEL_SPEED := 1.1                              # たぐって張る速さ（m/秒）
+const HAND_MASS := 22.0                              # ロープをつかんで立っている人の、踏んばる重さ（kg）。宙に浮くと、ハーネスと同じ PERSON_MASS
+const HAND_GRIP := 0.2                               # 立っている人が、1コマにこれより弱い横の引きには動かない（m/秒）
+const HAND_PULL := 12.0                              # 手で引ける力の上限（1コマの N・s。70kg くらいまで持ち上がる）
+const HAND_GIVE := 0.45                              # 参加者の画面：つかんで歩くとき、ロープがこれだけ伸びるまでは足を止めない（物が遅れてついて来る分）
+const HAND_BETA := 0.07                              # 手で引くときは、伸びをゆっくり戻す（つかんだ瞬間に、重りが跳ね上がらない）
+const HAND_JAM := 0.35                               # 手は、滑車（ロープの次の点）に、これより近くへは引き寄せられない
 const GUEST_LAG := 0.6                               # 参加者の体が、ロープの先からこれより遅れたら「ついて来ていない」（つかえている）
 # 部品（仕掛けワゴンの掛け場所の順。rig_wagon.gd の SLOTS）
 const KIT := ["pulley", "pulley", "buzzer", "buzzer", "igniter", "igniter", "timer", "punch", "punch"]
@@ -96,7 +104,9 @@ const SHOVE_SEC := 0.12                              # 当たってから、げ�
 
 var game: Node
 var parts: Array = []                                # 備品（物）
-var rows: Dictionary = {}                            # 結んだロープ：番号 → {a, b, via, len, fire, burn, cut}
+var rows: Dictionary = {}                            # 結んだロープ：番号 → {a, b, via, len, fire, burn, cut, …}
+var holds: Dictionary = {}                           # ロープをつかんでいる人 → [線の名前, 端 a からの道のり, 手前にある滑車の数]（features/rope_hands.gd）
+var works: Works                                     # 道すじ・形・見た目
 var pending: Dictionary = {}                         # 結んでいる途中（参加者のID → {a, via}）
 var mounts: Dictionary = {}                          # 留めた滑車：物のID → [留めた先の物のID（0＝壁など）, 留めた先から見た置き方]
 var wires: Dictionary = {}                           # ケーブル：ボタンの物のID → [装置の物のID, ...]
@@ -122,11 +132,9 @@ var _dirty := false
 var _was_held := false                               # ホスト：前のコマで、場転でフィルムを止めていたか
 var _hz: Node                                        # ハーネス（features/harness.gd）。無ければ null
 var _cz: Node                                        # 吊りクレーン（features/crane_tower.gd）。無ければ null
-var _guests: Dictionary = {}                         # ホスト：ロープの端にいる参加者の、ロープに沿った速さの見積もり（ロープの番号 → {端の番号: 速さ}）
+var _guests: Dictionary = {}                         # ホスト：ロープの端にいる参加者の、ロープに沿った速さの見積もり（張りの名前 → {端の番号: 速さ}）
 # 見た目
-var _ropes: MultiMeshInstance3D
 var _cables: MultiMeshInstance3D
-var _knots: MultiMeshInstance3D
 var _sparks: Dictionary = {}                         # ロープの番号 → 火花
 var _fx: Dictionary = {}                             # トーチの物のID → 炎
 var _pulses: Array = []                              # ケーブルの中を走る、こぶ [鳴った物, 装置, 進んだ秒, 着くまでの秒]
@@ -143,11 +151,13 @@ func setup() -> void:
 	for i in KIT.size():
 		var at: Transform3D = Wagon.home() * Wagon.slot_at(i)
 		parts.append(spawn_part(KIT[i], at.origin, at.basis.get_euler().y))
-	_ropes = _tubes(ROPE_COLOR, THICK * 1.25, 0.15)
-	_ropes.multimesh.mesh.surface_set_material(0, _twist())
+	works = Works.new()
+	works.name = "RopeWorks"
+	works.rig = self
+	works.game = game
+	add_child(works)
 	_cables = _tubes(CABLE_COLOR, CABLE_R, 0.0)
 	_lumps = _tubes(Color("ffd23f"), CABLE_R, 1.6)
-	_knots = _tubes(ROPE_COLOR.darkened(0.15), THICK * 2.6, 0.1)
 	_arms = _tubes(Color("9aa3b5"), 0.013, 0.0)
 	# 狙った所の目印（制作班にだけ見える）
 	_mark = MeshInstance3D.new()
@@ -193,27 +203,6 @@ static func build_part(stage: Node3D, kind: String) -> RigidBody3D:
 	return p
 
 
-# ロープの、より目の模様（2色のしま。長さが変わっても、目の細かさは同じ）
-static func _twist() -> ShaderMaterial:
-	var shader := Shader.new()
-	shader.code = """shader_type spatial;
-uniform vec3 pale : source_color;
-uniform vec3 dark : source_color;
-varying float span;
-void vertex() { span = length(MODEL_MATRIX[1].xyz); }
-void fragment() {
-	float s = fract(UV.y * span * 11.0 + UV.x * 2.0);
-	ALBEDO = mix(pale, dark, smoothstep(0.62, 0.7, s) * (1.0 - smoothstep(0.92, 1.0, s)));
-	ROUGHNESS = 0.95;
-}
-"""
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
-	mat.set_shader_parameter("pale", ROPE_COLOR)
-	mat.set_shader_parameter("dark", ROPE_DARK)
-	return mat
-
-
 func _tubes(color: Color, radius: float, glow: float) -> MultiMeshInstance3D:
 	var mmi := MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
@@ -250,10 +239,10 @@ func _prop(pid: int) -> RigidBody3D:
 	return p if p is RigidBody3D and not p.absent else null
 
 
-# ロープの端の場所。端は [物のID（0＝壁など）, 物から見た位置（0なら世界の位置）]
+# ロープの端の場所。端は [物のID（0＝壁など、−1＝どこにも結んでいない）, 物から見た位置（0なら世界の位置）]
 func _end_at(end: Array) -> Vector3:
 	var pid := int(end[0])
-	if pid == 0:
+	if pid <= 0:
 		return end[1]
 	if _worn(pid):
 		return _hz.attach_at(pid)          # 着けているハーネス：その人の背中の輪
@@ -310,13 +299,47 @@ func _wheel(pid: int) -> Vector3:
 	return p.global_transform * WHEEL_AT if p != null else Vector3.ZERO
 
 
-# ロープの道すじ：端 → 滑車の車 → … → 端
+# いま描いている、ロープの形（角に掛かる・垂れる分も入る）
+func shape_of(id: int) -> PackedVector3Array:
+	return works.shape(str(id), rows[id])
+
+
 func _path(row: Dictionary) -> PackedVector3Array:
-	var pts := PackedVector3Array([_end_at(row["a"])])
-	for pid: int in row["via"]:
-		pts.append(_wheel(pid))
-	pts.append(_end_at(row["b"]))
-	return pts
+	for id: int in rows:
+		if is_same(rows[id], row):
+			return shape_of(id)
+	return works.shape("?", row)
+
+
+# いまある線の全部：線の名前 → 線。切れたロープは「番号a」「番号b」の2本、結んでいる途中は「p参加者の番号」
+func ropes_now() -> Dictionary:
+	var out := {}
+	for id: int in rows:
+		for part: Array in works.parts_of(id, rows[id]):
+			out[part[0]] = part[1]
+	for who: int in pending:
+		var pl: Node = game.players.get(who)
+		if pl == null or int(pl.held) == 0 or not game.props.has(int(pl.held)):
+			continue
+		var coil: RigidBody3D = game.props[int(pl.held)]
+		out["p%d" % who] = {"a": pending[who]["a"], "b": [coil.pid, coil.center], "via": pending[who]["via"], "len": 0.0, "loose": 1.03, "fire": -1.0, "burn": 0.0, "cut": false}
+	return out
+
+
+# その線をつかんでいる手（端 a に近い順）
+func holds_on(key: String) -> Array:
+	var out: Array = []
+	for who: int in holds:
+		var pl: Node3D = game.players.get(who)
+		if str(holds[who][0]) == key and pl != null:
+			out.append({"who": who, "s": float(holds[who][1]), "span": int(holds[who][2]), "at": works.hand_at.get(who, game.rope_grab.hand_point(pl))})
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x["s"]) < float(y["s"]))
+	return out
+
+
+# その端は、束（まだ持っている途中）か。結び目を作らない
+func end_in_hand(end: Array) -> bool:
+	return int(end[0]) > 0 and _is_coil(game.props.get(int(end[0])))
 
 
 static func _length(pts: PackedVector3Array) -> float:
@@ -490,7 +513,7 @@ func _aim_row(me: Node) -> Dictionary:
 	for id: int in rows:
 		if bool(rows[id]["cut"]):
 			continue
-		var hit := _nearest_ray(_path(rows[id]), view[0], view[1])
+		var hit := _nearest_ray(shape_of(id), view[0], view[1])
 		if float(hit[1]) > AIM + 0.02 * float(hit[2]) or not _reach_ok(me, hit[3]):
 			continue
 		if best.is_empty() or float(hit[1]) < float(best["off"]):
@@ -517,7 +540,7 @@ func _others_busy(me: Node) -> bool:
 
 # いま F を押すと起きること。{"do": 種類, ...}。関係なければ {}
 func f_action(me: Node) -> Dictionary:
-	if me == null or me.operating != 0 or not _usable() or _others_busy(me):
+	if me == null or me.operating != 0 or holds.has(int(me.peer_id)) or not _usable() or _others_busy(me):
 		return {}
 	var held: RigidBody3D = game.props.get(me.held) if me.held != 0 else null
 	var mine: bool = pending.has(int(me.peer_id))
@@ -602,7 +625,7 @@ func hook_f(me: Node) -> bool:
 			if bool(act.get("pulley", false)):
 				h_tie.rpc_id(1, int(act["pid"]), _wheel(int(act["pid"])), true)
 			else:
-				h_tie.rpc_id(1, int(act["pid"]), act["point"], false)
+				h_tie.rpc_id(1, int(act["pid"]), (act["point"] as Vector3) + (act.get("normal", Vector3.ZERO) as Vector3) * Works.LIFT, false)
 		"via":
 			h_via.rpc_id(1, int(act["pid"]))
 		"untie":
@@ -763,7 +786,7 @@ func h_tie(pid: int, at: Vector3, on_wheel: bool) -> void:
 		_say(who, "結ぶのをやめた", false)
 		_changed()
 		return
-	if host_add_row(row["a"], row["b"], row["via"]) == 0:
+	if host_add_row(row["a"], row["b"], row["via"], "p%d" % who) == 0:
 		_say(who, "束のロープが足りない", true)
 		game.ev.rpc_id(who, "sfx", ["ui_fail", null])
 		return
@@ -773,15 +796,19 @@ func h_tie(pid: int, at: Vector3, on_wheel: bool) -> void:
 	_changed()
 
 
-# ロープを1本張る（ホスト）。長さは、いまの道すじ＋結び目のゆるみ。束が足りなければ 0
-func host_add_row(a: Array, b: Array, via: Array) -> int:
+# ロープを1本張る（ホスト）。長さは、いまの道すじ＋結び目のゆるみ。束が足りなければ 0。like＝その線の道すじ（角の掛かり方）を引き継ぐ
+func host_add_row(a: Array, b: Array, via: Array, like: String = "") -> int:
 	var row := {"a": a, "b": b, "via": via.duplicate(), "len": 0.0, "fire": -1.0, "burn": 0.0, "cut": false}
-	var need := _length(_path(row)) + KNOT
+	var id := _next
+	if like != "":
+		works.copy_bends(like, str(id))
+		row["from"] = [like, 0.0, 0.0, false]
+	var need: float = works.measure(str(id), row) + KNOT
 	if need > _stock():
+		works.forget(str(id))
 		return 0
 	row["len"] = need
 	_use(need)
-	var id := _next
 	rows[id] = row
 	_next += 1
 	_changed()
@@ -810,10 +837,10 @@ func h_untie(id: int) -> void:
 	if not _host_ok() or not rows.has(id) or not _holding_coil(who):
 		return
 	var row: Dictionary = rows[id]
-	if not bool(row["cut"]):
-		_use(-float(row["len"]))
+	if not bool(row["cut"]) and not bool(row.get("scrap", false)):
+		_use(-_own_len(row))
+	game.host_ev("sfx", ["unfix", shape_of(id)[0]])
 	rows.erase(id)
-	game.host_ev("sfx", ["unfix", _point_at(_path(row), 0.0)])
 	_changed()
 
 
@@ -823,7 +850,7 @@ func h_fire(id: int, s: float) -> void:
 	var who := Net.sender()
 	if not _host_ok() or not rows.has(id) or not is_finite(s):
 		return
-	if not _near(who, _point_at(_path(rows[id]), s)):
+	if not _near(who, _point_at(shape_of(id), s)):
 		_say(who, "火が届かない。ロープに近づく", true)
 		return
 	_by_hand()
@@ -849,7 +876,7 @@ func host_ignite(id: int, s: float, by_hand: bool = false) -> void:
 	row["hand"] = by_hand
 	row["fire"] = clampf(s, 0.0, float(row["len"]))
 	row["burn"] = BURN_SEC
-	game.host_ev("sfx", ["fuse", _point_at(_path(row), s)])
+	game.host_ev("sfx", ["fuse", _point_at(shape_of(id), s)])
 	_changed()
 
 
@@ -858,19 +885,27 @@ func host_snap(id: int, s: float) -> void:
 	var row: Dictionary = rows.get(id, {})
 	if row.is_empty() or bool(row["cut"]):
 		return
-	var pts := _path(row)
+	var pts := shape_of(id)
+	s = clampf(s, 0.0, float(row["len"]))
+	var side: int = works.vias_before(str(id), row, s)
 	row["cut"] = true
-	row["fire"] = clampf(s, 0.0, _length(pts))
+	row.erase("reel")
+	row["burnt"] = float(row["fire"]) >= 0.0
+	row["fire"] = s
 	row["burn"] = 0.0
-	row["drop"] = _drops(pts, float(row["fire"]))
+	row["side"] = side
+	row["side_b"] = side
+	# つかんでいる人は、切れた自分の側を、そのままつかんでいる
+	for who: int in holds:
+		if str(holds[who][0]) != str(id):
+			continue
+		var at := float(holds[who][1])
+		if at <= s:
+			holds[who] = ["%da" % id, at, int(holds[who][2])]
+		else:
+			holds[who] = ["%db" % id, float(row["len"]) - at, (row["via"] as Array).size() - int(holds[who][2])]
 	game.host_ev("sfx", ["unfix", _point_at(pts, s)])
 	_changed()
-
-
-# 切れたロープの垂れ下がる長さ [端 a の側, 端 b の側]（滑車に掛かっていた分は、滑り落ちる）
-func _drops(pts: PackedVector3Array, s: float) -> Array:
-	var total := _length(pts)
-	return [clampf(s, 0.0, 1.6), clampf(total - s, 0.0, 1.6)]
 
 
 # 滑車を持って F：見ている面（壁・柱・物）に留める
@@ -1262,27 +1297,32 @@ func _light_cord(cord: Node3D, end: int) -> void:
 func _physics_process(delta: float) -> void:
 	if game == null or game.production == null:
 		return
+	works.reach(delta)
+	_reel(delta)
+	works.look(ropes_now())
 	if Net.is_host() and not _playback and not game.replaying:
 		_host_tick(delta)
 		_note_resume()
 	elif not Net.is_host() and not game.replaying:
 		_own_tick(delta)
 	_tick_fire(delta)
+	works.move(delta, ropes_now())
 
 
-# 参加者の画面：自分が着けているハーネスに結んだロープは、自分の体を、ここで引く（自分の体は、自分の画面で動かしているため）
+# 参加者の画面：自分が着けているハーネスに結んだロープ・自分がつかんでいるロープは、自分の体を、ここで引く（自分の体は、自分の画面で動かしているため）
 func _own_tick(delta: float) -> void:
 	var hz := _harness()
 	var me: Node = game.local_player()
 	if hz == null or me == null or not _usable():
 		return
 	var mine: int = hz.harness_of(int(me.peer_id))
-	if mine == 0:
+	var held := str(holds[int(me.peer_id)][0]) if holds.has(int(me.peer_id)) else ""
+	if mine == 0 and held == "":
 		return
-	for id: int in rows:
-		var row: Dictionary = rows[id]
-		if not bool(row["cut"]) and (int(row["a"][0]) == mine or int(row["b"][0]) == mine):
-			_pull(row, delta, id)
+	for key: String in works.infos:
+		var ends: Array = works.infos[key]["anch"]
+		if key == held or (mine != 0 and ends.any(func(one: Dictionary) -> bool: return str(one["k"]) == "end" and int(one["end"][0]) == mine)):
+			_pull(key, delta)
 
 
 # 場転のあと、フィルムを回し直した瞬間：止めている間に結んだ・留めた・つないだ物を、見返しの記録に残し直す
@@ -1323,16 +1363,17 @@ func _host_tick(delta: float) -> void:
 	for id: int in rows.keys():
 		var row: Dictionary = rows[id]
 		for end: Array in [row["a"], row["b"]]:
-			if int(end[0]) != 0 and _prop(int(end[0])) == null and not _worn(int(end[0])):
-				if not bool(row["cut"]):
-					_use(-float(row["len"]))
+			if int(end[0]) > 0 and _prop(int(end[0])) == null and not _worn(int(end[0])):
+				if not bool(row["cut"]) and not bool(row.get("scrap", false)):
+					_use(-_own_len(row))
 				rows.erase(id)
 				_changed()
 				break
 	# 引く
-	for id: int in rows:
-		if not bool(rows[id]["cut"]) and not _rewinding():
-			_pull(rows[id], delta, id)
+	for key: String in works.infos:
+		if not key.begins_with("p") and not _rewinding():
+			_pull(key, delta)
+	works.host_run_out()
 	# 引かれていない台車は、もとの止まりやすさに戻す
 	for pid: int in _rolling.keys():
 		_rolling[pid][1] = float(_rolling[pid][1]) - delta
@@ -1429,69 +1470,140 @@ func busy() -> bool:
 # 物を動かすのはホストだけ。人の体を動かすのは、その体を動かしている画面だけ（harness.gd の tug）：
 #   ・ホストの画面：自分の体・雇った役者は、物と同じ式でいっしょに解く。参加者の体は、重さだけを数える（_pull_with_guests）
 #   ・参加者の画面：自分の体だけを引く。ほかの物は、壁と同じ（届いた場所のまま）。ロープの先が動けば、体がついて行く
-func _pull(row: Dictionary, delta: float, id: int = 0) -> void:
-	var pts := _path(row)
-	var over := _length(pts) - float(row["len"])
+# 途中を人がつかんでいるロープは、手の所で区切って、区切りごとに解く（手の中は、すべらない）
+func _pull(key: String, delta: float) -> void:
+	var runs: Array = works.infos[key]["runs"]
+	for i in runs.size():
+		if not bool(runs[i]["free"]):
+			_pull_run("%s#%d" % [key, i], runs[i], delta)
+
+
+func _pull_run(name_of: String, run: Dictionary, delta: float) -> void:
+	var route: Array = run["route"]
+	var n := route.size()
+	var by_hand: bool = str(route[0]["k"]) == "hand" or str(route[n - 1]["k"]) == "hand"
+	var over := float(run["path"]) - float(run["len"])
+	if by_hand and not Net.is_host():
+		over -= HAND_GIVE
 	if over <= 0.0:
-		_guests.erase(id)
+		_guests.erase(name_of)
 		return
-	var n := pts.size()
-	var items: Array = []        # [物, 点, 引く向き, 次の点までの長さ（端だけ）]
-	items.append([_end_body(row["a"]), pts[0], (pts[1] - pts[0]).normalized(), pts[0].distance_to(pts[1])])
-	var via: Array = row["via"]
-	for k in via.size():
-		var at := pts[k + 1]
-		items.append([_via_body(int(via[k])), at, (pts[k] - at).normalized() + (pts[k + 2] - at).normalized()])
-	items.append([_end_body(row["b"]), pts[n - 1], (pts[n - 2] - pts[n - 1]).normalized(), pts[n - 1].distance_to(pts[n - 2])])
+	# 引かれる物ごとに、力の向きをまとめる：[体, 引く向き, 回す向き, 次の点までの長さ, 手でつかんでいるか]
+	var items: Array = []
+	var place := {}
+	for i in n:
+		var body: PhysicsBody3D = _anchor_body(route[i])
+		var at: Vector3 = route[i]["at"]
+		var dir := Vector3.ZERO
+		var seg := INF
+		for j: int in [i - 1, i + 1]:
+			if j < 0 or j >= n:
+				continue
+			var to: Vector3 = (route[j]["at"] as Vector3) - at
+			seg = minf(seg, to.length())
+			dir += to.normalized()
+		if body == null:
+			continue
+		if not place.has(body):
+			place[body] = items.size()
+			items.append([body, Vector3.ZERO, Vector3.ZERO, seg, str(route[i]["k"]) == "hand"])
+		var it: Array = items[place[body]]
+		it[1] = (it[1] as Vector3) + dir
+		if body is RigidBody3D:
+			it[2] = (it[2] as Vector3) + (at - _heart(body)).cross(dir)
 	# この画面で動かしていない人（ホストから見た、参加者の体）
 	var guests: Array = []       # items の番号
-	for i in items.size():
-		if items[i][0] is CharacterBody3D and not _hz.owns(items[i][0]):
-			guests.append(i)
 	var rate := 0.0
 	var k_sum := 0.0
+	var load_rate := 0.0         # 物だけの分（人を壁と見たとき、ロープがどれだけ引くか）
+	var load_k := 0.0
 	for i in items.size():
 		var it: Array = items[i]
-		var body: PhysicsBody3D = it[0]
-		if body == null or i in guests:
+		var dir: Vector3 = it[1]
+		if it[0] is CharacterBody3D:
+			if not _hz.owns(it[0]):
+				guests.append(i)
+				continue
+			rate -= (it[0] as CharacterBody3D).velocity.dot(dir)
+			k_sum += dir.length_squared() / _person_mass(it)
 			continue
-		var r: Vector3 = (it[1] as Vector3) - body.global_position
-		var dir: Vector3 = it[2]
-		if body is CharacterBody3D:
-			rate -= (body as CharacterBody3D).velocity.dot(dir)
-			k_sum += dir.length_squared() / float(_hz.PERSON_MASS)
-			continue
-		var rb := body as RigidBody3D
-		rate -= (rb.linear_velocity + rb.angular_velocity.cross(r)).dot(dir)
-		var rn := r.cross(dir)
-		var inv_i := Basis.IDENTITY.scaled(Vector3.ZERO)
+		var rb := it[0] as RigidBody3D
+		var v := rb.linear_velocity.dot(dir) + rb.angular_velocity.dot(it[2])
 		var state := PhysicsServer3D.body_get_direct_state(rb.get_rid())
+		var k := dir.length_squared() / maxf(rb.mass, 0.05)
 		if state != null:
-			inv_i = state.inverse_inertia_tensor
-		k_sum += dir.length_squared() / maxf(rb.mass, 0.05) + rn.dot(inv_i * rn)
+			k += (it[2] as Vector3).dot(state.inverse_inertia_tensor * (it[2] as Vector3))
+		rate -= v
+		k_sum += k
+		load_rate -= v
+		load_k += k
+	var most := HAND_PULL if by_hand else MAX_PULL
+	var fix := minf(over, 0.3) * (HAND_BETA if by_hand else BETA) / delta
 	var lam := 0.0
 	if guests.is_empty():
-		_guests.erase(id)
+		_guests.erase(name_of)
 		if k_sum <= 0.0:
 			return
-		lam = clampf((rate + minf(over, 0.3) * BETA / delta) / k_sum, 0.0, MAX_PULL)
+		lam = clampf((rate + fix) / k_sum, 0.0, most)
 	else:
-		lam = _pull_with_guests(id, items, guests, rate, k_sum, over, delta)
-	if lam <= 0.0:
-		return
+		lam = _pull_with_guests(name_of, items, guests, rate, k_sum, over, delta, most, fix)
 	for i in items.size():
 		var it: Array = items[i]
-		var body: PhysicsBody3D = it[0]
-		if body == null or i in guests:
+		if i in guests:
 			continue
-		if body is CharacterBody3D:
-			_hz.tug(body, (it[2] as Vector3) * (lam / float(_hz.PERSON_MASS)), it[2], over, float(it[3]))
+		if it[0] is CharacterBody3D:
+			if bool(it[4]):
+				_haul(it, lam, over, clampf(load_rate / load_k, 0.0, most) if load_k > 0.0 else 0.0)
+			elif lam > 0.0:
+				_hz.tug(it[0], (it[1] as Vector3) * (lam / float(_hz.PERSON_MASS)), it[1], over, float(it[3]))
 			continue
-		var rb := body as RigidBody3D
+		if lam <= 0.0:
+			continue
+		var rb := it[0] as RigidBody3D
 		rb.sleeping = false
-		rb.apply_impulse((it[2] as Vector3) * lam, (it[1] as Vector3) - rb.global_position)
+		rb.apply_central_impulse((it[1] as Vector3) * lam)
+		rb.apply_torque_impulse((it[2] as Vector3) * lam)
 		if rb.rolls:
 			_roll(rb)
+
+
+# 物の重心（世界）
+func _heart(body: RigidBody3D) -> Vector3:
+	var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	return body.global_position + (state.center_of_mass if state != null else Vector3.ZERO)
+
+
+# ロープから見た、その人の重さ。手でつかんで立っている人は、踏んばる
+func _person_mass(it: Array) -> float:
+	return HAND_MASS if bool(it[4]) and _on_feet(it[0]) else float(_hz.PERSON_MASS)
+
+
+func _on_feet(body: CharacterBody3D) -> bool:
+	return body.is_on_floor() or _stands(body)
+
+
+# ロープが、つかんでいる人の体を引く。踏んばれる分は動かない。ロープが張りきっていたら、それより先へは歩けない
+# load＝その人が動かないとしたら、つながっている物がロープを引く力。体の重さより強ければ、足が浮く（自分で歩いて引いた分では、浮かない）
+func _haul(it: Array, lam: float, over: float, load: float) -> void:
+	var body := it[0] as CharacterBody3D
+	var way := (it[1] as Vector3).normalized()
+	var dv := (it[1] as Vector3) * (lam / _person_mass(it))
+	if float(it[3]) < HAND_JAM:
+		dv = way * clampf(-body.velocity.dot(way), 0.0, maxf(dv.dot(way), 0.0))          # 手が滑車まで来た：ぶら下がる
+	if _on_feet(body):
+		if load * maxf((it[1] as Vector3).y, 0.0) <= HAND_MASS * float(_hz.GRAVITY) / float(Engine.physics_ticks_per_second):
+			dv.y = minf(dv.y, 0.0)
+		var side := Vector3(dv.x, 0.0, dv.z)
+		var l := side.length()
+		side = side * (maxf(0.0, l - HAND_GRIP) / l) if l > 0.0001 else Vector3.ZERO
+		dv = Vector3(side.x, dv.y, side.z)
+	body.velocity += dv
+	# 動かない物を引いている・力の上限まで引いている：足が止まる（伸びるほど、ロープのほうへ戻される）
+	var flat := Vector3(way.x, 0.0, way.z).normalized() if _on_feet(body) else way
+	var back := 1.5 * clampf((over - 0.12) / 0.33, 0.0, 1.0)
+	var now := body.velocity.dot(flat)
+	if back > 0.0 and now < back:
+		body.velocity += flat * (back - now) * clampf((over - 0.12) / 0.1, 0.0, 1.0)
 
 
 # ホスト：ロープの端に、参加者の体がある。その体は参加者の画面が動かす（ロープの先に、ついて行く）ので、ここでは動かさない。
@@ -1500,33 +1612,36 @@ func _pull(row: Dictionary, delta: float, id: int = 0) -> void:
 #   ・床に立っていて、引く力が体の重さより弱い間／上がりきった（JAM）／ついて来ていない（伸びが GUEST_LAG より大きい）：壁と同じ
 #   ・それ以外：重さ PERSON_MASS の物。伸びの戻し（BETA）は入れない（参加者の場所は遅れて届くので、入れると粘って動かなくなる）
 # 返すのは、物に加える引き（N・s）
-func _pull_with_guests(id: int, items: Array, guests: Array, rate: float, k_sum: float, over: float, delta: float) -> float:
-	var mass := float(_hz.PERSON_MASS)
+func _pull_with_guests(name_of: String, items: Array, guests: Array, rate: float, k_sum: float, over: float, delta: float, most: float, fix: float) -> float:
 	var fall := float(_hz.GRAVITY) * delta                     # 人が1コマで得る、落ちる速さ
-	var as_wall := clampf((rate + minf(over, 0.3) * BETA / delta) / k_sum, 0.0, MAX_PULL) if k_sum > 0.0 else 0.0
-	var speeds: Dictionary = _guests.get(id, {})               # items の番号 → ロープに沿った速さ（滑車へ近づく向きが正）
+	var as_wall := clampf((rate + fix) / k_sum, 0.0, most) if k_sum > 0.0 else 0.0
+	var speeds: Dictionary = _guests.get(name_of, {})          # items の番号 → ロープに沿った速さ（滑車へ近づく向きが正）
 	var free: Array = []
 	var free_rate := 0.0
+	var free_k := 0.0
 	for i: int in guests:
 		var it: Array = items[i]
-		var up: float = (it[2] as Vector3).y
+		var up: float = (it[1] as Vector3).y
 		var stands := _stands(it[0])
+		var mass := _person_mass(it)
 		var v := float(speeds.get(i, 0.0))
 		if not stands:
 			v -= fall * up
 		elif v < 0.0:
 			v = 0.0
-		var held: bool = float(it[3]) < float(_hz.JAM) or over > GUEST_LAG or (stands and v <= 0.0 and as_wall * maxf(up, 0.0) <= mass * fall)
+		var jam: float = HAND_JAM if bool(it[4]) else float(_hz.JAM)
+		var held: bool = float(it[3]) < jam or over > GUEST_LAG or (stands and v <= 0.0 and as_wall * maxf(up, 0.0) <= mass * fall)
 		speeds[i] = 0.0 if held else v
 		if not held:
 			free.append(i)
 			free_rate -= v
-	_guests[id] = speeds
+			free_k += 1.0 / mass
+	_guests[name_of] = speeds
 	if free.is_empty():
 		return as_wall
-	var lam := clampf((rate + free_rate) / (k_sum + float(free.size()) / mass), 0.0, MAX_PULL)
+	var lam := clampf((rate + free_rate) / (k_sum + free_k), 0.0, most)
 	for i: int in free:
-		speeds[i] = float(speeds[i]) + lam / mass
+		speeds[i] = float(speeds[i]) + lam / _person_mass(items[i])
 	return lam
 
 
@@ -1541,6 +1656,8 @@ func _stands(body: Node3D) -> bool:
 # 着けているハーネスなら、着けている人の体。
 # 参加者の画面では、自分の体のほかは、全部「壁と同じ」（物も、よその人も、届いた場所のまま。動かすのはホストや、その人の画面）
 func _end_body(end: Array) -> PhysicsBody3D:
+	if int(end[0]) <= 0:
+		return null
 	if _worn(int(end[0])):
 		var body: CharacterBody3D = _hz.pull_body(int(end[0]))
 		return body if body != null and (Net.is_host() or _hz.owns(body)) else null
@@ -1550,6 +1667,21 @@ func _end_body(end: Array) -> PhysicsBody3D:
 	if p == null or p.freeze or p.holder != 0 or p.immovable:
 		return null
 	return p
+
+
+# 道すじの点で引かれる体：結んだ物・掛けた滑車・角を回っている物・つかんでいる人
+func _anchor_body(one: Dictionary) -> PhysicsBody3D:
+	match str(one["k"]):
+		"end":
+			return _end_body(one["end"])
+		"via":
+			return _via_body(int(one["pid"]))
+		"bend":
+			return _end_body([int(one["pid"]), Vector3.ZERO]) if int(one["pid"]) != 0 else null
+		"hand":
+			var body: CharacterBody3D = game.players.get(int(one["who"])) as CharacterBody3D
+			return body if body != null and _harness() != null and (Net.is_host() or _hz.owns(body)) else null
+	return null
 
 
 # 滑車：留めてあれば、留めた先の物が引かれる。留めていなければ、滑車そのものが引かれる（動く滑車）
@@ -1580,7 +1712,7 @@ func _host_fire(delta: float) -> void:
 		if bool(row["cut"]) or float(row["fire"]) < 0.0:
 			continue
 		row["burn"] = float(row["burn"]) - delta
-		var pts := _path(row)
+		var pts := shape_of(id)
 		sources.append([_point_at(pts, float(row["fire"])), SPREAD])
 		if float(row["burn"]) <= 0.0:
 			host_snap(id, float(row["fire"]))
@@ -1605,7 +1737,7 @@ func _host_fire(delta: float) -> void:
 		var row: Dictionary = rows[id]
 		if bool(row["cut"]) or float(row["fire"]) >= 0.0:
 			continue
-		var pts := _path(row)
+		var pts := shape_of(id)
 		for src: Array in sources:
 			var hit := _nearest(pts, src[0])
 			if float(hit[1]) <= float(src[1]):
@@ -1675,7 +1807,7 @@ func snapshot() -> Dictionary:
 	var p := {}
 	for who: int in pending:
 		p[who] = (pending[who] as Dictionary).duplicate(true)
-	return {"rows": rows.duplicate(true), "pending": p, "mounts": mounts.duplicate(true), "wires": wires.duplicate(true), "flames": flames.duplicate(), "timers": timers.duplicate(), "ticking": ticking.duplicate(), "fans": fans.duplicate(), "next": _next}
+	return {"rows": rows.duplicate(true), "holds": holds.duplicate(true), "bends": works.bends(), "pending": p, "mounts": mounts.duplicate(true), "wires": wires.duplicate(true), "flames": flames.duplicate(), "timers": timers.duplicate(), "ticking": ticking.duplicate(), "fans": fans.duplicate(), "next": _next}
 
 
 func _changed() -> void:
@@ -1713,6 +1845,8 @@ func hook_event(n: String, a: Array) -> void:
 
 func _apply(data: Dictionary) -> void:
 	rows = (data.get("rows", {}) as Dictionary).duplicate(true)
+	holds = (data.get("holds", {}) as Dictionary).duplicate(true)
+	works.take_bends(data.get("bends", {}))
 	pending = (data.get("pending", {}) as Dictionary).duplicate(true)
 	mounts = (data.get("mounts", {}) as Dictionary).duplicate(true)
 	wires = (data.get("wires", {}) as Dictionary).duplicate(true)
@@ -1738,6 +1872,7 @@ func _restore(data: Dictionary) -> void:
 		if not (data.get("mounts", {}) as Dictionary).has(pid) and _prop(pid) != null:
 			host_unmount(_prop(pid))
 	_apply(data)
+	holds.clear()
 	_use(_in_use() - before)
 	for pid: int in mounts:
 		var m: Array = mounts[pid]
@@ -1799,8 +1934,23 @@ func rewind(data: Dictionary) -> void:
 func _in_use() -> float:
 	var total := 0.0
 	for row: Dictionary in rows.values():
-		total += float(row["len"])
+		total += _own_len(row)
 	return total
+
+
+# その線の、ほんとうの長さ（たぐっている途中は、まだ長い）
+func _own_len(row: Dictionary) -> float:
+	return float(row.get("reel", row["len"]))
+
+
+# 足りないロープを結んだとき：たぐって、ほんとうの長さまで縮める（つながった重りが、その分ゆっくり上がる）
+func _reel(delta: float) -> void:
+	for row: Dictionary in rows.values():
+		if not row.has("reel"):
+			continue
+		row["len"] = move_toward(float(row["len"]), float(row["reel"]), REEL_SPEED * delta)
+		if is_equal_approx(float(row["len"]), float(row["reel"])):
+			row.erase("reel")
 
 
 func hook_take_ready() -> void:
@@ -1836,9 +1986,10 @@ func hook_return_office() -> void:
 		if mounts.has(p.pid):
 			host_unmount(p)
 	for row: Dictionary in rows.values():
-		if not bool(row["cut"]):
-			_use(-float(row["len"]))
+		if not bool(row["cut"]) and not bool(row.get("scrap", false)):
+			_use(-_own_len(row))
 	rows.clear()
+	holds.clear()
 	pending.clear()
 	wires.clear()
 	flames.clear()
@@ -1851,14 +2002,17 @@ func hook_return_office() -> void:
 
 # 爆発：そばの結んだロープは、その場で切れる
 func hook_core_event(n: String, a: Array) -> void:
-	if n != "burst" or not Net.is_host() or _playback or game.replaying:
+	if n != "burst":
 		return
 	var pos: Vector3 = a[0]
 	var reach := BLAST_CUT * maxf(float(a[1]) if a.size() > 1 else 0.0, 0.6)
+	works.blast(pos, reach * 2.2)
+	if not Net.is_host() or _playback or game.replaying:
+		return
 	for id: int in rows.keys():
 		if bool(rows[id]["cut"]):
 			continue
-		var hit := _nearest(_path(rows[id]), pos)
+		var hit := _nearest(shape_of(id), pos)
 		if float(hit[1]) <= reach:
 			host_snap(id, float(hit[0]))
 
@@ -2017,34 +2171,9 @@ static func _star_mesh() -> ArrayMesh:
 
 func _process(delta: float) -> void:
 	_show_fans(delta)
-	if game == null or _ropes == null:
+	if game == null or works == null:
 		return
-	var tubes: Array[Transform3D] = []
-	var knots: Array[Transform3D] = []
-	for id: int in rows:
-		var row: Dictionary = rows[id]
-		var pts := _path(row)
-		knots.append(_dot(pts[0]))
-		knots.append(_dot(pts[pts.size() - 1]))
-		if bool(row["cut"]):
-			_dangle(pts[0], float((row.get("drop", [0.5, 0.5]) as Array)[0]), tubes)
-			_dangle(pts[pts.size() - 1], float((row.get("drop", [0.5, 0.5]) as Array)[1]), tubes)
-		else:
-			_sag(pts, float(row["len"]), tubes)
-	# 結んでいる途中：結んだ端から、束を持った手まで
-	for who: int in pending:
-		var pl: Node = game.players.get(who)
-		if pl == null or pl.held == 0 or not game.props.has(pl.held):
-			continue
-		var row: Dictionary = pending[who]
-		var pts := PackedVector3Array([_end_at(row["a"])])
-		for pid: int in row["via"]:
-			pts.append(_wheel(pid))
-		pts.append((game.props[pl.held] as RigidBody3D).center_global())
-		knots.append(_dot(pts[0]))
-		_sag(pts, _length(pts) * 1.04, tubes)
-	_fill(_ropes, tubes)
-	_fill(_knots, knots)
+	works.show_all(ropes_now())
 	_turn_wheels()
 	_show_cables(delta)
 	_show_dials(delta)
@@ -2149,27 +2278,30 @@ func _show_cables(delta: float) -> void:
 
 # 滑車の車：掛けたロープが動いた分だけ回る
 func _turn_wheels() -> void:
-	for id: int in rows:
-		var row: Dictionary = rows[id]
-		if bool(row["cut"]):
-			continue
-		var pts := _path(row)
-		var via: Array = row["via"]
-		for k in via.size():
-			var p := _prop(int(via[k])) if int(via[k]) > 0 else null
+	for key: String in works.infos:
+		var info: Dictionary = works.infos[key]
+		var anch: Array = info["anch"]
+		var before := 0.0
+		for i in range(1, anch.size() - 1):
+			before += Works.Line.length_of(info["paths"][i - 1])
+			if str(anch[i]["k"]) == "hand":
+				before = 0.0
+				continue
+			var p := _prop(int(anch[i]["pid"])) if int(anch[i]["pid"]) > 0 else null
 			var wheel := _bit(p, "Wheel") if p != null else null
 			if wheel == null:
 				continue
-			var a := pts[k] - pts[k + 1]
-			var b := pts[k + 2] - pts[k + 1]
-			var key := "len_%d_%d" % [id, k]
-			var now := a.length() - b.length()
-			var slip: float = (float(p.get_meta(key, now)) - now) * 0.5       # 手前の側から、先の側へ動いた長さ
-			p.set_meta(key, now)
+			var tag := "len_%s_%d" % [key, i]
+			var slip: float = float(p.get_meta(tag, before)) - before       # 手前の側から、先の側へ動いた長さ
+			p.set_meta(tag, before)
 			if absf(slip) < 0.0005 or absf(slip) > 0.5:
 				continue
+			var way: PackedVector3Array = info["paths"][i - 1]
+			var a := way[way.size() - 2] - way[way.size() - 1]
+			var ahead: PackedVector3Array = info["paths"][i]
+			var b: Vector3 = ahead[1] - ahead[0] if ahead.size() > 1 else Vector3.DOWN
 			var rim := -(a.normalized() + b.normalized()).normalized() * 0.076
-			var turn := signf(rim.cross(b.normalized() - a.normalized()).dot(p.global_basis.z))
+			var turn := signf(rim.cross(b.normalized() - a.normalized()).dot(wheel.global_basis.z))
 			wheel.rotate_object_local(Vector3.BACK, turn * slip / 0.076)
 
 
@@ -2231,49 +2363,6 @@ func _show_gloves(delta: float) -> void:
 					var to := Vector3(side * 0.016, GLOVE_AT.y + high * side, z0 + step)
 					_seg(p.global_transform * from, p.global_transform * to, bars)
 	_fill(_arms, bars)
-
-
-func _dot(at: Vector3) -> Transform3D:
-	return Transform3D(Basis().scaled(Vector3(1.0, 0.07, 1.0)), at)
-
-
-# ひもを、たるみ付きの折れ線にする（たるみは、区間の長さに比べて配る）。floor_y より下へは垂れない
-func _sag(pts: PackedVector3Array, length: float, out: Array[Transform3D], floor_y: float = -INF) -> void:
-	var span := _length(pts)
-	var slack := maxf(0.0, length - span)
-	for i in pts.size() - 1:
-		var a := pts[i]
-		var b := pts[i + 1]
-		var d := a.distance_to(b)
-		var extra := slack * d / maxf(span, 0.0001)
-		var h := sqrt(3.0 * d * extra / 8.0)
-		var steps := clampi(int(d / 0.12), 1, 24) if h > 0.01 else 1
-		var prev := a
-		for k in range(1, steps + 1):
-			var t := float(k) / float(steps)
-			var p := a.lerp(b, t) + Vector3.DOWN * (4.0 * h * t * (1.0 - t))
-			p.y = maxf(p.y, floor_y)
-			_seg(prev, p, out)
-			prev = p
-
-
-# 切れたひもの垂れ：結び目から真下へ。床に着いたら、その先は床に寝る
-func _dangle(from: Vector3, length: float, out: Array[Transform3D]) -> void:
-	if length < 0.05:
-		return
-	var floor_y := from.y - length
-	var q := PhysicsRayQueryParameters3D.create(from + Vector3(0, 0.05, 0), from + Vector3(0, -length - 0.1, 0), Prop.L_WORLD | Prop.L_PROP)
-	var world: World3D = get_viewport().find_world_3d() if get_viewport() != null else null
-	var space: PhysicsDirectSpaceState3D = world.direct_space_state if world != null else null
-	if space != null:
-		var hit := space.intersect_ray(q)
-		if not hit.is_empty():
-			floor_y = (hit["position"] as Vector3).y + THICK
-	var low := Vector3(from.x, maxf(floor_y, from.y - length), from.z)
-	_seg(from, low, out)
-	var rest := length - (from.y - low.y)
-	if rest > 0.05:
-		_seg(low, low + Vector3(rest * 0.7, 0, rest * 0.7), out)
 
 
 func _seg(a: Vector3, b: Vector3, out: Array[Transform3D], fat: float = 1.0) -> void:
@@ -2349,7 +2438,7 @@ func _show_sparks() -> void:
 	for id: int in rows:
 		var row: Dictionary = rows[id]
 		if not bool(row["cut"]) and float(row["fire"]) >= 0.0:
-			want[id] = _point_at(_path(row), float(row["fire"]))
+			want[id] = _point_at(shape_of(id), float(row["fire"]))
 	for id: int in _sparks.keys():
 		if not want.has(id):
 			(_sparks[id] as Node).queue_free()

@@ -144,7 +144,9 @@ func client_run() -> void:
 	# ---- 切る ----
 	reply = await request("cut")
 	check(int(reply["view"]["cut"]) >= 1, "the host cuts the rope")
-	check(await until(func() -> bool: return me.is_on_floor() and me.global_position.y < base.y + floor_y + 0.2, 6.0), "the participant falls back to the floor")
+	# 下りてきた重りの箱が真下に来ていれば、その上に立つ（箱は振り子で振れて下りるので、毎回同じ所には来ない）
+	var box_top: float = weight().center_global().y + float(weight().half.y)
+	check(await until(func() -> bool: return me.is_on_floor() and (me.global_position.y < base.y + floor_y + 0.2 or absf(me.global_position.y - box_top) < 0.2), 6.0), "the participant falls back down: onto the floor, or onto the weight (y %.2f)" % (me.global_position.y - base.y))
 
 	# ---- 脱ぐ ----
 	hz().h_strip.rpc_id(1, h.pid)

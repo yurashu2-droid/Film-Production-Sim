@@ -78,7 +78,13 @@ func cord_of(kind: int, id: int) -> Node3D:
 
 # その人が、ロープをつかんでいるか（player.gd が、構えと体の向きに使う）
 func holding(who: int) -> bool:
-	return grabs.has(who)
+	return grabs.has(who) or rig_holding(who)
+
+
+# 仕掛けに結んだロープを、つかんでいるか（features/rope_hands.gd）
+func rig_holding(who: int) -> bool:
+	var rh: Node = game.hooks.feature("rope_hands") if game != null and game.get("hooks") != null else null
+	return rh != null and rh.holding(who)
 
 
 # そのロープを、だれかがつかんでいるか
@@ -148,7 +154,7 @@ func h_grab(kind: int, id: int, s: float) -> void:
 		return
 	var who := Net.sender()
 	var pl: Node3D = game.players.get(who)
-	if pl == null or grabs.has(who) or game._held_by(who) != null or pl.operating != 0:
+	if pl == null or holding(who) or game._held_by(who) != null or pl.operating != 0:
 		return
 	var cord := cord_of(kind, id)
 	if cord == null or not cord.visible:
@@ -484,7 +490,7 @@ func _usable(me: Node) -> bool:
 
 # 視線の先の、つかめる所。{"kind", "id", "s", "point", "off", "hot"（燃えている先のそば）}。無ければ {}
 func aim(me: Node) -> Dictionary:
-	if not _usable(me) or me.held != 0 or grabs.has(me.peer_id):
+	if not _usable(me) or me.held != 0 or holding(me.peer_id):
 		return {}
 	var cam: Camera3D = me.cam
 	if cam == null:
