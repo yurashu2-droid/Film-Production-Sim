@@ -67,6 +67,15 @@ const BOX_BAND := {"bone": "FACE", "at": Vector3(-0.03, 2.99, -0.06), "up": Vect
 const BANDS := ["nejiri", "hachimaki", "bandage"]
 # 髪をしまった頭（COVERS の物）
 const BARE := {"01": {"bone": "FACE", "at": Vector3(0, 2.49, -0.03), "up": Vector3(0, 0.993, -0.12), "a": 0.425, "b": 0.42, "c": 0.42}}
+# 顔まで包む物（忍者の頭巾）の合わせ方。ふちより下を、drop 倍に伸ばし、flare（横・前後）の割合で下へ広げる（首が無くて、体へ広がるキャラ）
+const HOODS := {
+	"M02": {"bone": "BODY", "at": Vector3(0, 2.10, 0.10), "up": Vector3(0, 1, -0.10), "a": 0.50, "b": 0.44, "c": 0.41, "drop": 1.15, "flare": Vector2(0.20, 0.10)},
+	"04": {"bone": "FACE", "at": Vector3(-0.195, 2.462, 0.01), "up": Vector3(-0.42, 0.90, 0), "a": 0.295, "b": 0.285, "c": 0.26, "drop": 1.0, "flare": Vector2(-0.05, 0.0)},
+	"03": {"bone": "FACE", "at": Vector3(0.0, 2.40, 0.01), "up": Vector3(0.24, 0.97, 0), "a": 0.335, "b": 0.235, "c": 0.36, "drop": 1.25, "flare": Vector2(0.0, 0.0)},
+	"01": {"bone": "FACE", "at": Vector3(0, 2.48, -0.03), "up": Vector3(0, 0.993, -0.12), "a": 0.43, "b": 0.425, "c": 0.42, "drop": 1.2, "flare": Vector2(0.08, 0.08)},
+	"02": {"bone": "FACE", "at": Vector3(0, 2.13, -0.02), "up": Vector3(0, 0.99, -0.12), "a": 0.40, "b": 0.375, "c": 0.34, "drop": 1.1, "flare": Vector2(0.16, 0.20)},
+	"06": {"bone": "FACE", "at": Vector3(0, 3.13, 0), "up": Vector3(0, 0.99, -0.06), "a": 0.51, "b": 0.46, "c": 0.43, "drop": 1.0, "flare": Vector2(0.26, 0.26)},
+}
 # 頭にのせる物の、底の高さ（見本の m）。てっぺんの低い頭では、浮かないように、この底が頭に着くまで下げる
 const SITS := {"naruto": 0.06}
 const WRAPS := ["ninja", "zukin", "towel", "sankaku", "wig", "veil", "antenna", "headset", "shades", "nejiri", "hachimaki", "bandage", "bandana"]
@@ -171,6 +180,8 @@ static func _fit_shape(item: String, tag: String) -> Dictionary:
 		return PANEL_SEAT
 	if tag == "09" and WRAPS.has(item):
 		return BOX_BAND if BANDS.has(item) else BOX_WRAP
+	if HOODS.has(tag) and item == "ninja":
+		return HOODS[tag]
 	if BARE.has(tag) and COVERS.has(item):
 		return BARE[tag]
 	return FIT[tag]
@@ -245,6 +256,9 @@ static func _to_head(p: Vector3, fit: Dictionary) -> Vector3:
 		# 丸い頭の面は箱の面まで広げる。もう箱の外にある所（つば・ひもの先）は、そのまま
 		k = maxf(1.0, minf(round_r, 1.06) / box_r) if box_r > 0.0001 else 1.0
 		return Vector3(q.x * k * float(fit["a"]), (y * k if q.y > 0.0 else q.y * 2.2) * float(fit["c"]), q.z * k * float(fit["b"]))
+	if q.y < 0.0 and fit.has("drop"):
+		var flare: Vector2 = fit["flare"]
+		return Vector3(q.x * float(fit["a"]) * (1.0 - q.y * flare.x), q.y * float(fit["c"]) * float(fit["drop"]), q.z * float(fit["b"]) * (1.0 - q.y * flare.y))
 	return Vector3(q.x * float(fit["a"]), q.y * float(fit["c"]), q.z * float(fit["b"]))
 
 
