@@ -210,6 +210,24 @@ func show_line(pts: PackedVector3Array, from_s: float = 0.0) -> void:
 	custom_aabb = AABB(lo - Vector3.ONE * 0.1, hi - lo + Vector3.ONE * 0.2)
 
 
+# いま描いている形の、あらい筒 [頂点, 三角形の番号]（この節から見た場所）。
+# メッシュそのものは節の番号しか持っていない（形はシェーダーが作る）ので、形を知りたい所（念力のオーラなど）はこれを使う
+func rough_shape() -> Array:
+	var verts := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for i in points.size():
+		var way := (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]).normalized()
+		var a := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized() * RADIUS
+		var b := way.cross(a)
+		for k in 4:
+			verts.append(points[i] + a * cos(k * PI * 0.5) + b * sin(k * PI * 0.5))
+			if i > 0:
+				var n := i * 4 + k
+				var m := i * 4 + (k + 1) % 4
+				idx.append_array([n - 4, n, m, n - 4, m, m - 4])
+	return [verts, idx]
+
+
 # 筒：y＝節の番号。x＝0、UV.x＝1周のどこか。形はシェーダーが作る
 static func _tube(n: int) -> ArrayMesh:
 	var step := 8

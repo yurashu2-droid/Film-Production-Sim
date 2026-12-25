@@ -54,8 +54,17 @@ func _process(_delta: float) -> void:
 			_links[id] = [pl.held, Psychic.attach(game, prop, {
 				"style": style, "tint": TINTS.get(str(pl.vis.tag), Psychic.TINT),
 				"layers": 1 if IN_FILM else CREW_LAYER, "center": prop.center, "half": prop.half,
+				"with": _riders.bind(prop),
 			})]
 		_links[id][1].hold(_hands(pl, prop), prop.get_global_transform_interpolated() * (prop.hold_grip_local as Vector3))
+
+
+# 一緒に包む物：仕掛けワゴンに掛けてある部品（別の物だが、見た目はワゴンの一部）
+func _riders(prop: Node3D) -> Array:
+	var rack: Node = game.hooks.feature("rig_wagon") if game.get("hooks") != null else null
+	if rack == null or rack.wagon != prop:
+		return []
+	return rack.slots.keys().map(func(pid): return game.props.get(pid)).filter(func(p): return is_instance_valid(p) and not p.absent)
 
 
 func _drop(id: int) -> void:

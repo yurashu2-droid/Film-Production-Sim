@@ -1,7 +1,8 @@
 extends "res://vfx/vfx_base.gd"
 # 念力（サイコキネシス）：手の届かない物を、念でつかんで動かしている間じゅう出す演出。
 # 念力は「見えない力」なので、縄や棘のような物を足さず、力がかかった結果を見せる：
-#   ・つかんだ物の輪郭そのものが、念の膜（オーラ）になって沸く／ゆらぐ。膜は穴のない1枚の面（物の後ろにある）
+#   ・つかんだ物の輪郭そのものが、念の膜（オーラ）になって沸く／ゆらぐ。椅子の脚や台車の取っ手も1本ずつ包む
+#     （物の形の地図 vfx_shape_field.gd を引くので、すき間を大きく埋めたり、何も無い所へ飛び出したりしない）
 #   ・念波：手から物へ向けて弧「）））」が飛び立ち、途中で細って切れる。届いた頃に、物の輪郭から波紋が外へ広がる
 #   ・物のまわりの景色が、波紋に押されてゆがむ
 #   ・手と物に、同じ質感の膜が同じ拍で出る（だれが何を持っているかが分かる）
@@ -28,6 +29,7 @@ extends "res://vfx/vfx_base.gd"
 # 見た目の型（STYLES）：mix 掛け合わせ ／ nenpa 念波（静か）／ yuragi ゆらぎ。膜は、いちばん外のふちより内側を全部塗る（穴を開けない）
 
 const Ribbon := preload("res://vfx/vfx_ribbon.gd")
+const ShapeField := preload("res://vfx/vfx_shape_field.gd")
 const FPS := 12.0                 # ギザギザを描き替える速さ（コマ打ち）。波・ゆらぎ・物への追従は毎フレーム
 const GROW := 0.14                # 最初の弧が手から物へ届くまで（秒）
 const WRAP := 0.3                 # 膜が物を包み終わるまで（弧が届いてから。秒）
@@ -37,6 +39,8 @@ const FAR := 0.7                  # この遠さ（m）で、いつもの濃さ�
 const RING_SEC := 0.75            # 波紋1本の寿命
 const WAVE_GAP := 0.16             # 念波の弧どうしの遅れ（届くまでの時間に対する割合）
 const WAVE_SHOWN := 0.55           # 念波の弧が見えている区間（道のりに対する割合。その先は見えないまま進む）
+const LOOK_SEC := 0.5               # 持っている間、物の形が変わっていないか見直す間隔（箱のふた・カチンコなど）
+const LOOKS := 8                    # 形を作り直すのは、1回つかむ間にここまで（回り続ける部品で作り続けない）
 const OUTLINE_META := &"psychic_outline"
 const DIRS := 14                  # 外形を測る向きの数（軸6＋斜め8）
 
@@ -59,6 +63,7 @@ const STYLES := {
 }
 
 var target: Node3D                # つかんでいる物
+var _with := Callable()             # 一緒に包む物
 var _style: Dictionary = STYLES["mix"]
 var _layers := 1
 var _tint := Vector3(0.5, 0.3, 1.0)
@@ -66,6 +71,11 @@ var _center_local := Vector3.ZERO     # 物の外形の箱（物のローカル�
 var _half := Vector3.ONE * 0.3
 var _size := 1.0                      # 物の大きさに合わせた倍率
 var _aura: MeshInstance3D             # 物の膜
+var _field: RefCounted                # いま描いている、物の形の地図（vfx_shape_field.gd）
+var _next_field: RefCounted           # 裏で作っている地図（できたら _field になる）
+var _look_at := LOOK_SEC              # 次に形を見直す時刻
+var _looks := 0
+var _shown_at := -1.0                 # 膜を出し始めた時刻（弧が届き、地図ができてから）
 var _hand_auras: Array[MeshInstance3D] = []
 var _thread: MeshInstance3D
 var _pulses: Array = []               # 飛んでいる念波：[弧の帯3本, 生まれた時刻, 届くまでの秒, 向き, 開き, 回る速さ, 波紋を出したか]
@@ -92,7 +102,8 @@ var _rng := RandomNumberGenerator.new()
 
 # prop の見た目（その下の MeshInstance3D）に念力をまとわせる。毎コマ hold() で手とつかんだ点を渡し、離したら release()。
 # opts：style（STYLES の名前）／tint（Color。念の色）／layers（描画の層。制作班だけに見せるなら 1 << 11）／
-#       center・half（物の外形の箱。物のローカル。省くとメッシュから測る）
+#       center・half（物の外形の箱。物のローカル。省くとメッシュから測る）／
+#       with（一緒に包む物を返す Callable。ワゴンに掛けた部品など、物の子ではないが一体に見える物）
 static func attach(parent: Node, prop: Node3D, opts: Dictionary = {}) -> Node3D:
 	var fx: Node3D = new()
 	parent.add_child(fx)
@@ -111,16 +122,16 @@ func start(prop: Node3D, opts: Dictionary) -> void:
 	var top := maxf(maxf(tint.r, tint.g), maxf(tint.b, 0.001))
 	_tint = Vector3(tint.r, tint.g, tint.b) / top
 	_rng.seed = hash(prop.get_instance_id())
-	var sources: Array = []
-	_collect(prop, sources)
-	var outline := _outline_points(sources)
+	_with = opts.get("with", Callable())
+	var sources := _sources()
 	if opts.has("center") and opts.has("half"):
 		_center_local = opts["center"]
 		_half = opts["half"]
 	else:
 		_measure(sources)
 	_size = clampf((prop.global_basis * _half).length() / 0.45, 0.6, 1.5)
-	_aura = _build_aura(outline, false)
+	_next_field = ShapeField.of(prop, sources)
+	_aura = _build_aura(PackedVector3Array(), false)
 	for i in 2:
 		_hand_auras.append(_build_aura(PackedVector3Array([Vector3.ZERO]), true))
 	_build_thread()
@@ -143,6 +154,16 @@ func release() -> void:
 
 func holding() -> bool:
 	return _released < 0.0
+
+
+# 膜で包む見た目の部品（MeshInstance3D）
+func _sources() -> Array:
+	var out: Array = []
+	_collect(target, out)
+	if _with.is_valid():
+		for rider: Node3D in _with.call():
+			_collect(rider, out)
+	return out
 
 
 func _collect(node: Node, out: Array) -> void:
@@ -210,29 +231,7 @@ static func _mesh_extremes(mesh: Mesh) -> PackedVector3Array:
 	return best
 
 
-# 物の外形を表す点（物のローカル。16 個まで）。部品ごとの点を合わせて、もう一度いちばん外の点を選ぶ
-func _outline_points(sources: Array) -> PackedVector3Array:
-	var to_local := target.global_transform.affine_inverse()
-	var all := PackedVector3Array()
-	for src: MeshInstance3D in sources:
-		var part: Transform3D = to_local * src.global_transform
-		for p: Vector3 in _mesh_extremes(src.mesh):
-			all.append(part * p)
-	var out := PackedVector3Array()
-	if all.is_empty():
-		return out
-	for d in DIRS:
-		var dir := _dir(d)
-		var pick := all[0]
-		for p: Vector3 in all:
-			if p.dot(dir) > pick.dot(dir):
-				pick = p
-		if not out.has(pick):
-			out.append(pick)
-	return out
-
-
-# 膜の板を1枚作る。outline＝外形を表す点。hand＝手のまわりの小さな膜か
+# 膜の板を1枚作る。hand＝手のまわりの小さな膜か（outline＝その中心の点）
 func _build_aura(outline: PackedVector3Array, hand: bool) -> MeshInstance3D:
 	var a: Array = _style["aura"]
 	var pts := PackedVector3Array()
@@ -240,15 +239,19 @@ func _build_aura(outline: PackedVector3Array, hand: bool) -> MeshInstance3D:
 	for i in 16:
 		pts[i] = outline[mini(i, outline.size() - 1)] if not outline.is_empty() else Vector3.ZERO
 	var k := 0.5 if hand else _size
-	var m: ShaderMaterial = Lib.material("psychic_aura", {
-		"noise_tex": Lib.noise("soft"), "pts": pts, "pt_count": clampi(outline.size(), 1, 16),
-		"pad": 0.055 if hand else 0.0, "band": float(a[0]) * (0.7 if hand else 1.0), "amp": float(a[1]) * k,
+	# 物は、形の地図を引く膜（psychic_shell）。手は、点のまわりの丸い膜（psychic_aura）
+	var m: ShaderMaterial = Lib.material("psychic_aura" if hand else "psychic_shell", {
+		"noise_tex": Lib.noise("soft"), "band": float(a[0]) * (0.7 if hand else 1.0), "amp": float(a[1]) * k,
 		"jag": a[2], "teeth": float(a[3]) * (2.2 if hand else 1.0 / _size), "rise": a[4], "split": float(a[5]) * (0.6 if hand else 1.0),
 		"haze": a[6], "haze_reach": 0.26 * k, "ring_gain": a[7], "ring_reach": float(a[8]) * (0.4 if hand else _size),
 		"ring_width": 0.014 * (0.7 if hand else 1.0), "warp": a[9],
 		"color": _shade(0.0, 0.95), "color_core": _shade(0.6, 1.25), "opacity": 0.0,
 		"color_a": Vector3(1.0, 0.35, 0.8), "color_b": Vector3(0.3, 0.85, 1.0),
 	})
+	if hand:
+		m.set_shader_parameter("pts", pts)
+		m.set_shader_parameter("pt_count", clampi(outline.size(), 1, 16))
+		m.set_shader_parameter("pad", 0.055)
 	m.render_priority = 0 if hand else 1
 	var quad := MeshInstance3D.new()
 	quad.mesh = Lib.quad()
@@ -428,25 +431,46 @@ func _send_pulses(hand: Vector3, center: Vector3, radius: float, delta: float, g
 			param(arc, "phase", age * 0.8)
 
 
+# 物の形の地図：できていたら膜に渡す。持っている間に形が変わったら（箱のふたなど）、作り直して差し替える
+func _look() -> void:
+	if _next_field == null and age >= _look_at and _looks < LOOKS and _released < 0.0:
+		_look_at = age + LOOK_SEC
+		var field: RefCounted = ShapeField.of(target, _sources())
+		if field != null and field != _field:
+			_next_field = field
+			_looks += 1
+	if _next_field == null or not _next_field.ready():
+		return
+	_field = _next_field
+	_next_field = null
+	var m := _aura.material_override as ShaderMaterial
+	m.set_shader_parameter("field", _field.texture)
+	m.set_shader_parameter("field_from", _field.from)
+	m.set_shader_parameter("field_cell", _field.cell)
+	m.set_shader_parameter("field_count", Vector3(_field.count))
+	m.set_shader_parameter("box_from", _field.box.position)
+	m.set_shader_parameter("box_to", _field.box.end)
+
+
 # 物の膜
 func _place_object(xf: Transform3D, center: Vector3, radius: float, gone: float) -> void:
 	var a: Array = _style["aura"]
-	# 板の余白：遠くの物は帯と波紋を太く描く（シェーダー側。2.2 倍まで）ので、その分まで取る
+	# 膜がいちばん遠くまで届く長さ：遠くの物は帯と波紋を太く描く（シェーダー側。2.2 倍まで）ので、その分まで見込む
 	var reach_m := (float(a[1]) * _size * 2.6 + float(a[8]) * _size) * 2.2 + 0.15
 	var gain := _reach * lerpf(0.75, 1.0, _activity)
 	# 包む：つかんだ点から外へ。抜ける：つかんだ点の側から外へ
 	var span := radius * 2.0 + reach_m + 0.3
-	var reveal := lerpf(0.0, span, ease_out(clampf((age - GROW) / WRAP, 0.0, 1.0)))
+	_look()
+	if _shown_at < 0.0 and _field != null and age >= GROW:
+		_shown_at = age
+	var reveal := lerpf(0.0, span, ease_out(clampf((age - _shown_at) / WRAP, 0.0, 1.0)))
 	var drain := lerpf(-0.3, span, clampf((gone - 0.06) / 0.24, 0.0, 1.0)) if gone >= 0.0 else -1.0
-	_aura.visible = _reach > 0.01 and age >= GROW
+	_aura.visible = _reach > 0.01 and _shown_at >= 0.0
 	_aura.global_position = center
 	var m := _aura.material_override as ShaderMaterial
 	m.set_shader_parameter("body", xf)
 	m.set_shader_parameter("center", center)
-	m.set_shader_parameter("extent", radius + reach_m)
-	m.set_shader_parameter("back", radius + 0.05)
-	# 輪郭の外にはみ出す部分は、物の手前側の奥行きで比べる：壁や床にくっつけても隠れない（手のオーラは、手を隠さないよう後ろのまま）
-	m.set_shader_parameter("front", radius)
+	m.set_shader_parameter("radius", radius)
 	m.set_shader_parameter("grip", _grip)
 	m.set_shader_parameter("reveal", reveal)
 	m.set_shader_parameter("drain", drain)
