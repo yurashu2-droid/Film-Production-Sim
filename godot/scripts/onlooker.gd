@@ -648,6 +648,10 @@ func _pose(dt: float) -> void:
 	var s := clampf(_sit.x, -0.25, 1.08)
 	var s01 := clampf(s, 0.0, 1.0)
 	var dr := _droop.x
+	# 座って見ている間：左右にゆっくり揺れる。頭は、体より少し遅れる（人ごとに拍がちがう）
+	var rock_t := TAU * (_now + _phase) / (_breath * 1.15)
+	var rock := sin(rock_t) * s01 * (1.0 - clampf(db, 0.0, 1.0))
+	var rock_late := sin(rock_t - 0.8) * s01 * (1.0 - clampf(db, 0.0, 1.0))
 	# --- 息：吸うのは速く、吐くのはゆっくり
 	var b := fposmod((_now + _phase) / _breath, 1.0)
 	var air := 0.5 - 0.5 * cos(PI * b / 0.4) if b < 0.4 else 0.5 + 0.5 * cos(PI * (b - 0.4) / 0.6)
@@ -698,7 +702,7 @@ func _pose(dt: float) -> void:
 	hips.basis = Basis.from_euler(Vector3(
 		0.32 * ln * (1.0 - 0.6 * s01) + 0.06 * dr - 0.12 * s01 + 0.10 * crouch + 0.4 * _push.x,
 		-0.20 * sin(ph) * gait,
-		_sway.x * 0.045 * still * (1.0 - s01) + 0.06 * sin(ph) * gait * (1.0 - _run)))
+		_sway.x * 0.045 * still * (1.0 - s01) + 0.06 * sin(ph) * gait * (1.0 - _run) + 0.045 * rock))
 	# --- 背中
 	var peek := _peek.x * ln * (0.7 + 0.3 * still)
 	var pt := 0.0
@@ -714,7 +718,7 @@ func _pose(dt: float) -> void:
 	var chest := hips * Transform3D(Basis.from_euler(Vector3(
 		_spine.x,
 		0.24 * sin(ph) * gait + pt_yaw + 0.10 * db * _side,
-		-_sway.x * 0.05 * still + 0.13 * peek + 0.11 * _side * db)), Vector3(0, float(_d.waist) - hip, 0))
+		-_sway.x * 0.05 * still + 0.13 * peek + 0.11 * _side * db + 0.055 * rock)), Vector3(0, float(_d.waist) - hip, 0))
 	# --- 頭：前のめりでも、顔は画面のほうを向いたまま。曲がり角では、頭が先に向く
 	var head := Transform3D(Basis.IDENTITY, chest * Vector3(0, float(_d.neck) - float(_d.waist), 0.075 * lh + 0.03 * dr))
 	var look_pitch := 0.0
@@ -728,7 +732,7 @@ func _pose(dt: float) -> void:
 		look_yaw = clampf(wrapf(atan2(ahead.x, ahead.z) - _yaw, -PI, PI), -0.8, 0.8)
 	_nod = _spring(_nod, look_pitch * live + 0.10 * lh - 0.10 * db + 1.18 * dr - 0.46 * reach_up + 0.10 * crouch - 0.16 * hands_up + 0.05 * sin(2.0 * ph - 1.2) * gait, 2.7 * q, 0.48, dt)
 	_turn = _spring(_turn, look_yaw * live * 0.9 + _look.x * still * live + pt_yaw * 0.7 - 0.10 * dh * _side, 2.0 * q, 0.70, dt)
-	_tilt = _spring(_tilt, -_side * 0.60 * dh + 0.20 * peek + 0.05 * _sway.x * still + 0.05 * sin(ph - 0.9) * gait + 0.12 * dr * _side, 2.2 * q, 0.55, dt)
+	_tilt = _spring(_tilt, -_side * 0.60 * dh + 0.20 * peek + 0.05 * _sway.x * still + 0.05 * sin(ph - 0.9) * gait + 0.12 * dr * _side + 0.07 * rock_late, 2.2 * q, 0.55, dt)
 	head.basis = Basis(Vector3.UP, _turn.x) * Basis(Vector3.RIGHT, _nod.x) * Basis(Vector3(0, 0, 1), _tilt.x)
 	_sk.set_bone_pose(HIPS, hips)
 	_sk.set_bone_pose(CHEST, chest)

@@ -598,7 +598,7 @@ func _apply(data: Dictionary) -> void:
 		var node: Node3D = people[i]["node"]
 		if i < sit and not bool(people[i]["sit"]):
 			people[i]["sit"] = true
-			_soon(0.25 + 0.18 * float(i % 5) + randf_range(0.0, 0.12), func() -> void:
+			_soon(0.2 + 0.32 * float(i % 4) + randf_range(0.0, 0.12), func() -> void:
 				if is_instance_valid(node):
 					node.seated = true)
 		node.lean = clampf(0.15 + 0.22 * float(int(data["stand"])), 0.0, 1.0) * (0.6 if i < sit else 1.0)
