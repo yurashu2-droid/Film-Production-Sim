@@ -280,6 +280,7 @@ func camera_memo(slot: int, restore: bool) -> void:
 		camera.cam_yaw = wrapf(memo.yaw - camera.global_rotation.y, -PI, PI)
 		camera.cam_pitch = memo.pitch
 		camera.fov = memo.fov
+		camera.slow = true          # ゆっくり移る（film_camera.gd の DRAG_MEMO）
 		camera.aim(0.0, 0.0, 0.0)
 		aimed(who, camera)
 	else:

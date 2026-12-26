@@ -925,9 +925,11 @@ func ev(n: String, a: Array) -> void:
 		if players.has(a[0]):
 			CrewSkills.Reactions.ensure(players[a[0]].vis)
 			players[a[0]].start_performance(a[1])
+		hooks.run("hook_core_event", [n, a])
 	elif n == "stage_fx":
 		if performance != null:
 			performance.show_effect(a)
+		hooks.run("hook_core_event", [n, a])
 	elif n == "stash":
 		if production:
 			production.apply_stash(a[0])
@@ -1272,6 +1274,9 @@ func _take_or_cut(who: int) -> void:
 			ev.rpc_id(who, "toast", ["まだ途中（%d / %d カット）。ここで終えるなら、もう一度 %s" % [got.count(true), got.size(), Keybinds.label("cut")], 1])
 			host_ev("guide_say", ["カットは、まだです。全部で%dカットあります。\n止まっている間に用意して、台本のそばで 1" % got.size(), "raw"])
 			return
+	# 撮れても止まらない依頼：T・カチンコは「カット → 場転」（production_beats.gd の host_cut）
+	if state == S.TAKE and beats != null and beats.host_cut(who):
+		return
 	super._take_or_cut(who)
 
 

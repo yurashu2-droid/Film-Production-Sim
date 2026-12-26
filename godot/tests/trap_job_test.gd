@@ -116,11 +116,11 @@ func run() -> void:
 			moved += 0.02
 		await physics_frame
 	check(beats.lit[0], "カメラを動かしながら歩く二人を映すと、場面1が撮れる（動かした %.2f m・理由：%s）" % [moved, beats._top_reason(0)])
-	for i in 200:
-		if beats.holding:
-			break
-		await physics_frame
-	check(beats.holding and beats.next_scene == 1, "撮れたら、フィルムが止まる（場転）")
+	await frames(200)
+	check(beats.keeps_rolling() and not beats.holding and beats.scene == 0, "撮れても、フィルムは回り続ける")
+	game.h_take()
+	await frames(3)
+	check(game.state == S.TAKE and beats.holding and beats.next_scene == 1, "T（カット）で、フィルムが止まる（場転）")
 	# 場転の間の導火線の変化も、見返しの記録に残る（bomb_kit.gd）
 	var rec_before: int = (game._rec_events as Array).size()
 	game.bomb_kit._broadcast(true)

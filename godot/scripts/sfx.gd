@@ -13,7 +13,8 @@ const SAMPLE_NAMES := ["pickup", "drop", "thump", "load", "fix", "unfix", "gate"
 	"ui_select", "ui_open", "ui_back", "wind", "fuse", "applause", "phone_ring", "step", "land", "whoosh", "whoosh_soft",
 	"ui_hover", "ui_press", "robot_tire", "robot_motor", "robot_land", "menu_open", "menu_close",
 	"explosion_big", "explosion_huge",
-	"rig_ding1", "rig_ding2", "rig_ding3", "rig_ding4", "rig_ding5", "rig_ding6", "rig_tick", "rig_wind", "rig_punch", "rig_lever", "rig_rewind", "rig_horn"]
+	"rig_ding1", "rig_ding2", "rig_ding3", "rig_ding4", "rig_ding5", "rig_ding6", "rig_tick", "rig_wind", "rig_punch", "rig_lever", "rig_rewind", "rig_horn",
+	"crowd_oh", "crowd_hm", "crowd_aww"]
 const MAX_TAKES := 6
 # UVI の音色で作った曲（tools/bgm/bgm.py → godot/tools/build_music.gd）。UVI の利用条件で、音そのものの再配布はできないので
 # 公開リポジトリには無い（.gitignore 済み）。無い環境では、その曲は鳴らない（合成音の曲だけになる）
@@ -26,7 +27,8 @@ const GameSettings := preload("res://scripts/game_settings.gd")
 # 仕掛けの音（features/contraptions.gd・rig_run.gd）は UVI の音色で作ってあるので、公開リポジトリには無い
 const ALIASES := {"explosion_big": "explosion", "explosion_huge": "explosion",
 	"rig_ding1": "ui_select", "rig_ding2": "ui_select", "rig_ding3": "ui_select", "rig_ding4": "ui_select", "rig_ding5": "ui_select", "rig_ding6": "ui_select",
-	"rig_tick": "ui_hover", "rig_wind": "unfix", "rig_punch": "whoosh", "rig_lever": "gate", "rig_rewind": "whoosh_soft", "rig_horn": "cue"}
+	"rig_tick": "ui_hover", "rig_wind": "unfix", "rig_punch": "whoosh", "rig_lever": "gate", "rig_rewind": "whoosh_soft", "rig_horn": "cue",
+	"crowd_oh": "ui_select", "crowd_hm": "ui_hover", "crowd_aww": "ui_back"}      # 野次馬の声（features/onlookers.gd）。声の素材は CapCut の読み上げなので、公開リポジトリには無い
 # 合図や画面の音は、高さを変えると違う音に聞こえるので変えない
 const FIXED_PITCH := ["countdown", "countdown_go", "success_fanfare", "ui_ok", "ui_fail", "cue", "engine", "ui_select", "ui_open", "ui_back", "ui_hover", "ui_press", "menu_open", "menu_close",
 	"rig_ding1", "rig_ding2", "rig_ding3", "rig_ding4", "rig_ding5", "rig_ding6"]

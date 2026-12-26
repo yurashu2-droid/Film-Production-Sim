@@ -545,7 +545,7 @@ func test_good_take() -> void:
 	# 2：カメラを振って、怪獣を見せる
 	aim(AIM_WIDE, FOV_WIDE)
 	game.operator_click()
-	await frames(150)
+	await frames(195)          # 首振りにねばりがある（film_camera.gd）ので、向きが着くまでの分を足す
 	check(beats.lit[1] and lamps() == [true, true, false, false, false], "scene 2: panning reveals the monster towering over the city (why=%s)" % why(1))
 	# 3：導火線が燃え尽きる前に、次の場面へ
 	game.operator_click()
@@ -575,7 +575,7 @@ func test_good_take() -> void:
 	check(not beats.lit[4] and "寄りが足りない" in why(4), "scene 5 is not taken in the wide shot (why=%s)" % why(4))
 	var before_zoom: float = film.film_frac
 	aim(AIM_CLOSE, FOV_CLOSE)
-	await frames(130)
+	await frames(185)
 	dump("scene 5, close")
 	check(beats.lit[4] and lamps() == [true, true, true, true, true], "zooming in takes scene 5: all five lamps are lit (why=%s)" % why(4))
 	check(film.film_frac < before_zoom and film.film_frac < 0.9 and film.reel_fill(0) < 1.0 and film.reel_fill(1) > film.REEL_EMPTY and game.camera_switcher.monitor.ticks_left < 18,
@@ -637,7 +637,7 @@ func test_wrong_ways() -> void:
 	check(beats.lit[0], "and the second walk, with the monster out of the picture, is taken (why=%s)" % why(0))
 	aim(AIM_WIDE, FOV_WIDE)
 	game.operator_click()
-	await frames(150)
+	await frames(195)
 	check(beats.lit[1], "scene 2 is taken")
 	# 3：火薬が少なすぎると、街が倒れない
 	game.operator_click()

@@ -784,9 +784,16 @@ func build_tally() -> Array:
 		out.append(["%s　%s" % [title, "撮れた" if bool(passed[i]) else "撮れていない"], 250 if bool(passed[i]) else 0, false, "scene:%d" % i if bool(passed[i]) else "tail"])
 	if not passed.is_empty() and not false in passed:
 		out.append(["全部の場面がそろった", int(flow.job().get("fee_all", 300)), false, "all"])
+	var crowd_i := 0
 	for line: String in flow.last_flubs:
 		var kind := "tail"
-		if line.contains("秒出演"):
+		if line.begins_with("野次馬"):
+			var crowd: Node = game.hooks.feature("onlookers")          # その場面のコマ（features/onlookers.gd の行は、撮れた場面の順）。括弧の中に「爆発」が入るので、先に見る
+			var seats: Array = crowd.rows(clampi(int(game.selected), 0, maxi(0, takes.size() - 1))) if crowd != null else []
+			if crowd_i < seats.size():
+				kind = "scene:%d" % int(seats[crowd_i][0])
+			crowd_i += 1
+		elif line.contains("秒出演"):
 			kind = "cameo:%s" % line.get_slice("が", 0)       # 映り込んだ人：その人が映ったコマ（production_notes.gd の observations）
 		elif line.contains("爆発") or line.contains("迫力"):
 			kind = "burst"
@@ -960,6 +967,15 @@ func _frame(tex: Variant, mark: String) -> Control:
 		pic.size = FRAME_SIZE
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		box.add_child(pic)
+		if mark.begins_with("shot:"):
+			# カメラの演出が決まったコマ：撮り方の名前（追う・引いて見せる・切り替える）
+			var tag := UI.label(mark.trim_prefix("shot:"), 17, UI.INK, "bold")
+			var strip := PanelContainer.new()
+			strip.add_theme_stylebox_override("panel", UI.box(UI.TAPE, Color(0, 0, 0, 0), 0, 2, 8, 2))
+			strip.position = Vector2(8, 8)
+			strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			strip.add_child(tag)
+			box.add_child(strip)
 	else:
 		# 頭のコマの題名：かっこの補足（「（ネット用・30秒）」など）は外す。コマの幅に収まらず、途中で折れていた
 		var title := str(game.film_title()).get_slice("（", 0)

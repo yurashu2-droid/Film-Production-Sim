@@ -19,9 +19,22 @@ const PropShapes := preload("res://scripts/prop_shapes.gd")
 # ここは、残りの値を持つだけ（production_beats.gd が毎コマ入れる）。残りわずかの時は、録画灯がせわしなく点滅する
 const REEL_EMPTY := 0.33          # 前の小窓の決まりの名残（reel_fill の一番小さい値。確認が使う）
 
+# ねばり：首振り・上下・ズームは、動き出しと止まりがゆるむ（映画の三脚の、油の入った雲台）。
+#   cam_yaw・cam_pitch・fov は「ねらい」（操作・通信・録画・構図メモは、これを読み書きする）。
+#   映る向きは、ねらいを追いかける別の値（_shown）。録画に残るのはねらいなので、見返しでも同じように、1回だけねばる
+const DRAG := 12.0                # 三脚なし：追いつく速さ（大きいほど、すぐ追いつく）
+const DRAG_TRIPOD := 7.5          # 三脚：もっとゆっくり、なめらか
+const DRAG_MEMO := 3.0            # 覚えた構図へ戻す時：1.5秒ほどかけて移る（そのまま、一つのカメラの動きになる）
+const CART_EASE := 6.0            # 台車に載せて走らせる時の、動き出しと止まり
+
 var cam_yaw := 0.0
 var cam_pitch := 0.0
 var fov := 52.0
+var slow := false                 # 構図メモで移っている途中（手で動かすと、ふつうのねばりに戻る）
+var _shown := Vector3(0.0, 0.0, 52.0)       # いま映っている 首振り・上下・画角
+var _shown_v := Vector3.ZERO
+var _snap := 2                    # あとこのコマ数は、ねばらずに合わせる（置いた直後・見返しの頭）
+var _state_was := -1
 var operator := 0
 var dolly := Vector3.ZERO     # 操作者からの移動入力（ワールド方向、長さ0..1）
 
@@ -118,6 +131,41 @@ func aim(dyaw: float, dpitch: float, dfov: float) -> void:
 	cam_yaw = wrapf(cam_yaw + dyaw, -PI, PI)
 	cam_pitch = clampf(cam_pitch + dpitch, -1.0, 1.0)
 	fov = clampf(fov + dfov, FOV_MIN, FOV_MAX)
+	if dyaw != 0.0 or dpitch != 0.0 or dfov != 0.0:
+		slow = false
+
+
+# 映る向きを、ねらいにぴたりと合わせる（ねばらせない）
+func settle() -> void:
+	_shown = Vector3(cam_yaw, cam_pitch, fov)
+	_shown_v = Vector3.ZERO
+	slow = false
+
+
+# ねばりがあるのは、だれかが操作している間・本番・見返しだけ。準備中に置き直した時などは、すぐその向きになる
+func _ease(delta: float) -> void:
+	var state: int = int(game.state) if game != null else -1
+	if state != _state_was:
+		_state_was = state
+		_snap = 2
+	var live: bool = operator != 0 or (game != null and state in [game.S.TAKE, game.S.REPLAY])
+	if _snap > 0 or not live:
+		if operator == 0:
+			settle()
+		_snap = maxi(_snap - 1, 0)
+		if operator == 0:
+			return
+	var rate := DRAG_MEMO if slow else (DRAG_TRIPOD if tripod else DRAG)
+	var goal := Vector3(cam_yaw, cam_pitch, fov)
+	var off := _shown - goal
+	off.x = wrapf(off.x, -PI, PI)         # 近いほうへ回る
+	# 行き過ぎずに追いつく動き（臨界減衰）。コマの長さが変わっても、同じ動きになる
+	var push := (_shown_v + off * rate) * delta
+	var fade := exp(-rate * delta)
+	_shown_v = (_shown_v - push * rate) * fade
+	_shown = goal + (off + push) * fade
+	if slow and ((off + push) * fade).length() < 0.004:
+		slow = false
 
 
 func shoot_dir() -> Vector3:
@@ -147,26 +195,28 @@ func _show_film(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	pan_node.rotation.y = cam_yaw
-	tilt_node.rotation.x = -cam_pitch
+	_ease(delta)
+	pan_node.rotation.y = _shown.x
+	tilt_node.rotation.x = -_shown.y
 	view_cam.global_transform = lens.global_transform
-	view_cam.fov = fov
+	view_cam.fov = _shown.z
 	_show_film(delta)
 
 
-func _host_tick(_delta: float) -> void:
+func _host_tick(delta: float) -> void:
 	if operator == 0 or rider_of == 0:
 		return
 	var cart: RigidBody3D = game.props.get(rider_of)
 	if cart and cart.holder == 0 and not cart.fixed:
 		var v := dolly * 2.2
-		cart.linear_velocity.x = v.x
-		cart.linear_velocity.z = v.z
+		var k := 1.0 - exp(-CART_EASE * delta)
+		cart.linear_velocity.x = lerpf(cart.linear_velocity.x, v.x, k)
+		cart.linear_velocity.z = lerpf(cart.linear_velocity.z, v.z, k)
 		cart.sleeping = false
 
 
 func get_state() -> Array:
-	return [global_position, Quaternion(global_basis.orthonormalized()), fixed, cam_yaw, cam_pitch, fov]
+	return [global_position, Quaternion(global_basis.orthonormalized()), fixed, cam_yaw, cam_pitch, fov, slow]
 
 
 func _apply_extra(s: Array) -> void:
@@ -175,6 +225,7 @@ func _apply_extra(s: Array) -> void:
 	cam_yaw = s[3]
 	cam_pitch = s[4]
 	fov = s[5]
+	slow = s.size() >= 7 and bool(s[6])
 
 
 # 三脚に載せる・外す（全員の画面で同じに呼ぶ）。外すと、三脚の部品を隠し、カメラ本体を床まで下げて、当たり判定を本体の箱にする。

@@ -138,6 +138,9 @@ const ROLL_MIN := 0.55            # 一人ずつ寄り：その人の身長が�
 var _entered: Array = []          # 本番で、その場面へ進んだか
 var _clock := 0.0                 # ホストの物理コマで数えた時計（続けて押した合図の間をはかる）
 var _step_at := -10.0
+const END_ASK := 4.0              # 場転の間の T：この秒数のうちに、もう一度押すと、テイクが終わる
+var _end_asked := -100.0
+var entered := 0                  # 場面に入った回数（「もう一度」も数える。features/onlookers.gd が、やり直しの合図に見る）
 var _boom_in := -1.0
 var _crew_t := -100.0             # 班の誰かが、最後に映っていた時刻
 var _city_seen := {}              # 街役の物が、最後に映っていた時刻（物のID → 時刻）
@@ -438,6 +441,33 @@ func cut_mode() -> bool:
 	return active() and Scripts.cuts(flow.chosen_job)
 
 
+# 撮れても止まらない依頼か（カットは、T・カチンコ・台本の 1 で、人がかける）
+func keeps_rolling() -> bool:
+	return active() and Scripts.rolls(flow.chosen_job)
+
+
+func _all_lit() -> bool:
+	return not lit.is_empty() and not false in lit
+
+
+# T・カチンコ（ホスト。止まらない依頼の本番だけ。だれでもかけられる）：回っていれば、カットして場転へ。
+# 全部の場面が撮れたあとのカットと、場転の間に続けて2回押した時は、false を返す（＝テイクが終わる）
+func host_cut(who: int) -> bool:
+	if not keeps_rolling() or game.state != game.S.TAKE or scene < 0:
+		return false
+	if holding:
+		if _clock - _end_asked < END_ASK:
+			return false
+		_end_asked = _clock
+		_tell(who, "ここでテイクを終えるなら、もう一度（続きは、台本を読める人が 1 で回す）", false)
+		return true
+	if _all_lit():
+		return false
+	_end_asked = -100.0
+	_start_hold(scene + 1 if bool(lit[scene]) and scene < lit.size() - 1 else scene)
+	return true
+
+
 func _falses(count: int) -> Array:
 	var out: Array = []
 	out.resize(count)
@@ -592,6 +622,8 @@ func host_step(who: int, n: int) -> void:
 	if cut_mode() and game.state == S.TAKE:
 		if holding:
 			_action()
+		elif n == 1 and keeps_rolling() and _all_lit():
+			game._cut()          # 最後の場面も撮れている：これで、テイクが終わる
 		elif n == 1 and scene >= 0:
 			var ahead: bool = scene < lit.size() and bool(lit[scene]) and scene < count - 1
 			_start_hold(scene + 1 if ahead else scene)
@@ -647,6 +679,7 @@ func _targets(b: Dictionary) -> Array:
 func _enter(i: int, again: bool) -> void:
 	var b: Dictionary = list()[i]
 	scene = i
+	entered += 1
 	rehearsal = game.state == game.S.PREP
 	var targets := _targets(b)
 	var faces: Array = b.get("face", ["neutral", "neutral"])
@@ -890,7 +923,7 @@ func _met(i: int) -> void:
 	lit[i] = true
 	met_at[i] = float(game.judge.t)
 	game.host_condition_met(i)
-	if cut_mode() and i == scene and i < list().size() - 1:
+	if cut_mode() and not keeps_rolling() and i == scene and i < list().size() - 1:
 		_hold_in = CUT_TAIL
 	_broadcast()
 
@@ -1821,6 +1854,8 @@ func hook_take_start() -> void:
 		_broadcast()
 		if cut_mode():
 			_enter(0, false)
+		if keeps_rolling():
+			game._auto_cut = INF          # 全部撮れても、3秒後に自動では終わらない（main.gd の _auto_cut）
 
 
 func hook_take_cut() -> void:

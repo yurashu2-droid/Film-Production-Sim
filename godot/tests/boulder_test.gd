@@ -64,7 +64,11 @@ func shot(name: String, only := -1) -> void:
 	cam.queue_free()
 
 
+# 大岩の依頼は、撮れても止まらない（"rolls"）：T でカットをかけて、場転にする
 func until_holding() -> void:
+	if beats.keeps_rolling() and not beats.holding:
+		await frames(30)
+		game.h_take()
 	for i in 300:
 		if beats.holding:
 			return

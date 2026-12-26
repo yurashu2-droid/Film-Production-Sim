@@ -167,7 +167,8 @@ const SCRIPTS := [
 			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
 	# 9 転がる大岩・予告編（ベレー帽先生の新作。冒険映画の有名な冒頭のパロディ。4カット：
 	#   忍び足で奥へ（カメラも動く）→ 秘宝をすり替えると罠が作動（上から落ちる）→ 大岩に追われて逃げる → 間一髪、穴に飛び込んで大岩をよける）
-	{"cuts": true, "scenes": [
+	# "rolls"：撮れても、録画が止まらない。だれかがカットをかけるまで回る（「ばれる前に、カット！」の試作。features/onlookers.gd）
+	{"cuts": true, "rolls": true, "scenes": [
 		{"dir": "【遺跡の奥】探検家の二人が、忍び足で奥へ。カメラは二人と一緒に進む。",
 			"lines": [["A", "この奥に、黄金の像がある"], ["B", "どこかで見た話ですね"], ["A", "気のせいだ"]],
 			"memo": "歩く二人を映したまま、カメラを動かす（台車に載せる・手で押す・引かせる）。押す人は映さない"},
@@ -592,3 +593,8 @@ static func cuts(index: int) -> bool:
 	if index < 0 or index >= SCRIPTS.size():
 		return false
 	return bool(SCRIPTS[index].get("cuts", false))
+
+
+# その台本は、場面が撮れても録画を止めないか（カットは、人がかける。cuts の台本だけ）
+static func rolls(index: int) -> bool:
+	return cuts(index) and bool(SCRIPTS[index].get("rolls", false))
