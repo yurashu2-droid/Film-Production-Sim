@@ -536,6 +536,10 @@ func hook_take_start() -> void:
 	game._rec_events.append([0.0, "harness", [worn.duplicate()]])
 
 
+func hook_take_resume() -> void:
+	game._rec_events.append([float(game.take_t), "harness", [worn.duplicate()]])
+
+
 func hook_retake() -> void:
 	if Net.is_host():
 		_apply(_before_take)

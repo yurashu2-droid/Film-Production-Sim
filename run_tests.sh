@@ -239,6 +239,7 @@ script_case panel-dolly 120 'PANEL_DOLLY_TEST_OK' panel_dolly_test.gd --fixed-fp
 script_case trap-job 150 'TRAP_TEST_OK' trap_job_test.gd --fixed-fps 60
 script_case boulder 170 'BOULDER_TEST_OK' boulder_test.gd --fixed-fps 60
 script_case onlookers 170 'ONLOOKERS_TEST_OK' onlookers_test.gd --fixed-fps 60
+script_case tape-cam 170 'TAPE_CAM_TEST_OK' tape_cam_test.gd --fixed-fps 60
 script_case parody-home-alone-test 200 'HOMEALONE_TEST_OK' parody_home_alone_test.gd --fixed-fps 60
 script_case parody-moon-test 200 'MOONBIKE_TEST_OK' parody_moon_test.gd --fixed-fps 60
 script_case parody-ship-test 200 'SHIP_TEST_OK' parody_ship_test.gd --fixed-fps 60
@@ -277,6 +278,9 @@ run_pair cuts-net 160 'CUTS_NET_TEST_OK' 'CUTS_NET_TEST_OK'
 PAIR_HOST=(res://tests/onlookers_net_test.tscn -- --onlookers-net-test-host)
 PAIR_CLIENT=(res://tests/onlookers_net_test.tscn -- --onlookers-net-test-client)
 run_pair onlookers-net 100 'ONLOOKERS_NET_TEST_OK' 'ONLOOKERS_NET_TEST_OK'
+PAIR_HOST=(res://tests/tape_cam_net_test.tscn -- --tape-cam-net-test-host)
+PAIR_CLIENT=(res://tests/tape_cam_net_test.tscn -- --tape-cam-net-test-client)
+run_pair tape-cam-net 100 'TAPE_CAM_NET_TEST_OK' 'TAPE_CAM_NET_TEST_OK'
 PAIR_HOST=(res://tests/rope_grab_net_test.tscn -- --rope-grab-net-test-host)
 PAIR_CLIENT=(res://tests/rope_grab_net_test.tscn -- --rope-grab-net-test-client)
 run_pair rope-grab-net 90 'ROPE_GRAB_NET_TEST_OK' 'ROPE_GRAB_NET_TEST_OK'

@@ -34,6 +34,7 @@
 | `hook_grab_block(prop) -> String` | その物を持てない理由（`""`＝持てる） |
 | `hook_new_job()` / `hook_return_office()` / `hook_office_ready()` | 依頼を受けた／帰社（置き場所を戻す前の後始末）／帰社のあと（ホスト） |
 | `hook_production_applied()` | 会社の状態（依頼・注文・持ち物）が届いた |
+| `hook_take_resume()` | 場転のあと、録画を回し直した（ホスト）。止めている間の合図は記録されないので、見返しに要る様子を、今の時刻で足し直す |
 | `hook_take_ready()` / `hook_take_start()` / `hook_take_cut()` | テイクを始める直前（撮り直しで戻す物を覚える）／本番が始まった／カット（ホスト） |
 | `hook_retake()` / `hook_retake_done()` | 撮り直し：物の置き場所を戻す前／戻したあと（ホスト） |
 | `hook_playback(on)` | 見返しの始まりと終わり（ホスト） |

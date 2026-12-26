@@ -52,6 +52,7 @@ const TRACK_JUMP := 0.12          # 1コマにこれより大きく動いたら�
 const DROP_M := 1.0               # 上から落ちる（drop）：場面の間に、物がこれだけ下がったら「落ちた」
 const NEED_PIT := 0.4             # 穴（pit）：穴の中の二人のそばを、転がる物が通っている秒数（通るのは一瞬）
 const PIT_PASS := 2.2             # 穴の二人から、この距離までを転がっていけば「上を通った」（m）
+const NEED_HALF := 0.35           # 　〃　切り返しで撮る時：逃げる側・迫る側の、それぞれの秒数（_cross_cut）
 const NEED_CHASE := 0.6           # 大岩に追われる（chase）：逃げる二人と、後ろから転がって迫る物が映っている秒数（立ち位置の間が短いと、走るのは1秒ほど）
 const CHASE_SPEED := 0.9          # これより速く動いている物を「迫っている」とみる（m/秒）
 const CHASE_SPIN := 1.2           # これより速く回っていれば「転がっている」（滑っているだけではない。rad/秒）
@@ -167,6 +168,7 @@ var _topple_pid := 0
 var _track_m := 0.0               # 動くカメラ：数えた距離
 var _track_last := Vector3.INF    # 動くカメラ：前のコマのカメラの場所
 var _drop_top := {}               # 上から落ちる：場面の間の、物の一番高い所（物のID → 高さ）
+var _halves: Array = [0.0, 0.0]        # 追われる場面の切り返し：[逃げる側, 迫る側] を写した秒数（_cross_cut）
 var _orbit_sum := 0.0             # 回り込む：カメラが二人のまわりを回った角度
 var _orbit_last := NAN
 var _climb_y0: Array = []         # 駆け上がる：場面の始まりの、二人の高さ
@@ -751,6 +753,9 @@ func hold_title(next: int) -> String:
 # 回し直す（ホスト）：場転で用意した場面から、録画を回す
 func _action() -> void:
 	holding = false
+	# 止めている間に選んだカメラ・変えた物を、見返しの記録に残す（止めている間の合図は、記録されない）
+	game._rec_events.append([float(game.take_t), "camera_program", [game.program_camera().pid]])
+	game.hooks.run("hook_take_resume")
 	game.host_ev("sfx", ["clap", null])
 	_enter(next_scene, false)
 	next_scene = -1
@@ -944,6 +949,8 @@ func _restart_rule(i: int) -> void:
 			_track_last = Vector3.INF
 		"drop":
 			_drop_top = {}
+		"chase":
+			_halves = [0.0, 0.0]
 		"orbit":
 			_orbit_sum = 0.0
 			_orbit_last = NAN
@@ -1347,6 +1354,7 @@ func _rule_chase(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	var space := film.get_world_3d().direct_space_state
 	var miss := "二人の後ろから、転がって迫る物が無かった"
 	var chased := false
+	var chaser: Node3D = null
 	for p: Node3D in game.props.values():
 		if p.absent or p.holder != 0 or p.kind in ["mark", "truck"]:
 			continue
@@ -1365,14 +1373,38 @@ func _rule_chase(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		if near > CHASE_NEAR:
 			miss = "転がる物が、二人から遠かった"
 			continue
+		chaser = p
 		if not game.judge._in_frame(cam, vs, c) or game.judge._blocked(space, cam.global_position, c, [film.get_rid(), p.get_rid()]):
 			miss = "転がって迫る物が、映っていなかった"
 			continue
 		chased = true
 		break
+	if chaser != null and not crew and _cross_cut(f, dt, chaser, chased):
+		_met(i)
+		return
 	if not chased:
 		r.append(miss)
 	_count(i, r, dt, NEED_CHASE)
+
+
+# 切り返し（撮れても止まらない依頼だけ）：逃げる側と、迫る側を、別々に写しても、つなげば追われて見える。
+#   逃げる側＝だれかの顔か体が明るく映っている・その人に貼ったカメラ（features/tape_cam.gd）で撮っている
+#   迫る側＝転がる物が映っている・その物に貼ったカメラで撮っている
+# 本当に追われている間だけ数える（岩が、後ろの近い所を転がっている）。両方がたまれば撮れた
+func _cross_cut(f: Dictionary, dt: float, chaser: Node3D, shown: bool) -> bool:
+	if not keeps_rolling():
+		return false
+	var film: Node3D = game.program_camera()
+	var tape: Node = game.hooks.feature("tape_cam")
+	var run := false
+	for aid: int in f["present"]:
+		var a: Node3D = game.actors[aid]
+		run = run or bool(f["actors"][aid]["vis"]) or (tape != null and tape.rides(film, a.stand_in if a.stand_in != null else a))
+	if run:
+		_halves[0] += dt
+	if shown or (tape != null and tape.rides(film, chaser)):
+		_halves[1] += dt
+	return float(_halves[0]) >= NEED_HALF and float(_halves[1]) >= NEED_HALF
 
 
 # 穴に飛び込んで、大岩をよける（転がる大岩・予告編の落ち）：二人が穴の役の物の中でしゃがみ、

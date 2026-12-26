@@ -11,6 +11,8 @@ const TRIPOD_PARTS := ["01_BOWL_CROWN", "PIVOT_LEG_01_SPLAY", "PIVOT_LEG_02_SPLA
 	"PIVOT_TILT_LOCK_X", "PIVOT_PAN_BAR_X", "PIVOT_QR_LOCK_X", "PIVOT_TILT_X merged surfaces", "SLIDE_QUICK_RELEASE_PLATE_Y merged surfaces"]
 var tripod := true                # 三脚に載っているか（会社のアップグレード。features/camera_kit.gd が決める）
 var head_y := HEAD_Y              # レンズの高さ（三脚なしなら、床から少し上）
+var taped := false                # 物や人に、テープで貼ってある（features/tape_cam.gd が場所を決める。落ちない・押されない）
+var bare := false                 # テープで貼るために、三脚から外してある
 const FOV_MIN := 18.0
 const FOV_MAX := 75.0
 const PropShapes := preload("res://scripts/prop_shapes.gd")
@@ -51,6 +53,7 @@ var film_frac := 1.0             # カードの残り（1＝まるごと / 0＝�
 var _film_rolling := false
 var _film_low := false
 var _film_t := 0.0
+var _box := AABB()
 
 
 func build() -> void:
@@ -198,9 +201,23 @@ func _process(delta: float) -> void:
 	_ease(delta)
 	pan_node.rotation.y = _shown.x
 	tilt_node.rotation.x = -_shown.y
-	view_cam.global_transform = lens.global_transform
+	show_lens()
 	view_cam.fov = _shown.z
 	_show_film(delta)
+
+
+# 映す場所を、いまのレンズに合わせる（本体を動かした後に呼ぶ）
+func show_lens() -> void:
+	view_cam.global_transform = lens.global_transform
+
+
+# 貼ってある間は、ホストでも物理に任せない（場所は tape_cam.gd が毎コマ決める）
+func _apply_freeze() -> void:
+	super()
+	if taped and is_host() and not playback:
+		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		freeze = true
+		_restore_pending = false          # 直前の置き直しで、元の場所へ引き戻されないように
 
 
 func _host_tick(delta: float) -> void:
@@ -267,14 +284,32 @@ func set_tripod(on: bool) -> void:
 		add_child(shape)
 
 
+# 三脚なしの時の、カメラ本体の外形（この物の座標）
+func body_box() -> AABB:
+	if _box.size == Vector3.ZERO:
+		var pan: float = pan_node.rotation.y
+		var tilt: float = tilt_node.rotation.x
+		pan_node.rotation.y = 0.0
+		tilt_node.rotation.x = 0.0
+		_box = _body_bounds()
+		if tripod:
+			_box.position.y -= DROP
+		pan_node.rotation.y = pan
+		tilt_node.rotation.x = tilt
+	return _box
+
+
+# カメラ本体の、見えている部品（三脚は除く）
+func body_meshes() -> Array:
+	var mount: Node3D = visual.find_child("ATTACH_C04_CAMERA_ROOT", true, false)
+	return mount.find_children("*", "MeshInstance3D", true, false).filter(func(mi: MeshInstance3D) -> bool: return mi.is_visible_in_tree())
+
+
 # カメラ本体（三脚の部品を除く）の外形（この物の座標）
 func _body_bounds() -> AABB:
 	var out := AABB()
 	var first := true
-	var mount: Node3D = visual.find_child("ATTACH_C04_CAMERA_ROOT", true, false)
-	for mi: MeshInstance3D in mount.find_children("*", "MeshInstance3D", true, false):
-		if not mi.is_visible_in_tree():
-			continue
+	for mi: MeshInstance3D in body_meshes():
 		var b: AABB = (global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
 		out = b if first else out.merge(b)
 		first = false

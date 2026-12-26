@@ -804,18 +804,18 @@ func _emit(events: Array, a: float, b: float, quiet: bool) -> void:
 
 # 飛んだ時：採用カメラは、飛んだ先の時刻の物に。前へ飛んだ時は、とばした間に起きた「物の状態が変わる合図」だけ出す
 func _seek(events: Array, from: float, to: float) -> void:
-	var cam: Array = []
+	var last := {}          # 今の様子をまるごと伝える合図は、飛んだ先の時刻の物を1つだけ
 	for e: Array in events:
 		var at := float(e[0])
 		if at > to:
 			break
 		var n := str(e[1])
-		if n == "camera_program":
-			cam = e
+		if n in ["cam_tape", "backdrop", "night", "harness", "camera_program"]:
+			last[n] = e[2]
 		elif at > from and n in ["pop", "carton", "stage_fx", "perform"]:
 			game.ev.rpc(n, e[2])
-	if not cam.is_empty():
-		game.ev.rpc("camera_program", cam[2])
+	for n: String in last:
+		game.ev.rpc(n, last[n])
 
 
 # ---- 編集の台本を見せる（全員）：寄り・色・字・曲。出来上がりの秒（out_t）から ----

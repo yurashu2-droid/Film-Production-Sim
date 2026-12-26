@@ -1,24 +1,35 @@
 extends CanvasLayer
 # モニター係の作業画面。切り替えの権限はホストが管理する。
-var game: Node
-var opened := false
-var root: Control
-var sheet: Panel
-var title: Label
-var status: Label
-var program: TextureRect
-var previews: Array[TextureRect] = []
-var choices: Array[Button] = []
-var cues: Array[Button] = []
-var control_button: Button
-var close_button: Button
-var hint: Label
+#   大きい絵＝採用中のカメラ。右の3つ＝3台の絵（赤い枠が採用中）。1・2・3 か、クリックで切り替える。
+#   カメラを何かに貼ってあれば、その名前（大岩・顔・背中……）を出す（features/tape_cam.gd）。
+#   下のふちに、集まった見物人の後ろ頭が並ぶ（ui/front_row.gd）。
+# 見た目は 2026-12-27 に作り直した（黒縁の板と小さい字 → 絵を大きく、字は少なく）
+const UI := preload("res://scripts/ui/ui_theme.gd")
+const FrontRow := preload("res://scripts/ui/front_row.gd")
 # 場面の列を持つ依頼（production_beats.gd）：枠の印（場面のランプ・フィルムの目盛り）と、場面を進める合図
 const MonitorMarks := preload("res://scripts/ui/monitor_marks.gd")
 const CUE_NAMES := ["演技の合図", "爆発の合図", "再会の合図"]
 const PAGE_NAMES := ["次の場面へ", "もう一度", ""]
+const NO_BOOK := "場面を進めるには、台本をそばに置く"
+var game: Node
+var opened := false
+var root: Control
+var title: Label
+var status: Label
+var program: TextureRect
+var previews: Array[TextureRect] = []
+var frames: Array[Panel] = []
+var choices: Array[Button] = []
+var cues: Array[Button] = []
+var control_button: Button
+var close_button: Button
+var hint: Control
 var marks: Control
+var crowd_row: TextureRect
+var _shown := -1                   # いま大きく出しているカメラ
+var _punch := 0.0                  # 切り替えた瞬間の、小さな弾み（1 → 0）
 var _previous_mouse := Input.MOUSE_MODE_CAPTURED
+
 
 func _ready() -> void:
 	layer = 5
@@ -27,65 +38,79 @@ func _ready() -> void:
 	root.visible = false
 	add_child(root)
 	var dim := ColorRect.new()
-	dim.color = Color(0.015,0.018,0.025,0.88)
+	dim.color = Color(0.03, 0.032, 0.038, 0.93)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dim)
-	sheet = Panel.new()
-	sheet.add_theme_stylebox_override("panel",_style(Color(0.055,0.065,0.08),Color(0.24,0.27,0.31)))
-	root.add_child(sheet)
-	title = _label(sheet,24)
-	status = _label(sheet,15)
-	program = _image(sheet)
-	for i in range(3):
-		var button := _button(sheet,"")
-		button.pressed.connect(func(): game.h_camera_cut.rpc_id(1,i))
+	title = UI.label("", 22, UI.CLAP_WHITE, "bold")
+	root.add_child(title)
+	status = UI.label("", 15, UI.MUTED)
+	root.add_child(status)
+	program = _image(root)
+	for i in 3:
+		var button := Button.new()
+		button.flat = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.set_meta("own_sfx", true)
+		for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		button.pressed.connect(func() -> void: _cut(i))
+		root.add_child(button)
 		choices.append(button)
 		var preview := _image(button)
-		preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		previews.append(preview)
-		var caption := _label(button,16)
+		var frame := Panel.new()
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(frame)
+		frames.append(frame)
+		var number := UI.label(str(i + 1), 30, UI.CLAP_WHITE, "display")
+		number.name = "Number"
+		number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		number.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+		number.add_theme_constant_override("shadow_offset_x", 0)
+		number.add_theme_constant_override("shadow_offset_y", 2)
+		button.add_child(number)
+		var caption := UI.label("", 16, UI.CLAP_WHITE, "bold")
 		caption.name = "Caption"
-	for i in range(3):
-		var button := _button(sheet,["演技の合図","爆発の合図","再会の合図"][i])
-		button.pressed.connect(func(): game.h_monitor_cue.rpc_id(1,i+1))
+		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		caption.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+		caption.add_theme_constant_override("shadow_offset_x", 0)
+		caption.add_theme_constant_override("shadow_offset_y", 1)
+		button.add_child(caption)
+	crowd_row = FrontRow.new()
+	root.add_child(crowd_row)
+	for i in 3:
+		var button := _button(CUE_NAMES[i], "tape" if i == 0 else "slate")
+		button.pressed.connect(func() -> void: game.h_monitor_cue.rpc_id(1, i + 1))
 		cues.append(button)
-	control_button = _button(sheet,"スイッチ係になる")
-	control_button.pressed.connect(func(): game.h_monitor_control.rpc_id(1,true))
-	close_button = _button(sheet,"閉じる")
-	close_button.pressed.connect(func(): set_open(false))
-	hint = _label(sheet,14)
+	control_button = _button("切り替えを代わる", "slate")
+	control_button.pressed.connect(func() -> void: game.h_monitor_control.rpc_id(1, true))
+	close_button = Button.new()
+	close_button.flat = true
+	close_button.focus_mode = Control.FOCUS_NONE
+	close_button.text = "閉じる"
+	close_button.add_theme_font_override("font", UI.fnt("bold"))
+	close_button.add_theme_font_size_override("font_size", 16)
+	close_button.add_theme_color_override("font_color", UI.MUTED)
+	close_button.add_theme_color_override("font_hover_color", UI.CLAP_WHITE)
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		close_button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	close_button.pressed.connect(func() -> void: set_open(false))
+	root.add_child(close_button)
+	hint = UI.key_item("T カット", 15)
+	root.add_child(hint)
 	marks = MonitorMarks.new()
 	marks.visible = false
-	sheet.add_child(marks)
-	hint.text = "1 / 2 / 3：カメラ切替　T：カット　右クリック / Esc：閉じる"
+	root.add_child(marks)
 
-func _style(fill: Color, border: Color) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = fill
-	s.border_color = border
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(6)
-	return s
 
-func _label(parent: Control, size: int) -> Label:
-	var label := Label.new()
-	label.add_theme_font_override("font",game.font)
-	label.add_theme_font_size_override("font_size",size)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(label)
-	return label
-
-func _button(parent: Control, text: String) -> Button:
+func _button(text: String, kind: String) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.add_theme_font_override("font",game.font)
-	button.add_theme_font_size_override("font_size",16)
-	button.add_theme_stylebox_override("normal",_style(Color(0.1,0.12,0.15),Color(0.3,0.33,0.38)))
-	button.add_theme_stylebox_override("hover",_style(Color(0.18,0.20,0.24),Color(0.9,0.76,0.34)))
-	button.add_theme_stylebox_override("pressed",_style(Color(0.24,0.21,0.14),Color(0.9,0.76,0.34)))
 	button.focus_mode = Control.FOCUS_NONE
-	parent.add_child(button)
+	UI.style_button(button, kind, 17, 40)
+	root.add_child(button)
 	return button
+
 
 func _image(parent: Control) -> TextureRect:
 	var rect := TextureRect.new()
@@ -95,10 +120,19 @@ func _image(parent: Control) -> TextureRect:
 	parent.add_child(rect)
 	return rect
 
+
+func _cut(which: int) -> void:
+	if game.camera_switcher.operator_peer == Net.my_id() and which != game.camera_switcher.index():
+		Sfx.play("ui_press", null, -4.0)
+	game.h_camera_cut.rpc_id(1, which)
+
+
 func set_open(on: bool) -> void:
 	if on == opened: return
 	opened = on
 	root.visible = on
+	_shown = -1
+	crowd_row.show_row(on)
 	if on: _previous_mouse = Input.mouse_mode
 	if on:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -124,34 +158,54 @@ func handle_input(event: InputEvent) -> bool:
 		if event.pressed and not event.echo:
 			match event.keycode:
 				KEY_ESCAPE: set_open(false)
-				KEY_1,KEY_2,KEY_3: game.h_camera_cut.rpc_id(1,event.keycode-KEY_1)
+				KEY_1,KEY_2,KEY_3: _cut(event.keycode-KEY_1)
 				_:
 					if event.physical_keycode == Keybinds.code("cut") and game.state == game.S.TAKE: game.h_monitor_stop.rpc_id(1)
 		return true
 	return event is InputEventMouseMotion
 
-func _process(_delta: float) -> void:
+
+# そのカメラの呼び名：貼ってあれば、貼った物の名前。そうでなければ「カメラ A」
+func name_of(i: int) -> String:
+	var tape: Node = game.hooks.feature("tape_cam") if game.get("hooks") != null else null
+	var on: String = tape.name_of(game.camera_switcher.cameras[i]) if tape != null else ""
+	return on if on != "" else "カメラ %s" % ["A", "B", "C"][i]
+
+
+func _process(delta: float) -> void:
 	if not opened: return
 	var switcher: Node = game.camera_switcher
 	if not switcher.allowed() or not switcher.nearby(game.local_player()):
 		set_open(false)
 		return
 	var own: bool = switcher.operator_peer == Net.my_id()
-	var letter: String = ["A","B","C"][switcher.index()]
-	title.text = ("● REC" if game.state == game.S.TAKE else "STANDBY") + "   採用映像：カメラ " + letter
-	title.modulate = Color(1,0.48,0.43) if game.state == game.S.TAKE else Color(0.95,0.95,0.97)
-	status.text = "スイッチ係：あなた — 下の合図で撮影班へ指示" if own else ("ほかの撮影班員が切り替えを担当しています" if switcher.operator_peer != 0 else "スイッチ係を募集中")
+	var rolling: bool = game.state == game.S.TAKE and not game.take_held()
+	title.text = "● REC" if rolling else "STANDBY"
+	UI.recolor(title, UI.STAMP_RED if rolling else UI.MUTED)
+	status.text = "" if own else ("ほかの人が切り替えています" if switcher.operator_peer != 0 else "")
 	program.texture = game.program_camera().view.get_texture()
-	for i in range(3):
+	if _shown != int(switcher.index()):
+		_punch = 0.0 if _shown < 0 else 1.0
+		_shown = int(switcher.index())
+		for i in 3:
+			frames[i].add_theme_stylebox_override("panel", _frame(i == _shown))
+	_punch = maxf(0.0, _punch - delta * 6.0)
+	for i in 3:
 		previews[i].texture = switcher.cameras[i].view.get_texture()
+		previews[i].modulate = Color.WHITE if i == _shown else Color(0.72, 0.72, 0.74)
 		choices[i].disabled = not own
-		choices[i].get_node("Caption").text = "%s  カメラ %s%s" % [i+1,["A","B","C"][i],"  ● 採用中" if i == switcher.index() else ""]
-		choices[i].get_node("Caption").modulate = Color(1,0.83,0.4) if i == switcher.index() else Color.WHITE
+		choices[i].get_node("Caption").text = name_of(i)
 	var paging: bool = game.beats != null and game.beats.active()
+	var names := _cue_names(paging)
+	# 場面を進められるのは、台本を読める人だけ。知らせ（toast）はこの画面の裏に隠れるので、押す前にここで言う
+	var reads: bool = not paging or game.directs()
+	if own and not reads:
+		status.text = NO_BOOK
+	if game.hud.toast.visible:
+		status.text = game.hud.toast_label.text          # 知らせ。ふだんの場所は、この画面の裏に隠れる
 	for i in cues.size():
-		var cue_name: String = PAGE_NAMES[i] if paging else CUE_NAMES[i]
-		cues[i].text = cue_name
-		cues[i].visible = cue_name != ""
+		cues[i].text = names[i]
+		cues[i].visible = names[i] != "" and own and reads
 		cues[i].disabled = not own
 	marks.visible = paging
 	if paging:
@@ -159,30 +213,61 @@ func _process(_delta: float) -> void:
 	control_button.visible = not own
 	control_button.disabled = switcher.operator_peer != 0
 	_layout()
+	var crowd: Node = game.hooks.feature("onlookers")
+	crowd_row.mirror(crowd.people if crowd != null else [], delta)
+
+
+# 合図の名前。カット割りの依頼（production_beats.gd の cut_mode）の本番では、場転の間は「アクション」、回している間は「カット」
+func _cue_names(paging: bool) -> Array:
+	if not paging:
+		return CUE_NAMES
+	if game.state == game.S.TAKE and game.beats.cut_mode():
+		return ["アクション", "", ""] if game.beats.holding else ["カット", "もう一度", ""]
+	return PAGE_NAMES
+
+
+func _frame(on: bool) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.draw_center = false
+	s.border_color = UI.STAMP_RED
+	s.set_border_width_all(4 if on else 0)
+	return s
+
 
 func _place(control: Control, at: Vector2, extent: Vector2) -> void:
 	control.position = at
 	control.size = extent
 
+
 func _layout() -> void:
 	var screen: Vector2 = get_viewport().get_visible_rect().size
-	var extent := Vector2(minf(1180,screen.x-36),minf(730,screen.y-32))
-	_place(sheet,(screen-extent)*0.5,extent)
-	var content_h: float = extent.y-174
-	var preview_w: float = minf(extent.x*0.26,(content_h/3.0-28.0)*16.0/9.0)
-	var main_w: float = extent.x-preview_w-60
-	_place(title,Vector2(20,14),Vector2(extent.x-40,34))
-	_place(status,Vector2(20,52),Vector2(extent.x-40,24))
-	_place(program,Vector2(20,86),Vector2(main_w,content_h))
-	for i in range(3):
-		_place(choices[i],Vector2(extent.x-preview_w-20,86+i*content_h/3.0),Vector2(preview_w,content_h/3.0-8))
-		_place(previews[i],Vector2(6,6),Vector2(preview_w-12,content_h/3.0-42))
-		_place(choices[i].get_node("Caption"),Vector2(9,content_h/3.0-32),Vector2(preview_w-18,24))
-		if preview_w < 200:
-			choices[i].get_node("Caption").text = "%s  %s%s" % [i+1,["A","B","C"][i],"  ● 採用中" if i == game.camera_switcher.index() else ""]
-	for i in range(3):
-		_place(cues[i],Vector2(20+i*156,extent.y-72),Vector2(146,36))
-	_place(control_button,Vector2(extent.x-328,extent.y-72),Vector2(196,36))
-	_place(close_button,Vector2(extent.x-122,extent.y-72),Vector2(102,36))
-	_place(hint,Vector2(20,extent.y-30),Vector2(extent.x-40,24))
-	_place(marks,Vector2(extent.x-380,58),Vector2(360,14))
+	var gap := 20.0
+	var top := 52.0
+	var side_w := clampf(screen.x * 0.215, 200.0, 420.0)
+	var main_w := minf(screen.x - side_w - gap * 3.0, (screen.y - top - 96.0) * 16.0 / 9.0)
+	var left := (screen.x - main_w - side_w - gap) * 0.5
+	var main_h := main_w * 9.0 / 16.0
+	var thumb_h := side_w * 9.0 / 16.0
+	_place(title, Vector2(left, 14), Vector2(300, 28))
+	_place(status, Vector2(left + 130, 19), Vector2(main_w - 130, 24))
+	_place(program, Vector2(left, top), Vector2(main_w, main_h))
+	var x := left + main_w + gap
+	_place(close_button, Vector2(x + side_w - 76, 12), Vector2(76, 30))
+	for i in 3:
+		var box := Vector2(side_w, thumb_h)
+		var grow := 6.0 * sin(_punch * PI) if i == _shown else 0.0       # 切り替えた瞬間だけ、少しふくらむ
+		_place(choices[i], Vector2(x, top + i * (thumb_h + 12.0)) - Vector2.ONE * grow * 0.5, box + Vector2.ONE * grow)
+		_place(previews[i], Vector2.ZERO, choices[i].size)
+		_place(frames[i], Vector2.ZERO, choices[i].size)
+		_place(choices[i].get_node("Number"), Vector2(12, 4), Vector2(40, 40))
+		_place(choices[i].get_node("Caption"), Vector2(12, thumb_h - 32), Vector2(side_w - 24, 24))
+	var y := top + 3.0 * (thumb_h + 12.0) + 4.0
+	_place(marks, Vector2(x, y), Vector2(side_w, 14))
+	y += 28.0
+	var shown: Array = cues.filter(func(b: Button) -> bool: return b.visible)
+	for i in shown.size():
+		_place(shown[i], Vector2(x + float(i) * (side_w + 10.0) / float(shown.size()), y), Vector2((side_w - 10.0 * float(shown.size() - 1)) / float(shown.size()), 40))
+	_place(control_button, Vector2(x, y), Vector2(side_w, 40))
+	hint.position = Vector2(x, y + 54.0)
+	var row_h := minf(220.0, screen.y * 0.3)
+	_place(crowd_row, Vector2(left, screen.y - row_h), Vector2(main_w, row_h))

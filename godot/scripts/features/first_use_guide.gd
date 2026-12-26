@@ -17,6 +17,7 @@ const DESK_LINE := "まず、机の台本です。\n持って F で、読めま�
 const ACTORS_LINE := "役者が、まだいません。\n手ぶらで Y で自分が、パネルを持って Y で板が、出ます"
 const GUST_LINE := "いまのは突風です。軽い物は倒れます。\n重い物に接着剤で付けるか、倉庫を買えば防げます"
 const DAY_ONE_LESSONS := ["carton", "script", "clapper", "spray"]
+const TAPE_LINE := "カメラは、テープで何にでも貼れます。\n岩でも、役者でも、見て F です"
 const ROTATE_TIMES := 2      # 回し方を教えるのは、この回数まで（回さずに撮れる物も多い。持つたびに言わない）
 const ROTATE := "持った物は、右クリックを押したまま\nマウスを動かすと、回せます"
 const HELD := {
@@ -219,6 +220,8 @@ func _held_tip(prop: Node3D, me: Node3D, flow: Node) -> Dictionary:
 	var focus := _nearby_focus(me)
 	if flow.phase == 2 and not _seen.has("pack") and me.global_position.distance_to(flow.HOME_TRUCK) < 4.5:
 		return _cue("pack", "持ったまま、荷台のそばで F で、積めます", focus, prop.pid)
+	if prop.kind == "camera" and flow.day >= 2 and flow.phase == 4 and not _seen.has("tape"):
+		return _cue("tape", TAPE_LINE, focus, prop.pid, 0.45)
 	if prop.kind.begins_with("bgcan_"):
 		return _cue("backdrop", "持ったまま、カメラを見て F。\n映った緑の布が、この背景に変わります", focus, prop.pid)
 	if prop.kind == "clapper" and flow.day >= 2 and flow.phase == 4 and not _seen.has("actors") and _no_actor():

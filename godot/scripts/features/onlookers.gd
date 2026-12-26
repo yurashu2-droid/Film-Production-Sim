@@ -1,8 +1,10 @@
 extends Node
 ## 野次馬（「ばれる前に、カット！」の試作。いまは「転がる大岩・予告編」だけ。production_script.gd の "rolls"）
 ##   ・撮影をしていると、近所の人が確認用モニターをのぞきに集まってくる。集まった人の数が、そのまま上乗せの目盛り（1人 COINS コイン）。
-##   ・台本どおりの場面が撮れると1人。そのうえで、新しい種類の出来事（爆発・倒れる・落ちる など）が映るたびに1人、
-##     カメラの演出（追う・引いて見せる・切り替える）が出来事とそろうたびに1人。同じ事では増えない（数えるのは種類。壊した量は見ない）。
+##   ・主役は、撮り方（2026-12-27 ユーザー：撮影技法・カメラの演出を、ゲームとして）。台本どおりの場面が撮れると1人、出来事（爆発・倒れる など）が
+##     映ると1人。あとは、新しい撮り方がそろうたびに1人：何かに貼ったカメラ（features/tape_cam.gd）が、貼った物と一緒に動く・追う・引いて見せる・
+##     切り替える・真上から・落ちたカメラ。
+##   ・同じ撮り方では、その映画の間は、もう増えない。貼る物を替えれば、別の撮り方になる（岩・背中・台車……。答えの一覧は無い）。
 ##   ・カットをかけると、その場面で来た人は座る（もう帰らない＝確定）。立っている人は、まだ帰るかもしれない。
 ##   ・撮れたあとも回していると、裏側（スタッフ・機材・板の裏・横から見たパネル）が映った時に疑われる。DOUBT_SEC 秒ごまかせないと
 ##     ばれて、立っている人は帰る（撮れた場面と、座った人は残る）。2（もう一度）で撮り直すと、また集まってくる。
@@ -12,8 +14,9 @@ extends Node
 ## 決めるのはホスト。人数と疑いは "onlookers" の合図で全員へ配り、人形は各自の画面で動かす（物ではない。当たり判定も無い。映画にも映らない）
 const Onlooker := preload("res://scripts/onlooker.gd")
 
-const COINS := 50                  # 1人ぶんの上乗せ
-const PER_SCENE := 4               # 1場面で集まる人数の上限（台本どおりの1人 ＋ 3人）
+const COINS := 40                  # 1人ぶんの上乗せ
+const PER_SCENE := 5               # 1場面で集まる人数の上限（台本どおりの1人 ＋ 4人）
+const EVENTS := 1                  # そのうち、出来事だけで来る人の上限
 const STEP := 0.05                 # 見分ける間隔（秒）
 const HURRY := 2.0                 # 来る時の、いちばん遅い人の速さ（m/秒。騒ぎを聞きつけて、小走り）
 const COME_FROM := 7.0             # これより遠くからは歩いて来ない（着くのが遅いと、何に驚いて来たのか分からなくなる）
@@ -43,12 +46,20 @@ const PULL_WAIT := 0.7             # 　〃：相手が画面に入ってから�
 const CUT_NEAR := 0.7              # 切り替える：出来事と切り替えの、時刻のずれ
 const CUT_TURN := 0.44             # 　〃：前のカメラと、これだけ（約25度）ちがう向き
 const CUT_RATIO := 1.6             # 　〃：または、これだけ寄り引きがちがう
+const RIDE_SEC := 0.4              # 貼ったカメラ：芝居と一緒に動いている絵が、これだけ続いたら数える
+const RIDE_MOVE := 0.8             # 　〃：カメラの速さ（m/秒）
+const RIDE_TURN := 1.0             # 　〃：または、回る速さ（rad/秒）
+const RIDE_SEEN := 1.2             # 　〃：役者か、動く物が、これだけ前までに映っていれば、続いているとみる（回るカメラは、映ったり外れたりする）
 
 # 台本の決まりが、もともと求めている事（それだけでは増えない。撮れた時の1人に入っている）
 const OWN := {"track": ["track"], "drop": ["fall"], "chase": ["run", "roll"], "pit": ["run", "roll", "dive"]}
 const NAMES := {"run": "走る", "roll": "転がる", "fall": "落ちる", "topple": "倒れる", "burst": "爆発", "hit": "ぺちゃんこ", "dive": "飛び込む",
-	"track": "追う", "pull": "引いて見せる", "switch": "切り替える"}
-const CRAFT := {"track": "おっ、追いかけてる", "pull": "うわ、後ろにいた！", "switch": "おっ、ここで切り替わるのか"}     # 試写会で、依頼主が気づくひとこと
+	"track": "追う", "pull": "引いて見せる", "switch": "切り替える",
+	"face": "顔の前", "back": "背中から", "top": "真上から", "drop": "落ちたカメラ"}
+# 試写会で、依頼主が気づくひとこと（ここにある物と、"on:"＝物に貼ったカメラが、撮り方）
+const CRAFT := {"track": "おっ、追いかけてる", "pull": "うわ、後ろにいた！", "switch": "おっ、ここで切り替わるのか",
+	"face": "わっ、顔が近い！", "back": "後ろ、後ろ！", "top": "おお、上から見てる", "drop": "あっ、カメラ落ちた？"}
+const CRAFT_ON := "うわ、%sの目線だ"
 const SMOKY := ["smoke", "explosion", "brawl", "tornado", "fire", "petals"]      # 演出効果（X）のうち、後ろを隠せる物
 
 var game: Node
@@ -66,7 +77,10 @@ var _held := false
 var _tick := 0.0
 var _sent := {}
 var _marks: Array = []             # 撮り方が決まった時刻 [[秒, 名前, 場面], ...]
-var _by_take := {}                 # テイクの番号 → {"sat": ..., "marks": ...}
+var _by_take := {}                 # テイクの番号 → {"sat": ..., "marks": ..., "names": ...}
+var _names := {}                   # 物に貼ったカメラの呼び名（"on:boulder" → "大岩"）
+var _ride := {}                    # 貼ったカメラの撮り方 → 芝居と一緒に動いた秒
+var _story := -10.0                # 最後に、役者か動く物が映った時刻
 var _told := {}                    # 映り込みを知らせた人
 var _acted := {}                   # 演技をした時刻（人 → 秒）
 var _clouds: Array = []            # 煙・爆発 [[場所, 晴れる時刻, 半径], ...]
@@ -103,6 +117,7 @@ func hook_take_start() -> void:
 	sat = []
 	now = []
 	_marks = []
+	_names = {}
 	_told = {}
 	_acted = {}
 	_clouds = []
@@ -164,6 +179,8 @@ func _begin(scene: int) -> void:
 	_top = {}
 	_up = {}
 	_state_of = {}
+	_ride = {}
+	_story = -10.0
 	_send("")
 
 
@@ -198,7 +215,7 @@ func hook_take_cut() -> void:
 	if not _held and _scene >= 0 and _scene < passed.size():
 		_bank(_scene, bool(passed[_scene]))
 	now = []
-	_by_take[index] = {"sat": sat.duplicate(true), "marks": _marks.duplicate(true)}
+	_by_take[index] = {"sat": sat.duplicate(true), "marks": _marks.duplicate(true), "names": _names.duplicate()}
 	_send("")
 
 
@@ -227,11 +244,22 @@ func hook_fee_lines(index: int) -> Array:
 	for row: Array in rows(index):
 		var names := PackedStringArray()
 		for key: String in row[1]:
-			if NAMES.has(key):
-				names.append(str(NAMES[key]))
+			var title := _title(key, _by_take[index]["names"])
+			if title != "":
+				names.append(title)
 		var n: int = (row[1] as Array).size()
 		out.append(["野次馬%d人%s" % [n, "" if names.is_empty() else "（%s）" % "・".join(names)], n * COINS])
 	return out
+
+
+func _is_craft(key: String) -> bool:
+	return CRAFT.has(key) or key.begins_with("on:")
+
+
+func _title(key: String, names: Dictionary) -> String:
+	if key.begins_with("on:"):
+		return "%sの目線" % str(names.get(key, "物"))
+	return str(NAMES.get(key, ""))
 
 
 # 試写会：撮り方が決まったコマで、依頼主が気づく。フィルムのコマに、撮り方の名前が入る（features/premiere.gd）
@@ -244,7 +272,8 @@ func hook_premiere_cues(index: int) -> Array:
 		if said.has(key) or key not in (data["sat"][int(mark[2])] as Array):
 			continue
 		said[key] = true
-		out.append([float(mark[0]) + 0.15, str(CRAFT[key]), "wow" if key == "pull" else "happy", "shot:%s" % str(NAMES[key])])
+		var line: String = str(CRAFT[key]) if CRAFT.has(key) else CRAFT_ON % str((data["names"] as Dictionary).get(key, "物"))
+		out.append([float(mark[0]) + 0.15, line, "happy" if key in ["track", "switch"] else "wow", "shot:%s" % _title(key, data["names"])])
 	return out
 
 
@@ -253,8 +282,14 @@ func _add(key: String) -> void:
 		return
 	if key in (OWN.get(str(game.beats.list()[_scene].get("rule", "")), []) as Array):
 		return
+	if _is_craft(key):
+		for i in sat.size():
+			if i != _scene and key in (sat[i] as Array):
+				return          # その撮り方は、もう見せた
+	elif now.filter(func(k: String) -> bool: return k != "script" and not _is_craft(k)).size() >= EVENTS:
+		return
 	now.append(key)
-	if CRAFT.has(key):
+	if _is_craft(key):
 		_marks.append([float(game.take_t), key, _scene])
 	_send("oh")
 
@@ -314,8 +349,10 @@ func _watch(dt: float) -> void:
 	for thing: Array in moving:
 		_see_thing(t, thing)
 	_sudden(t)
-	_check_pull(t)
+	if not _riding():
+		_check_pull(t)
 	_check_switch(t, moving)
+	_check_ride(t, dt, moving)
 	_moments = _moments.filter(func(m: Array) -> bool: return t - float(m[0]) <= CUT_NEAR)
 
 
@@ -355,7 +392,9 @@ func _see_thing(t: float, thing: Array) -> void:
 	if kind == "roll" and t - float(_vis_at.get(key, -10.0)) > 0.4:
 		_hope_pull(t, at, true)
 	_vis_at[key] = t
-	# 追う：相手を画面の中に入れたまま、カメラの向きか場所が、ついて行く
+	# 追う：相手を画面の中に入れたまま、カメラの向きか場所が、ついて行く（何かに貼ったカメラは、貼った物に運ばれているだけなので、別に数える）
+	if _riding():
+		return
 	var shot := _cam()
 	var ahead: Vector3 = -(shot["x"] as Transform3D).basis.z
 	var from: Vector3 = (shot["x"] as Transform3D).origin
@@ -378,7 +417,7 @@ func _sudden(t: float) -> void:
 		_edge(t, "f%d" % int(a.aid), down, "hit", a.chest_pos(), body)
 		_edge(t, "d%d" % int(a.aid), a.in_pit() != null, "dive", a.chest_pos(), body)
 	for p: Node3D in game.props.values():
-		if p.absent or p.holder != 0 or p.immovable or p.stored_in != 0 or p.kind in ["mark", "truck"]:
+		if p.absent or p.holder != 0 or p.immovable or p.stored_in != 0 or p.kind in ["mark", "truck"] or p.get("taped") == true:
 			_top.erase(p.pid)
 			_up.erase(p.pid)
 			continue
@@ -464,6 +503,47 @@ func _check_switch(t: float, moving: Array) -> void:
 			_add("switch")
 			_switch = {}
 			return
+
+
+func _tape() -> Node:
+	return game.hooks.feature("tape_cam")
+
+
+# 採用中のカメラが、動く物に貼ってある（貼った物に運ばれる）か、落ちて転がっている途中か
+func _riding() -> bool:
+	var tape := _tape()
+	return tape != null and tape.key(game.program_camera()) not in ["", "top"]
+
+
+# 貼ったカメラ：貼った物と一緒に動いていて、芝居が映っている（回るカメラは、映ったり外れたりしてよい）
+func _check_ride(t: float, dt: float, moving: Array) -> void:
+	var tape := _tape()
+	var film: Node3D = game.program_camera()
+	var key: String = tape.key(film) if tape != null else ""
+	if key == "" or _hist.size() < 2:
+		return
+	var event := not _moments.is_empty() or key == "drop"          # 落ちて転がる絵は、それだけで見もの
+	var seen := event
+	for thing: Array in moving:
+		if _sees(thing[2], thing[3]):
+			seen = true
+			event = event or str(thing[1]) != "walk"
+	for a: Node3D in game.beats.present():
+		var body: Node3D = a.stand_in if a.stand_in != null else a
+		seen = seen or _sees(a.chest_pos(), body) or _sees(body.vis.head_pos(), body)
+	if seen:
+		_story = t
+	var last: Dictionary = _hist[-2]
+	var x: Transform3D = _cam()["x"]
+	var was: Transform3D = last["x"]
+	var gap := maxf(t - float(last["t"]), 0.001)
+	var goes := x.origin.distance_to(was.origin) / gap >= RIDE_MOVE or Quaternion(x.basis).angle_to(Quaternion(was.basis)) / gap >= RIDE_TURN
+	if t - _story > RIDE_SEEN or not (event if key == "top" else goes):
+		return
+	_ride[key] = float(_ride.get(key, 0.0)) + dt
+	if float(_ride[key]) >= (0.2 if key == "top" else RIDE_SEC):
+		_names[key] = tape.name_of(film)
+		_add(key)
 
 
 # 中心の合図：爆発（出来事・隠す煙）、演出効果（隠す煙）、演技（通行人のふり）

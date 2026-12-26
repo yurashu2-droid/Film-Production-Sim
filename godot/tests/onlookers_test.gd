@@ -261,7 +261,7 @@ func run() -> void:
 	# ---- ギャラの行と、試写会のひとこと ----
 	var lines: Array = crowd.hook_fee_lines(game.takes.size() - 1)
 	print("ONLOOKERS_LINES ", lines)
-	check(lines.size() >= 3 and str(lines[1][0]) == "野次馬3人（爆発・切り替える）" and int(lines[1][1]) == 150, "ギャラの行：%s" % str(lines))
+	check(lines.size() >= 3 and str(lines[1][0]) == "野次馬3人（爆発・切り替える）" and int(lines[1][1]) == 3 * crowd.COINS, "ギャラの行：%s" % str(lines))
 	flow.last_flubs.assign(lines.map(func(l: Array) -> String: return "%s +%d コイン" % l))
 	var kinds: Array = game.hooks.feature("premiere").build_tally().filter(func(r: Array) -> bool: return str(r[0]).begins_with("野次馬")).map(func(r: Array) -> String: return str(r[3]))
 	check(kinds == ["scene:0", "scene:1", "scene:2", "scene:3"], "試写会のフィルムでは、それぞれの場面のコマに付く（%s）" % str(kinds))

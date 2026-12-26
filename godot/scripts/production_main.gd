@@ -242,7 +242,7 @@ func h_monitor_cue(cue: int) -> void:
 @rpc("any_peer","call_local","reliable")
 func h_monitor_stop() -> void:
 	if camera_switcher != null and camera_switcher.controls(Net.sender()) and state == S.TAKE:
-		_cut()
+		_take_or_cut(Net.sender())          # ほかの場所の T と同じ（撮れても止まらない依頼では、場面のカット → 場転）
 
 
 # 何も持たずに左クリックしたとき：アップグレード画面の枠に照準が合っていれば、それを買う

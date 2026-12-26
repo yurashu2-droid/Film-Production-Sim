@@ -29,6 +29,7 @@ const HOOKS := {
 	"hook_office_ready": "()：帰社：片づけが終わって、次の日の事務所になった（ホスト）",
 	"hook_take_ready": "()：準備中にテイクを始める直前（ホスト。撮り直しで戻す物を覚える）",
 	"hook_take_start": "()：本番が始まった（ホスト。見返しの最初に流す知らせを game._rec_events に足す）",
+	"hook_take_resume": "()：場転のあと、録画を回し直した（ホスト。止めている間の合図は記録されないので、今の様子を game._rec_events に足し直す）",
 	"hook_take_cut": "()：カットした（ホスト）",
 	"hook_retake": "()：撮り直し：物の置き場所を戻す前（ホスト）",
 	"hook_retake_done": "()：撮り直し：物の置き場所を戻したあと（ホスト）",

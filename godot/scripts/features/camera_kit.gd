@@ -23,7 +23,7 @@ func apply() -> void:
 	var on := has_tripod()
 	for p: Node in game.props.values():
 		if p.kind == "camera" and p.has_method("set_tripod"):
-			p.set_tripod(on)
+			p.set_tripod(on and not p.bare)
 
 
 func has_tripod() -> bool:
