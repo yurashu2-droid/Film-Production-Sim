@@ -77,13 +77,15 @@ func host_action(action: String, _arg: Variant, who: int) -> Dictionary:
 			crew_to(who, a.global_position + a.vis.global_basis.z * 1.0 + a.vis.global_basis.x * 1.5)
 			cam(0).restore([a.global_position + a.vis.global_basis.z * 1.0 + a.vis.global_basis.x * 2.2, Quaternion.IDENTITY, false])
 			await wait(0.3)
-			return {"mid": a.chest_pos()}
+			return {"mid": a.chest_pos(), "at": a.global_position + a.vis.global_basis.z * 1.0 + a.vis.global_basis.x * 1.5, "ahead": a.vis.global_basis.z}
 	return {}
 
 
-# 本物の F の道すじ：自分の目の向きを合わせて、hook_f を呼ぶ
+# 本物の F の道すじ：自分の目の向きを合わせて、hook_f を呼ぶ。
+# 目の高さから見る（画面なしの実行では、視点が後ろ上から見る形になっていて、視線が手前の役者にかかる）
 func look(at: Vector3) -> void:
 	var me: Node3D = game.local_player()
+	me.cam.global_position = me.global_position + Vector3.UP * 1.5
 	me.cam.look_at(at, Vector3.UP)
 
 
@@ -125,12 +127,13 @@ func client_run() -> void:
 	game.h_release.rpc_id(1)
 	check(await until(func() -> bool: return int(view()["bare"]) == 0, WAIT), "putting it down brings the tripod back")
 	reply = await request("face")
-	await until(func() -> bool: return cam(0).global_position.distance_to(reply["mid"]) < 2.5 and me.global_position.distance_to(reply["mid"]) < 2.6, WAIT)
+	# 自分が、斜め前に着いてから（前の場所のままだと、後ろ側をねらってしまう）
+	check(await until(func() -> bool: return cam(0).global_position.distance_to(reply["mid"]) < 3.0 and Vector2(me.global_position.x - reply["at"].x, me.global_position.z - reply["at"].z).length() < 0.4, WAIT), "the participant stands in front of the actor (%.2f)" % me.global_position.distance_to(reply["at"]))
 	await wait(0.3)
 	game.h_grab.rpc_id(1, cam(0).pid)
 	await until(func() -> bool: return int(me.held) == int(cam(0).pid), WAIT)
 	look(reply["mid"])
 	check(tape().hook_f(me), "F tapes it in front of the actor")
-	check(await until(func() -> bool: return tape().key(cam(0)) == "face", WAIT), "the face camera is up on the participant's screen (%s)" % str(view()))
+	check(await until(func() -> bool: return tape().key(cam(0)) == "face", WAIT), "the face camera is up on the participant's screen (%s, %.2f in front)" % [str(view()), (me.cam.global_position - reply["mid"]).dot(reply["ahead"])])
 	reply = await request("none")
 	check(await sees(reply["view"], ["names", "wear", "bare"], "both screens agree at the end"), "agree")

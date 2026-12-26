@@ -123,12 +123,15 @@ func client_run() -> void:
 	await sees(reply["view"], ["rows"], "the rope reaches the participant")
 	var lifted: bool = await until(func() -> bool: return me.global_position.y > base.y + floor_y + 1.5, 15.0)
 	check(lifted, "the participant's own body is lifted on the participant's screen (y %.2f)" % (me.global_position.y - base.y))
-	# 上がりきって落ち着くまで待つ（0.5秒で 5cm も動かなくなるまで）
-	var last := -INF
+	# 上がりきって落ち着くまで待つ（1秒のあいだの上下が 5cm に収まるまで。前後の2点だけを比べると、揺れの途中でも、たまたま同じ高さになる）
 	for i in 20:
-		last = me.global_position.y
-		await wait(0.5)
-		if absf(me.global_position.y - last) < 0.05:
+		var bottom := INF
+		var top := -INF
+		for k in 60:
+			await get_tree().physics_frame
+			bottom = minf(bottom, me.global_position.y)
+			top = maxf(top, me.global_position.y)
+		if top - bottom < 0.05:
 			break
 	var low := INF
 	var high := -INF

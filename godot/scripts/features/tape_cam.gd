@@ -18,6 +18,7 @@ const FOV := 62.0                  # 貼った時の画角。のぞいて直せ�
 const NEAR := 0.03                 # 貼ってある間：床や相手がすぐ前に来ても、抜けて見えないように
 const FACE_AWAY := 0.95            # 人の前側：顔までの長さ（m）
 const BACK_AWAY := 0.34            # 人の後ろ側：背中からの離れ
+const LOW := 0.3                   # 人に貼ったレンズの、足もとからのいちばん低い高さ
 const BODY := 0.32                 # 役者をねらう時の、体の太さ（半径）
 const SINK := 0.05                 # 丸い物：レンズを、面からこれだけ中へ入れる（下を向いた時に、床より下へ出ない）
 const JOLT := 3.2                  # これだけ急に速さが変わると（m/秒）、テープがゆるむ
@@ -117,12 +118,13 @@ func name_of(cam: Node) -> String:
 
 # ---- 自分の操作 ----
 
+# 貼れるのは、現場だけ（事務所の F は、荷台に積む・電話などに使う。貼っても、出発ではがれる）
 func _busy() -> bool:
 	# 1日目、講師が案内している間は出さない（一度に教えるのは1つだけ。カメラは箱に載せる）
 	var guide: Node = game.hooks.feature("day1_guide")
 	if guide != null and bool(guide.on):
 		return true
-	return game.replaying or game.input_locked or game.state not in [game.S.PREP, game.S.TAKE] or game.production.phase not in [2, 4]
+	return game.replaying or game.input_locked or game.state not in [game.S.PREP, game.S.TAKE] or game.production.phase != 4
 
 
 func _held_cam(me: Node) -> Node:
@@ -148,7 +150,7 @@ func hook_f(me: Node) -> bool:
 
 
 func hook_hud(me: Node, _label: String, _keys: String) -> Dictionary:
-	if game.production.phase not in [2, 4] or _busy():
+	if _busy():
 		return {}
 	var cam := _held_cam(me)
 	if cam != null:
@@ -290,20 +292,25 @@ func _base(row: Array) -> Variant:
 		"prop":
 			var p: Node3D = game.props.get(int(row[1]))
 			return p.global_transform.orthonormalized() if p != null and not p.absent else null
+	var body := _who(row)
+	return _person(body.vis) if body != null else null
+
+
+# 貼った人（人に貼っていない・もういないなら null）
+func _who(row: Array) -> Node3D:
 	var body: Node3D = null
-	if str(row[0]) == "actor":
-		body = game.actors[int(row[1])] if int(row[1]) < game.actors.size() else null
-	else:
-		body = game.replay_doubles.get(int(row[1]), game.players.get(int(row[1])))
-	if body == null or body.get("vis") == null:
-		return null
-	return _person(body.vis)
+	match str(row[0]):
+		"actor":
+			body = game.actors[int(row[1])] if int(row[1]) < game.actors.size() else null
+		"player":
+			body = game.replay_doubles.get(int(row[1]), game.players.get(int(row[1])))
+	return body if body != null and body.get("vis") != null else null
 
 
 # 貼った人の、いまの体のふくらみ（ぺちゃんこの間は、横に広い。actor.gd の _sink）
 func _girth(row: Array) -> Vector3:
-	var body: Node3D = game.actors[int(row[1])] if str(row[0]) == "actor" else game.replay_doubles.get(int(row[1]), game.players.get(int(row[1])))
-	return body.vis.scale if body != null and body.get("vis") != null else Vector3.ONE
+	var body := _who(row)
+	return body.vis.scale if body != null else Vector3.ONE
 
 
 # 人の体の置き方：場所は胸（走りの上下が画面に出る）、向きは体の向きに、胴の傾きを足した物（倒れると、カメラも一緒に倒れる）
@@ -335,7 +342,7 @@ func h_tape(from: Vector3, dir: Vector3, _ahead: Vector3) -> void:
 
 
 func _busy_host() -> bool:
-	return game.replaying or game.state not in [game.S.PREP, game.S.TAKE] or game.production.phase not in [2, 4]
+	return game.replaying or game.state not in [game.S.PREP, game.S.TAKE] or game.production.phase != 4
 
 
 func host_tape(cam: RigidBody3D, spot: Dictionary) -> void:
@@ -578,6 +585,12 @@ func _process(delta: float) -> void:
 			var k := TILT * (1.0 - cos(t * 11.0) * exp(-t * 3.2))
 			var lens := _lens_of(cam)
 			x = x * lens * Transform3D(Basis(Vector3.BACK, k) * Basis(Vector3.RIGHT, -k * 0.5), Vector3(0.0, -0.03, 0.0)) * lens.affine_inverse()
+		var body := _who(row)
+		if body != null:
+			# 人がつぶれた・倒れた・しゃがんだ時も、レンズは足もとより上（床の下や、平たくなった体の中へ入らない）
+			var low: float = body.global_position.y + LOW - (x * _lens_of(cam)).origin.y
+			if low > 0.0:
+				x.origin.y += low
 		cam.global_transform = x
 		cam.reset_physics_interpolation()
 		cam.show_lens()

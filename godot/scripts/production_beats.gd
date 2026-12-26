@@ -1379,7 +1379,7 @@ func _rule_chase(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 			continue
 		chased = true
 		break
-	if chaser != null and not crew and _cross_cut(f, dt, chaser, chased):
+	if chaser != null and not crew and _cross_cut(dt, chaser, chased, r.is_empty()):
 		_met(i)
 		return
 	if not chased:
@@ -1388,21 +1388,22 @@ func _rule_chase(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 
 
 # 切り返し（撮れても止まらない依頼だけ）：逃げる側と、迫る側を、別々に写しても、つなげば追われて見える。
-#   逃げる側＝だれかの顔か体が明るく映っている・その人に貼ったカメラ（features/tape_cam.gd）で撮っている
-#   迫る側＝転がる物が映っている・その物に貼ったカメラで撮っている
-# 本当に追われている間だけ数える（岩が、後ろの近い所を転がっている）。両方がたまれば撮れた
-func _cross_cut(f: Dictionary, dt: float, chaser: Node3D, shown: bool) -> bool:
+#   逃げる側＝出ている全員が、ちゃんと映っている（clear）・だれかに貼ったカメラ（features/tape_cam.gd）で撮っている
+#   迫る側＝転がる物が映っている（shown）・その物に貼ったカメラで撮っている
+# 本当に追われている間だけ数える（岩が、後ろの近い所を転がっている）。両方がたまれば撮れた。
+# 貼っていない1台に両方が映っている間は、数えない（それは、ふつうの撮り方。_rule_chase の NEED_CHASE で決まる）
+func _cross_cut(dt: float, chaser: Node3D, shown: bool, clear: bool) -> bool:
 	if not keeps_rolling():
 		return false
 	var film: Node3D = game.program_camera()
 	var tape: Node = game.hooks.feature("tape_cam")
-	var run := false
-	for aid: int in f["present"]:
-		var a: Node3D = game.actors[aid]
-		run = run or bool(f["actors"][aid]["vis"]) or (tape != null and tape.rides(film, a.stand_in if a.stand_in != null else a))
-	if run:
+	var on_run: bool = tape != null and present().any(func(a: Node) -> bool: return tape.rides(film, a.stand_in if a.stand_in != null else a))
+	var on_rock: bool = tape != null and tape.rides(film, chaser)
+	if not on_run and not on_rock and shown and clear:
+		return false
+	if on_run or clear:
 		_halves[0] += dt
-	if shown or (tape != null and tape.rides(film, chaser)):
+	if on_rock or shown:
 		_halves[1] += dt
 	return float(_halves[0]) >= NEED_HALF and float(_halves[1]) >= NEED_HALF
 

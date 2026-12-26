@@ -154,6 +154,27 @@ func run() -> void:
 	check(tape.way(cams[0]) == "top" and cams[0].shoot_dir().y < -0.95 and tape.key(cams[0]) == "top", "下向きの面なら、真下を写す（%s）" % str(cams[0].shoot_dir().snapped(Vector3.ONE * 0.01)))
 	tape.host_peel(int(cams[0].pid))
 	box.set_absent(true)
+	# ---- 建物の壁 ----
+	var wall := {}
+	for x: float in [0.0, -1.0, 1.0, 2.0, -2.0, 3.0, -3.0]:
+		me.global_position = Vector3(x, 0.1, -8.4)
+		for dir: Vector3 in [Vector3.FORWARD, Vector3.LEFT, Vector3.RIGHT]:
+			var from: Vector3 = me.global_position + Vector3.UP * 1.5
+			var spot: Dictionary = tape._aim(me, from, dir, cams[0])
+			if wall.is_empty() and not spot.is_empty() and str(spot["kind"]) == "world":
+				wall = {"from": from, "to": from + dir, "me": me.global_position, "dir": dir}
+	check(not wall.is_empty(), "建物の壁をねらえる")
+	if not wall.is_empty():
+		me.global_position = wall["me"]
+		check(await stick(cams[0], wall["from"], wall["to"]) and tape.way(cams[0]) == "still" and tape.name_of(cams[0]) == "壁" and tape.key(cams[0]) == "" and cams[0].shoot_dir().dot(wall["dir"]) < -0.9, "壁に貼ると、壁の外を向いて、動かない（撮り方には数えない）")
+		var stay: Vector3 = cams[0].global_position
+		await frames(60)
+		check(cams[0].global_position.distance_to(stay) < 0.001, "壁のカメラは、落ちない")
+		tape.host_peel(int(cams[0].pid))
+	# ---- 事務所では貼らない（F は、荷台に積むのに使う） ----
+	flow.phase = 2
+	check(tape._busy() and tape._busy_host(), "事務所では貼らない")
+	flow.phase = 4
 	# ---- 準備中の役者（当たり判定が無い）。2人は 1.2m で向かい合っているので、斜め前からねらう ----
 	var early: Node3D = game.actors[0]
 	check(await stick(cams[1], early.global_position + early.vis.global_basis.z * 1.0 + early.vis.global_basis.x * 1.5 + Vector3.UP * 1.4, early.chest_pos()) and tape.key(cams[1]) == "face", "準備中の役者にも貼れる（%s）" % tape.key(cams[1]))
@@ -214,6 +235,26 @@ func run() -> void:
 	check("on:boulder" in crowd.now, "岩のカメラに切り替えると、また来る（%s）" % str(crowd.now))
 	check(bool(beats.lit[2]), "切り返しで、追われる場面が撮れる（逃げる側 %.2f・迫る側 %.2f）" % beats._halves)
 	check(crowd.now.size() <= crowd.PER_SCENE and crowd.now.filter(func(k: String) -> bool: return k != "script" and not crowd._is_craft(k)).size() <= 1, "上限と、出来事だけの1人")
+	# つぶれた役者の背中・顔でも、レンズは床の上・体の外
+	b.stunt_flat(3.0)
+	a.stunt_flat(3.0)
+	await frames(30)
+	check(b.is_flat() and cams[2].view_cam.global_position.y > b.global_position.y + 0.25 and cams[1].view_cam.global_position.y > a.global_position.y + 0.25, "ぺちゃんこの間も、レンズは床の上（背中 %.2f・顔 %.2f）" % [cams[2].view_cam.global_position.y - b.global_position.y, cams[1].view_cam.global_position.y - a.global_position.y])
+	# 貼っていない1台：1人しか映っていなければ、岩が映っていても成立しない。全員と岩が一緒なら、ふつうの決まりに任せる
+	var kept: Dictionary = tape.taped
+	tape.taped = {}
+	for row: Array in [[true, false, false, "1人と岩だけ"], [true, true, false, "全員と岩が一緒（ふつうの撮り方）"], [false, true, false, "全員だけ"]]:
+		beats._halves = [0.0, 0.0]
+		var ok := false
+		for i in 60:
+			ok = beats._cross_cut(1.0 / 60.0, rock, row[0], row[1]) or ok
+		check(ok == row[2], "貼っていないカメラ1台：%s では、切り返しにならない" % row[3])
+	beats._halves = [0.0, 0.0]
+	var turned_back := false
+	for i in 60:
+		turned_back = beats._cross_cut(1.0 / 60.0, rock, i >= 30, i < 30)
+	check(turned_back, "貼っていなくても、全員 → 岩 と切り返せば成立する")
+	tape.taped = kept
 	# 同じ撮り方は、ほかの場面では増えない
 	crowd.sat[0] = ["script", "face"]
 	crowd.now = ["script"]
