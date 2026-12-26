@@ -223,11 +223,11 @@ func run() -> void:
 		if a.beat_walking():
 			break
 		await physics_frame
+	rock.launch(Vector3(minf(a.global_position.x, b.global_position.x) - 3.2, 0.05, -0.9), Vector3(4.2, 0, 0), Vector3(0, 0, -5.4))
 	await frames(50)
 	check("face" in crowd.now, "顔の前のカメラが走る役者と一緒に動くと、人が来る（%s）" % str(crowd.now))
-	rock.launch(Vector3(a.global_position.x - 3.4, 0.05, -0.9), Vector3(4.2, 0, 0), Vector3(0, 0, -5.4))
 	game.select_program_camera(cams[2].pid)
-	await frames(70)
+	await frames(60)
 	print("TAPE_CAM_RIDE ", crowd._ride, " key ", tape.key(cams[2]), " t ", game.take_t, " story ", crowd._story, " rock ", rock.global_position, rock.linear_velocity)
 	check("back" in crowd.now, "背中のカメラに切り替えると、また来る（%s）" % str(crowd.now))
 	game.select_program_camera(cams[0].pid)
