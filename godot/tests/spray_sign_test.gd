@@ -132,6 +132,14 @@ func run() -> void:
 			found = true
 			break
 	check(found, "板に照準を合わせられる（視点の上下 %.2f）" % me.aim_pitch)
+	# 持っている缶が、目と板のあいだに来ても、板を狙える（缶が線をさえぎって、塗れたり塗れなかったりしていた）
+	var aimed: Dictionary = kit._aim(me)
+	var kept: Vector3 = can.global_position
+	can.global_position = me.cam.global_position.lerp(aimed["at"], 0.4) - can.global_basis * can.center
+	can.force_update_transform()
+	await physics_frame
+	check(not kit._aim(me).is_empty(), "持っている缶は、狙う線をさえぎらない")
+	can.global_position = kept
 	var pitch0: float = me.aim_pitch - 0.12      # 最初に当たるのは板の上の縁なので、少し下（真ん中寄り）を狙う
 	Input.action_press("operate")
 	for k in 40:

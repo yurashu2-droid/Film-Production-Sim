@@ -190,10 +190,12 @@ func _aim(me: Node) -> Dictionary:
 	var from: Vector3 = me.cam.global_position
 	var to: Vector3 = from - me.cam.global_basis.z * 12.0          # 後ろからの視点でも届く長さ（吹けるかは、板と体の近さで決める）
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2 | 4 | 16)
-	q.exclude = [me.get_rid()]
+	# 持っている缶は、狙う線から外す（q.exclude は写しを返すので、後から append しても効かない。まとめて渡す）
+	var skip: Array[RID] = [me.get_rid()]
 	var held: Node = game.props.get(me.held)
 	if held != null:
-		q.exclude.append(held.get_rid())
+		skip.append(held.get_rid())
+	q.exclude = skip
 	var hit: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty() or not (hit["collider"] in sheets):
 		return {}
