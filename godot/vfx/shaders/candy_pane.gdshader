@@ -30,8 +30,13 @@ void fragment() {
 	vec2 cell = floor(m / 0.16);
 	vec2 r = h2(cell);
 	float bubble = step(0.86, h2(cell + 7.0).x) * smoothstep(0.012, 0.008, abs(length(m / 0.16 - cell - 0.25 - r * 0.5) * 0.16 - 0.010));
+	// 目の前まで寄ると、照り返しと泡が画面いっぱいに広がって、向こうが真っ白になる。近いほど消す
+	float far = smoothstep(0.35, 2.2, length(VERTEX));
+	glare *= mix(0.12, 1.0, far);
+	bubble *= far;
 	float graze = pow(1.0 - clamp(abs(dot(normalize(NORMAL), VIEW)), 0.0, 1.0), 4.0);
-	ALBEDO = mix(mix(tint.rgb, shine.rgb, clamp(glare, 0.0, 1.0)), rim.rgb, edge);
+	// 撮影のライトは強い。板の地の色を暗めにしておかないと、ライトの当たる側から撮った時に白くかぶる
+	ALBEDO = mix(mix(tint.rgb * 0.45, shine.rgb, clamp(glare, 0.0, 1.0)), rim.rgb, edge);
 	ALPHA = clamp(tint.a + shine.a * clamp(glare, 0.0, 1.0) + edge * rim.a + bubble * 0.25 + graze * 0.30, 0.0, 0.92);
 	EMISSION = shine.rgb * clamp(glare, 0.0, 1.0) * 0.14;
 	ROUGHNESS = 0.08;
