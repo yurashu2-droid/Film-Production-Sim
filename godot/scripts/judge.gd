@@ -135,10 +135,13 @@ func look() -> Dictionary:
 		var pts: Array = [head, a.chest_pos(), a.global_position + Vector3(0, 0.35, 0)]
 		var n_in := 0
 		var n_seen := 0
+		var n_smoke := 0
 		for p: Vector3 in pts:
 			if _in_frame(cam, vs, p):
 				n_in += 1
-				if not _blocked(space, cam_pos, p, [film.get_rid()]):
+				if veiled(cam_pos, p):
+					n_smoke += 1
+				elif not _blocked(space, cam_pos, p, [film.get_rid()], false):
 					n_seen += 1
 		var top := cam.unproject_position(head + Vector3(0, 0.2, 0))
 		var bottom := cam.unproject_position(a.global_position)
@@ -147,6 +150,7 @@ func look() -> Dictionary:
 		var d := {
 			"in": n_in >= 2,
 			"seen": n_seen >= 2,
+			"smoke": n_smoke >= 2,          # 発煙筒の煙が濃すぎて、見えない
 			"size": size >= MIN_SIZE,
 			"lit": daylight or light >= MIN_LIGHT,
 			"head": _in_frame(cam, vs, head + Vector3(0, 0.12, 0)),     # 頭のてっぺんまで画面に入っている（入っていなければ、見切れ）
@@ -286,11 +290,27 @@ func _in_frame(cam: Camera3D, vs: Vector2, p: Vector3) -> bool:
 	return s.x > MARGIN and s.x < 1.0 - MARGIN and s.y > MARGIN and s.y < 1.0 - MARGIN
 
 
-func _blocked(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, exclude: Array) -> bool:
+# 向こうが透けて見える物（持てる飴ガラスの板。features/candy_glass.gd）
+func see_through() -> Array[RID]:
+	var glass: Node = game.hooks.feature("candy_glass") if game.get("hooks") != null else null
+	return glass.see_through() if glass != null else [] as Array[RID]
+
+
+# 発煙筒の煙が濃くて、向こうが見えないか（features/smoke_flare.gd）
+func veiled(from: Vector3, to: Vector3) -> bool:
+	var smoke: Node = game.hooks.feature("smoke_flare") if game.get("hooks") != null else null
+	return smoke != null and smoke.veiled(from, to)
+
+
+# from から to が、さえぎられているか。smoke＝煙も、さえぎる物に数える（光は、煙を通る事にする）
+func _blocked(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, exclude: Array, smoke: bool = true) -> bool:
+	if smoke and veiled(from, to):
+		return true
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 2)
 	var ex: Array[RID] = []
 	for r: RID in exclude:
 		ex.append(r)
+	ex.append_array(see_through())
 	q.exclude = ex
 	var hit := space.intersect_ray(q)
 	return not hit.is_empty() and (hit.position as Vector3).distance_to(to) > 0.15
@@ -310,7 +330,7 @@ func brightness(space: PhysicsDirectSpaceState3D, p: Vector3) -> float:
 		var cone := 1.0 - smoothstep(rig.ANGLE * 0.8, rig.ANGLE, ang)
 		if cone <= 0.0:
 			continue
-		if _blocked(space, o, p, [rig.get_rid()]):
+		if _blocked(space, o, p, [rig.get_rid()], false):
 			continue
 		sum += float(rig.FACTOR[rig.level]) * cone / (1.0 + pow(d / 6.0, 2.0))
 	for m: Node3D in game.moons:
@@ -341,7 +361,7 @@ func problems(f: Dictionary, need_light: bool = true, thing: bool = false) -> Ar
 		if not d["in"]:
 			out.append("%sが写っていない（別のカメラで写して、切り替えてもいい）" % n if taped else "%sが画面に入っていない" % n)
 		elif not d["seen"]:
-			out.append("%sが物に隠れている" % n)
+			out.append(("煙が濃くて、%sが見えない（風で薄める・煙から出る）" if d.get("smoke", false) else "%sが物に隠れている") % n)
 		elif not d["size"]:
 			out.append("%sが小さすぎる（寄るかズーム）" % n)
 		elif need_light and not d["lit"]:

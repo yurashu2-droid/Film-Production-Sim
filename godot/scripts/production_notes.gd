@@ -60,8 +60,10 @@ func _seen(point: Vector3, subject: RID) -> bool:
 	var cam: Camera3D = film.view_cam
 	if not game.judge._in_frame(cam,Vector2(film.view.size),point):
 		return false
+	if game.judge.veiled(cam.global_position,point):
+		return false
 	var query := PhysicsRayQueryParameters3D.create(cam.global_position,point,1 | 2 | 8)
-	query.exclude = [film.get_rid(),subject]
+	query.exclude = [film.get_rid(),subject] + game.judge.see_through()
 	var hit: Dictionary = film.get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.is_empty() or (hit.position as Vector3).distance_to(point) <= 0.15
 

@@ -210,7 +210,7 @@ func sample_take(dt: float) -> void:
 		for point: Vector3 in subjects:
 			var direction: Vector3 = point - spot.beam_origin()
 			if direction.length() > spot.RANGE or rad_to_deg(spot.beam_dir().angle_to(direction)) > spot.ANGLE: continue
-			if game.judge._blocked(game.get_world_3d().direct_space_state, spot.beam_origin(), point, [spot.get_rid()]): continue
+			if game.judge._blocked(game.get_world_3d().direct_space_state, spot.beam_origin(), point, [spot.get_rid()], false): continue
 			used_props[spot.pid] = true
 			for who: int in _contributors.lighting.get(spot.pid, []): mark(who, "camera", "lighting")
 			break

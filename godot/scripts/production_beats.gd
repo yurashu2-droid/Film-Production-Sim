@@ -1602,6 +1602,11 @@ func _rule_hit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	var others: Array = ["スタッフが映っていた（落とす人・投げる人は映さない）"] if crew else []
 	var hit: Node = null
 	var by: Node3D = null
+	# 飴ガラスのびんが、役者の頭で割れた（割れると物は消えるので、割れた側に聞く。のけぞりも、もう済んでいる）
+	var glass: Node = game.hooks.feature("candy_glass")
+	if glass != null and glass.fresh_smack(present()):
+		_happened(i, f, dt, others, false)
+		return
 	for p: Node3D in game.props.values():
 		if p.absent or p.holder != 0 or p.kind in ["mark", "truck"] or p.linear_velocity.length() < HIT_SPEED:
 			continue

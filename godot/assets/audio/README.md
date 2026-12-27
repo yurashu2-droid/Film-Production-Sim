@@ -40,6 +40,12 @@
 | gate 門 | impactMetal_heavy ＋ impactPlate_heavy ＋ impactTin_medium ×2 | 鉄を0.62倍に下げ、金網の震えを0.11秒・0.2秒遅らせて重ねる |
 | bump 段差 | impactPunch_heavy ＋ impactPlate_medium ＋ impactPlank_medium ＋ impactTin_medium ＋ impactWood_light | 車体の底を打つ低い音に、荷台のがたつきを少しずつ遅らせて重ねる |
 
+### 飴ガラスが割れる音（`glass_break_0..3`・`bottle_break_0..3`）
+
+- 配布元・作者・ライセンス：カチンコと同じ（Kenney / Impact Sounds 1.0、CC0）。作り方も上と同じ `godot/tools/build_sfx.gd`（`_glass()`）。
+- 加工：割れた瞬間の太い当たりに、`impactGlass` の高さ違いを少しずつ遅らせて重ね、破片が床に落ちる細かい音を後ろへ散らす。びんは短く、高く。
+- 使用箇所：窓・板ガラス・びん（`scripts/features/candy_glass.gd`）。
+
 ## まだ合成音のままの音
 
 本番中の BGM（confession・reunion・tension）。それ以外も、下の効果音ラボの音が無い環境では合成音で鳴る（爆発、怪獣の鳴き声、カウントダウンなど）。

@@ -40,7 +40,8 @@ var _pile_home := []                 # よける前の置き場所（2日目の�
 
 # 1 日目にしまう、会社の備品の種類
 const SPARE := ["lift_cart", "dolly", "pulley", "buzzer", "igniter", "timer", "harness", "rope", "scissors",
-	"bgcan_castle", "bgcan_space", "bgcan_sea", "nightgel", "slowray", "crane", "cleaning_cart"]
+	"bgcan_castle", "bgcan_space", "bgcan_sea", "nightgel", "slowray", "crane", "cleaning_cart",
+	"candy_window", "candy_pane", "candy_bottle", "glass_rack", "smoke_flare"]
 
 var game: Node
 var tidy_force := false              # 自動確認でも、備品をしまう

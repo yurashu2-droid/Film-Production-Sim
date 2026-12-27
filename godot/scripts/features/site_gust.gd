@@ -23,6 +23,9 @@ func hook_event(_name: String, args: Array) -> void:
 	_effect = Gust.new()
 	location.add_child(_effect)
 	_effect.start(args[0], location)
+	var smoke: Node = game.hooks.feature("smoke_flare")
+	if smoke != null:
+		smoke.gust(args[0])          # 煙も流される
 
 
 func hook_production_applied() -> void:

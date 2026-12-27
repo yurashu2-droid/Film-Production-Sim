@@ -32,7 +32,8 @@ const PropShapes := preload("res://scripts/prop_shapes.gd")
 # stage.gd の DEFS に無い、作り方が別の物
 const BUILT := ["plywood", "riser", "moon", "truck", "truck_van", "camera", "spot", "clapper", "fx", "powdersack", "boomflat",
 	"lift_cart", "cleaning_cart", "dragon_skull", "witch_cauldron", "tomato_monster"]
-const BUILT_LAST := ["script", "monitor", "cue_card", "standin", "buzzer", "pulley", "timer", "igniter", "punch", "rig_wagon", "rig_domino"]
+const BUILT_LAST := ["script", "monitor", "cue_card", "standin", "buzzer", "pulley", "timer", "igniter", "punch", "rig_wagon", "rig_domino",
+	"candy_window", "glass_rack", "candy_bottle", "smoke_flare"]
 
 
 # ゲーム本体の代わり。物を作るのに要る最小限だけ持つ
@@ -43,6 +44,8 @@ class Fixture extends Node3D:
 	var font: Font
 	var replaying := false
 	var adhesive: Node = null
+	enum S { PREP, COUNTDOWN, TAKE, REPLAY }
+	var state := S.PREP
 
 
 static func new_stage(fixture: Node3D) -> Node3D:
@@ -126,6 +129,10 @@ static func make(stage: Node3D, kind: String, at: Vector3) -> RigidBody3D:
 			body = load("res://scripts/features/rig_wagon.gd").build_body()
 		"rig_domino":
 			body = load("res://scripts/features/rig_sample.gd").build_domino()
+		"candy_window", "glass_rack", "candy_bottle":
+			body = load("res://scripts/features/candy_glass.gd").build_body(stage, kind)
+		"smoke_flare":
+			body = load("res://scripts/features/smoke_flare.gd").build_body(stage)
 		_:
 			body = MovieProp.new()
 			body.build_model(kind)

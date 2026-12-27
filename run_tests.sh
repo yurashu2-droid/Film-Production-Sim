@@ -240,6 +240,10 @@ script_case trap-job 150 'TRAP_TEST_OK' trap_job_test.gd --fixed-fps 60
 script_case boulder 170 'BOULDER_TEST_OK' boulder_test.gd --fixed-fps 60
 script_case onlookers 170 'ONLOOKERS_TEST_OK' onlookers_test.gd --fixed-fps 60
 script_case tape-cam 170 'TAPE_CAM_TEST_OK' tape_cam_test.gd --fixed-fps 60
+script_case candy-glass 120 'GLASS_TEST_OK' candy_glass_test.gd --fixed-fps 60
+script_case candy-glass-take 150 'GLASSTAKE_TEST_OK' candy_glass_take_test.gd --fixed-fps 60
+script_case smoke-flare 120 'SMOKE_TEST_OK' smoke_flare_test.gd --fixed-fps 60
+script_case smoke-flare-take 150 'SMOKETAKE_TEST_OK' smoke_flare_take_test.gd --fixed-fps 60
 # ほかの台本で、貼ったカメラが場面の成立に効くか（土台は tape_scene_base.gd）
 script_case tape-home 110 'TAPEHOME_TEST_OK' tape_home_test.gd --fixed-fps 60
 script_case tape-ghost 110 'TAPEGHOST_TEST_OK' tape_ghost_test.gd --fixed-fps 60
@@ -289,6 +293,12 @@ run_pair onlookers-net 100 'ONLOOKERS_NET_TEST_OK' 'ONLOOKERS_NET_TEST_OK'
 PAIR_HOST=(res://tests/tape_cam_net_test.tscn -- --tape-cam-net-test-host)
 PAIR_CLIENT=(res://tests/tape_cam_net_test.tscn -- --tape-cam-net-test-client)
 run_pair tape-cam-net 100 'TAPE_CAM_NET_TEST_OK' 'TAPE_CAM_NET_TEST_OK'
+PAIR_HOST=(res://tests/candy_glass_net_test.tscn -- --candy-glass-net-test-host)
+PAIR_CLIENT=(res://tests/candy_glass_net_test.tscn -- --candy-glass-net-test-client)
+run_pair candy-glass-net 110 'CANDY_GLASS_NET_TEST_OK' 'CANDY_GLASS_NET_TEST_OK'
+PAIR_HOST=(res://tests/smoke_flare_net_test.tscn -- --smoke-flare-net-test-host)
+PAIR_CLIENT=(res://tests/smoke_flare_net_test.tscn -- --smoke-flare-net-test-client)
+run_pair smoke-flare-net 110 'SMOKE_FLARE_NET_TEST_OK' 'SMOKE_FLARE_NET_TEST_OK'
 PAIR_HOST=(res://tests/rope_grab_net_test.tscn -- --rope-grab-net-test-host)
 PAIR_CLIENT=(res://tests/rope_grab_net_test.tscn -- --rope-grab-net-test-client)
 run_pair rope-grab-net 90 'ROPE_GRAB_NET_TEST_OK' 'ROPE_GRAB_NET_TEST_OK'

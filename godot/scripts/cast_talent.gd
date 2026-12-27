@@ -312,7 +312,7 @@ func lamp_light(space: PhysicsDirectSpaceState3D, point: Vector3) -> float:
 		if distance < 0.01 or distance >= Talents.LAMP_RANGE:
 			continue
 		var power: float = Talents.lamp_falloff(rad_to_deg(lamp_dir(pl).angle_to(to)), distance)
-		if power <= 0.0 or game.judge._blocked(space, from, point, [pl.get_rid()]):
+		if power <= 0.0 or game.judge._blocked(space, from, point, [pl.get_rid()], false):
 			continue
 		sum += Talents.LAMP_FACTOR * power
 	return sum

@@ -57,7 +57,7 @@ const RIDE_SEEN := 1.2             # 　〃：役者か、動く物が、これ�
 
 # 台本の決まりが、もともと求めている事（それだけでは増えない。撮れた時の1人に入っている）
 const OWN := {"track": ["track"], "orbit": ["track"], "drop": ["fall"], "chase": ["run", "roll"], "pit": ["run", "roll", "dive"]}
-const NAMES := {"run": "走る", "roll": "転がる", "fall": "落ちる", "topple": "倒れる", "burst": "爆発", "hit": "ぺちゃんこ", "dive": "飛び込む",
+const NAMES := {"run": "走る", "roll": "転がる", "fall": "落ちる", "topple": "倒れる", "burst": "爆発", "hit": "ぺちゃんこ", "dive": "飛び込む", "crash": "割れる", "emerge": "煙から現れる",
 	"track": "追う", "pull": "引いて見せる", "switch": "切り替える",
 	"face": "顔の前", "back": "背中から", "top": "真上から", "drop": "落ちたカメラ"}
 # 試写会で、依頼主が気づくひとこと（ここにある物と、"on:"＝物に貼ったカメラが、撮り方）
@@ -473,6 +473,12 @@ func _moment(t: float, kind: String, at: Vector3, body: Node3D) -> void:
 	_moments.append([t, at])
 	_add(kind)
 	_hope_pull(t, at)
+
+
+# ほかの仕組みが見つけた出来事（映っている時だけ知らせて来る）：飴ガラスが割れた "crash"・煙から人が現れた "emerge"
+func note(kind: String, at: Vector3) -> void:
+	if _live() and not _hist.is_empty() and not game.take_held():
+		_moment(float(game.take_t), kind, at, null)
 
 
 # 引いて見せる：少し前の画角では画面の外だった事が、引いたので見えた。引き終わるまで、少し待って決める

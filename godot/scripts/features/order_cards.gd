@@ -52,6 +52,8 @@ const CARDS := {
 	"no_fire": {"say": "町内会がうるさくて。本物の火は使わないで", "need": "爆発は、爆弾を使わずに（書割や、爆発に見立てた物で）", "coins": 120},
 	"float": {"say": "主役を、宙に浮かせて。飛んでるみたいに", "need": "役者が、足を何にも着けないまま2秒、映る（吊る・ゆっくり跳ぶ、やり方は自由）", "coins": 180},
 	"stunt": {"say": "どこかで1回、体を張って", "need": "役者が、高い所から飛び降りる（か、爆風で吹っ飛ぶ）所を映す。のびないこと", "coins": 200},
+	"crash": {"say": "ガシャーンと、派手に割って", "need": "飴ガラス（窓・板・びん）が割れる所を映す", "coins": 150},
+	"emerge": {"say": "けむりの中から、ぬっと出て来るやつ。あれやって", "need": "煙で見えなくなった役者が、煙から現れる所を映す（発煙筒）", "coins": 180},
 	"rig_chain": {"say": "ひとりでに、カタカタ動いていくやつ。あれ見たい", "need": "仕掛けが、人の手を借りずに3つ続けて動く（ワゴンの電球が3つ点く）", "coins": 150},
 }
 # いっしょには引かない組
@@ -153,6 +155,10 @@ func _candidates() -> Array:
 		out.append_array(["real_fire", "no_fire"])      # 爆発のある台本だけ。同じ手（無料の書割）が、いつも通るとは限らない
 	if int(flow.job_rank(flow.chosen_job)) >= 2 and game.hooks.feature("stunts") != null:
 		out.append("stunt")          # 体を張る注文は、格2から（features/stunts.gd）
+	if int(flow.job_rank(flow.chosen_job)) >= 2 and game.hooks.feature("candy_glass") != null:
+		out.append("crash")          # 飴ガラス（features/candy_glass.gd）
+	if int(flow.job_rank(flow.chosen_job)) >= 2 and game.hooks.feature("smoke_flare") != null:
+		out.append("emerge")         # 発煙筒（features/smoke_flare.gd）
 	if game.hooks.feature("rig_run") != null:
 		out.append("rig_chain")      # 仕掛けの連鎖（features/rig_run.gd）
 	return out
@@ -348,6 +354,12 @@ func met(i: int, take: Dictionary) -> bool:
 		"stunt":
 			var stunts: Node = game.hooks.feature("stunts")
 			return stunts != null and not (stunts.filmed() as Array).is_empty()
+		"crash":
+			var glass: Node = game.hooks.feature("candy_glass")
+			return glass != null and not (glass.filmed as Array).is_empty()
+		"emerge":
+			var smoke: Node = game.hooks.feature("smoke_flare")
+			return smoke != null and not (smoke.filmed as Array).is_empty()
 		"rig_chain":
 			var rigs: Node = game.hooks.feature("rig_run")
 			return rigs != null and int(rigs.take_best) >= int(rigs.WOW)

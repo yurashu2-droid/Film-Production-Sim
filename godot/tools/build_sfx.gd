@@ -119,7 +119,39 @@ func _impacts() -> void:
 		mix(b, pitch(src(IMPACT + "impactWood_light_" + n + ".ogg"), 1.0), 0.24, 0.25)
 		fade_out(b, 0.45, 0.5)
 		save("bump", i, b, 0.78)
+	_glass()
 	_moves()
+
+
+# 飴ガラスが割れる：最初の「バン」＋大きな破片の「ガシャーン」＋遅れて床に落ちる、細かい「チャリチャリ」（板）。
+# びんは、板より高く、短く。本物のガラスより軽い、乾いた音にする（低い所を抜く）
+func _glass() -> void:
+	var rng := RandomNumberGenerator.new()
+	for i in 4:
+		rng.seed = 400 + i
+		var b := buf(1.9)
+		mix(b, lowpass(pitch(src(IMPACT + "impactPunch_medium_%03d.ogg" % i), 0.9), 1200.0), 0.0, 0.55)
+		mix(b, pitch(src(IMPACT + "impactGlass_heavy_%03d.ogg" % i), 0.92), 0.0, 1.0)
+		mix(b, pitch(src(IMPACT + "impactGlass_heavy_%03d.ogg" % ((i + 2) % 5)), 1.12), 0.035, 0.9)
+		mix(b, pitch(src(IMPACT + "impactGlass_medium_%03d.ogg" % i), 1.0), 0.07, 0.8)
+		mix(b, pitch(src(IMPACT + "impactGlass_medium_%03d.ogg" % ((i + 1) % 5)), 1.25), 0.13, 0.6)
+		# 床に落ちる破片：0.3〜1.2秒のあいだに、だんだんまばらに・小さく
+		for k in 16:
+			var at := 0.26 + 0.95 * pow(rng.randf(), 1.5)
+			mix(b, pitch(src(IMPACT + "impactGlass_light_%03d.ogg" % rng.randi_range(0, 4)), rng.randf_range(1.05, 1.9)), at, rng.randf_range(0.18, 0.5) * (1.35 - at))
+		b = highpass(b, 160.0)
+		fade_out(b, 1.35, 0.5)
+		save("glass_break", i, b, 0.85)
+		b = buf(1.0)
+		mix(b, pitch(src(IMPACT + "impactGlass_medium_%03d.ogg" % i), 1.35), 0.0, 1.0)
+		mix(b, pitch(src(IMPACT + "impactGlass_heavy_%03d.ogg" % ((i + 1) % 5)), 1.5), 0.012, 0.6)
+		mix(b, lowpass(src(IMPACT + "impactWood_light_%03d.ogg" % i), 1500.0), 0.0, 0.5)
+		for k in 7:
+			var at := 0.16 + 0.42 * rng.randf()
+			mix(b, pitch(src(IMPACT + "impactGlass_light_%03d.ogg" % rng.randi_range(0, 4)), rng.randf_range(1.4, 2.1)), at, rng.randf_range(0.12, 0.34))
+		b = highpass(b, 260.0)
+		fade_out(b, 0.6, 0.35)
+		save("bottle_break", i, b, 0.7)
 
 
 # ---- レシピ：体と物の動きの音（足音・着地・風切り）。素材が無い環境で鳴らす代わりの音 ----

@@ -103,8 +103,8 @@ func run() -> void:
 		tall += box.half.y * 2.0 + 0.004
 	put(p1, O + Vector3(-0.05, tall * 2.0 / 3.0 + 0.03, 0), PI * 0.5)
 	var ball: RigidBody3D = game.stage.spawn("sandbag", O + Vector3(0.7, tall + 0.03, 0), PI * 0.5)
-	put(b1, O + Vector3(4.55, 0.02, 0), PI * 0.5)
-	put(torch, O + Vector3(5.7, 0.02, 0))
+	put(b1, O + Vector3(4.2, 0.02, 0), PI * 0.5)          # 重りが真上から落ちて来る所（端に当たると、押さずに転がす事がある）
+	put(torch, O + Vector3(5.7, 0.02, -0.9))          # 重りの滑って来る線からは、外しておく（倒されると、そこで止まる）
 	put(b2, O + Vector3(7.0, 0.02, 0), PI * 0.5)
 	put(p2, O + Vector3(8.0, 0.02, 0), PI * 0.5)
 	var last: RigidBody3D = game.stage.spawn("applebox", O + Vector3(8.95, 0.02, 0), 0.0)
