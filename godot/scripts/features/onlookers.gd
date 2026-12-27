@@ -1,5 +1,8 @@
 extends Node
-## 野次馬（「ばれる前に、カット！」の試作。いまは「転がる大岩・予告編」だけ。production_script.gd の "rolls"）
+## 野次馬（見物人）。場面の列のある台本（production_beats.gd）なら、どれでも来る。最初の一本（講師の案内のある依頼）だけは来ない。
+## 台本によって、2とおり（_full）：
+##   ・ふつうの台本：撮り方だけを見に来る（1場面 CRAFT_ONLY 人まで）。場面が撮れて録画が止まると座る。疑われる事は無い
+##   ・"rolls" の台本（「ばれる前に、カット！」の試作。いまは「転がる大岩・予告編」だけ）：下の全部
 ##   ・撮影をしていると、近所の人が確認用モニターをのぞきに集まってくる。集まった人の数が、そのまま上乗せの目盛り（1人 COINS コイン）。
 ##   ・主役は、撮り方（2026-12-27 ユーザー：撮影技法・カメラの演出を、ゲームとして）。台本どおりの場面が撮れると1人、出来事（爆発・倒れる など）が
 ##     映ると1人。あとは、新しい撮り方がそろうたびに1人：何かに貼ったカメラ（features/tape_cam.gd）が、貼った物と一緒に動く・追う・引いて見せる・
@@ -16,6 +19,7 @@ const Onlooker := preload("res://scripts/onlooker.gd")
 
 const COINS := 40                  # 1人ぶんの上乗せ
 const PER_SCENE := 5               # 1場面で集まる人数の上限（台本どおりの1人 ＋ 4人）
+const CRAFT_ONLY := 2              # ふつうの台本で、1場面に来る人数の上限（撮り方だけ）
 const EVENTS := 1                  # そのうち、出来事だけで来る人の上限
 const STEP := 0.05                 # 見分ける間隔（秒）
 const HURRY := 2.0                 # 来る時の、いちばん遅い人の速さ（m/秒。騒ぎを聞きつけて、小走り）
@@ -52,7 +56,7 @@ const RIDE_TURN := 1.0             # 　〃：または、回る速さ（rad/秒
 const RIDE_SEEN := 1.2             # 　〃：役者か、動く物が、これだけ前までに映っていれば、続いているとみる（回るカメラは、映ったり外れたりする）
 
 # 台本の決まりが、もともと求めている事（それだけでは増えない。撮れた時の1人に入っている）
-const OWN := {"track": ["track"], "drop": ["fall"], "chase": ["run", "roll"], "pit": ["run", "roll", "dive"]}
+const OWN := {"track": ["track"], "orbit": ["track"], "drop": ["fall"], "chase": ["run", "roll"], "pit": ["run", "roll", "dive"]}
 const NAMES := {"run": "走る", "roll": "転がる", "fall": "落ちる", "topple": "倒れる", "burst": "爆発", "hit": "ぺちゃんこ", "dive": "飛び込む",
 	"track": "追う", "pull": "引いて見せる", "switch": "切り替える",
 	"face": "顔の前", "back": "背中から", "top": "真上から", "drop": "落ちたカメラ"}
@@ -107,8 +111,18 @@ var _placed := Transform3D()
 var _slots: Array = []
 
 
+# 見物人の来る依頼か（最初の一本は、講師が一つずつ教えている間なので、来ない）
+func _on() -> bool:
+	return game.get("beats") != null and game.beats.active() and not bool(game.production.job().get("debut", false))
+
+
+# 「ばれる前に、カット！」の台本か（出来事でも来る・ばれると帰る）
+func _full() -> bool:
+	return game.beats.keeps_rolling()
+
+
 func _live() -> bool:
-	return game.get("beats") != null and game.beats.keeps_rolling() and game.state == game.S.TAKE and not game.replaying
+	return _on() and game.state == game.S.TAKE and not game.replaying
 
 
 # ---- ホスト：数える ----
@@ -127,7 +141,7 @@ func hook_take_start() -> void:
 	busted = false
 	doubt = 0.0
 	_sent = {}
-	if game.beats.keeps_rolling():
+	if _on():
 		for i in (game.beats.list() as Array).size():
 			sat.append([])
 		_send("")
@@ -145,6 +159,8 @@ func _physics_process(delta: float) -> void:
 	if beats.scene < 0:
 		return
 	if _held or int(beats.entered) != _entered:
+		if not _held and _scene >= 0 and _scene != int(beats.scene):
+			_bank(_scene, bool(beats.lit[_scene]))          # 長回しの台本：止めずに、次の場面へ進んだ
 		_begin(int(beats.scene))
 	_tick += delta
 	if _tick < STEP:
@@ -152,6 +168,8 @@ func _physics_process(delta: float) -> void:
 	var dt := _tick
 	_tick = 0.0
 	_watch(dt)
+	if not _full():
+		return
 	if bool(beats.lit[_scene]) and not busted and "script" not in now and (not _redo or _acted_out()):
 		now.append("script")
 		_send("ok")
@@ -278,7 +296,7 @@ func hook_premiere_cues(index: int) -> Array:
 
 
 func _add(key: String) -> void:
-	if busted or key in now or now.size() - (1 if "script" in now else 0) >= PER_SCENE - 1:
+	if busted or key in now or now.size() - (1 if "script" in now else 0) >= (PER_SCENE - 1 if _full() else CRAFT_ONLY):
 		return
 	if key in (OWN.get(str(game.beats.list()[_scene].get("rule", "")), []) as Array):
 		return
@@ -286,6 +304,8 @@ func _add(key: String) -> void:
 		for i in sat.size():
 			if i != _scene and key in (sat[i] as Array):
 				return          # その撮り方は、もう見せた
+	elif not _full():
+		return
 	elif now.filter(func(k: String) -> bool: return k != "script" and not _is_craft(k)).size() >= EVENTS:
 		return
 	now.append(key)
@@ -806,7 +826,7 @@ func _process(delta: float) -> void:
 		(job[1] as Callable).call()
 	_later = _later.filter(func(j: Array) -> bool: return float(j[0]) > 0.0)
 	if people.is_empty() and get_child_count() == 0:
-		if not _warm and game.get("beats") != null and game.beats.keeps_rolling() and int(game.production.phase) == 4:
+		if not _warm and _on() and int(game.production.phase) == 4:
 			_warm = true
 			Onlooker.warm()          # 人形の形を、現場に着いた時に作っておく（本番中に固まらないように）
 		return

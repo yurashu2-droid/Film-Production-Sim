@@ -240,6 +240,14 @@ script_case trap-job 150 'TRAP_TEST_OK' trap_job_test.gd --fixed-fps 60
 script_case boulder 170 'BOULDER_TEST_OK' boulder_test.gd --fixed-fps 60
 script_case onlookers 170 'ONLOOKERS_TEST_OK' onlookers_test.gd --fixed-fps 60
 script_case tape-cam 170 'TAPE_CAM_TEST_OK' tape_cam_test.gd --fixed-fps 60
+# ほかの台本で、貼ったカメラが場面の成立に効くか（土台は tape_scene_base.gd）
+script_case tape-home 110 'TAPEHOME_TEST_OK' tape_home_test.gd --fixed-fps 60
+script_case tape-ghost 110 'TAPEGHOST_TEST_OK' tape_ghost_test.gd --fixed-fps 60
+script_case tape-car 110 'TAPECAR_TEST_OK' tape_car_test.gd --fixed-fps 60
+script_case tape-clock 110 'TAPECLOCK_TEST_OK' tape_clock_test.gd --fixed-fps 60
+script_case tape-meteor 110 'TAPEMETEOR_TEST_OK' tape_meteor_test.gd --fixed-fps 60
+script_case tape-kaiju 110 'TAPEKAIJU_TEST_OK' tape_kaiju_test.gd --fixed-fps 60
+script_case tape-classic 110 'TAPECLASSIC_TEST_OK' tape_classic_test.gd --fixed-fps 60
 script_case parody-home-alone-test 200 'HOMEALONE_TEST_OK' parody_home_alone_test.gd --fixed-fps 60
 script_case parody-moon-test 200 'MOONBIKE_TEST_OK' parody_moon_test.gd --fixed-fps 60
 script_case parody-ship-test 200 'SHIP_TEST_OK' parody_ship_test.gd --fixed-fps 60

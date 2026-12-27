@@ -27,6 +27,7 @@ const BLAST := 3.6                 # 爆発がこの近さなら、一度で落�
 const TILT := 0.24                 # ゆるんだ時の傾き（約14度）
 const SWING_SEC := 1.6             # 　〃　揺れが収まるまで
 const FALL_SEC := 2.5              # 落ちたカメラが、撮り方として数えられる間（秒）
+const OUT_MAX := 1.2               # 見た目のふくらみ・役の飾り（おばけの布など）の外へ、レンズを出す長さの上限（m）
 const LEAVE := 2.0                 # のぞいている人から、カメラがこれだけ遠ざかったら、手が離れる（届く長さに足す。m）
 
 var game: Node
@@ -35,6 +36,7 @@ var bare := {}                     # カメラの物のID → true。三脚か�
 var _lens := {}                    # カメラの物のID → 本体から見たレンズの置き方（首を正面に戻した時）
 var _bits := {}                    # カメラの物のID → テープと棒の見た目
 var _lump := {}                    # ホスト：カメラの物のID → 相手に足した当たり判定（出っぱり）
+var _out := {}                     # カメラの物のID → [役の飾り, 貼った位置, 外へ出す長さ]（_clear_view）
 var _speed := {}                   # ホスト：カメラの物のID → 直前の速さ
 var _hurt := {}                    # ホスト：カメラの物のID → 最後にゆるんだ時刻
 var _fell_at := {}                 # ホスト：カメラの物のID → ぶつかって落ちた時刻
@@ -559,6 +561,7 @@ func _detach(cam: RigidBody3D) -> void:
 	cam.view_cam.near = 0.15
 	_swing.erase(pid)
 	_speed.erase(pid)
+	_out.erase(pid)
 	for table: Dictionary in [_bits, _lump]:
 		if table.has(pid):
 			if is_instance_valid(table[pid]):
@@ -578,6 +581,8 @@ func _process(delta: float) -> void:
 		if str(row[4]) == "back":
 			local.origin *= _girth(row)          # つぶされて平たく広がった時に、カメラが体の中へ入らない
 		var x: Transform3D = (base as Transform3D) * local
+		if str(row[0]) == "prop":
+			x.origin -= (x * _lens_of(cam)).basis.z * _clear_view(cam, row)
 		if int(row[3]) > 0:
 			# 片側がはがれた：がくんと傾いて、揺れて収まる（予備動作は無し。行き過ぎて、戻る）
 			var t: float = float(_swing.get(pid, SWING_SEC)) + delta
@@ -594,6 +599,73 @@ func _process(delta: float) -> void:
 		cam.global_transform = x
 		cam.reset_physics_interpolation()
 		cam.show_lens()
+
+
+# 見た目が当たり判定より外へふくらんだ物（アヒルの胸）や、役の飾り（cast_dress.gd。おばけの布）の中に、レンズが入る時は、外へ出す長さ（m）。
+# 部品どうしが重なった模型もあるので、レンズの前の面を全部拾い、「出る面」が「入る面」より多く残っている間は、まだ中と見る。
+# 飾りは貼った後から付く事もあるので、付け替わるたびに測り直す
+func _clear_view(cam: RigidBody3D, row: Array) -> float:
+	var pid := int(cam.pid)
+	var prop: Node3D = game.props[int(row[1])]
+	var dress: Node = prop.get_node_or_null("CastDress")
+	if dress != null and dress.is_queued_for_deletion():
+		dress = null
+	var mark: int = dress.get_instance_id() if dress != null else 0
+	if _out.has(pid) and int(_out[pid][0]) == mark and _out[pid][1] == row[2]:
+		return _out[pid][2]
+	var lens: Transform3D = (row[2] as Transform3D) * _lens_of(cam)
+	var away := -lens.basis.z
+	var to_prop := prop.global_transform.orthonormalized().affine_inverse()
+	var hits: Array = []          # [レンズからの長さ, 1＝出る面・-1＝入る面]
+	for m: Node in prop.find_children("*", "MeshInstance3D", true, false):
+		var skin := m as MeshInstance3D
+		# 丸い物は、わざと面の少し中に埋めてある（SINK）。裏が透ける絵なら、中からでも見えるので、そのままにする
+		var clear: bool = str(row[4]) == "sink" and not (dress != null and dress.is_ancestor_of(skin)) and not _two_sided(skin)
+		if skin.mesh != null and skin.is_visible_in_tree() and not clear:
+			var x: Transform3D = to_prop * skin.global_transform
+			if (x * skin.get_aabb()).grow(0.05).intersects_ray(lens.origin, away) != null:
+				_walls(skin.mesh.generate_triangle_mesh(), x, lens.origin, away, hits)
+	hits.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var deep := 0
+	for h: Array in hits:
+		deep += int(h[1])
+	var far := 0.0
+	for k in hits.size():
+		if deep <= 0 and float(hits[k][0]) - far > NEAR * 2.0:
+			break          # 外に出ていて、次の面まで、すき間もある
+		deep -= int(hits[k][1])
+		far = float(hits[k][0]) + NEAR
+	if far > OUT_MAX:
+		far = 0.0
+	_out[pid] = [mark, row[2], far]
+	return far
+
+
+# 裏からも描く絵の物（ゴムアヒルなど）：中に入ると、内側の壁が見えてしまう
+func _two_sided(skin: MeshInstance3D) -> bool:
+	for k in skin.mesh.get_surface_count() if skin.mesh != null else 0:
+		var m := skin.get_active_material(k) as BaseMaterial3D
+		if m != null and m.cull_mode == BaseMaterial3D.CULL_DISABLED:
+			return true
+	return false
+
+
+# まっすぐ前にある面を、近い順に全部拾う（いちばん近い面を見つけては、そのすぐ先から見直す）
+func _walls(skin: TriangleMesh, x: Transform3D, from: Vector3, away: Vector3, hits: Array) -> void:
+	if skin == null:
+		return
+	var faces := skin.get_faces()
+	var back := x.affine_inverse()
+	var ray := (back.basis * away).normalized()
+	var at := 0.0
+	for turn in 60:
+		var hit: Dictionary = skin.intersect_ray(back * (from + away * at), ray)
+		if hit.is_empty():
+			return
+		var k := int(hit["face_index"]) * 3
+		at = (x * (hit["position"] as Vector3) - from).dot(away)
+		hits.append([at, 1 if Plane(x * faces[k], x * faces[k + 1], x * faces[k + 2]).normal.dot(away) > 0.0 else -1])
+		at += 0.0005
 
 
 # ---- 見た目：テープ（銀色の布テープ）と、人に付ける棒 ----

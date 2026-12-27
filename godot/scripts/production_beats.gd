@@ -52,6 +52,7 @@ const TRACK_JUMP := 0.12          # 1コマにこれより大きく動いたら�
 const DROP_M := 1.0               # 上から落ちる（drop）：場面の間に、物がこれだけ下がったら「落ちた」
 const NEED_PIT := 0.4             # 穴（pit）：穴の中の二人のそばを、転がる物が通っている秒数（通るのは一瞬）
 const PIT_PASS := 2.2             # 穴の二人から、この距離までを転がっていけば「上を通った」（m）
+const REACT_SEC := 3.0            # 一瞬の出来事を貼ったカメラで撮ったあと、この秒数のうちに残りの役者を写せば、つながる（_happened）
 const NEED_HALF := 0.35           # 　〃　切り返しで撮る時：逃げる側・迫る側の、それぞれの秒数（_cross_cut）
 const NEED_CHASE := 0.6           # 大岩に追われる（chase）：逃げる二人と、後ろから転がって迫る物が映っている秒数（立ち位置の間が短いと、走るのは1秒ほど）
 const CHASE_SPEED := 0.9          # これより速く動いている物を「迫っている」とみる（m/秒）
@@ -61,7 +62,7 @@ const CHASE_NEAR := 4.5           # 二人のうち近いほうから、この�
 const RING_WINDOW := 0.6          # 鳴る（ring）：鳴ってから、この秒数のうちに映っていれば数える
 const NEED_CROSS := 0.25          # 月の前を横切る（cross）：月に重なって動いている秒数（横切るのは一瞬）
 const HIT_SPEED := 1.4            # 当たる（hit）：これより速く動いている物が当たったら
-const HIT_NEAR := 0.55            # 当たる：役者の胸から、物の真ん中まで（＋物の大きさの半分）
+const HIT_NEAR := 0.55            # 当たる：役者の胸から頭までの線と、物の真ん中との間（＋物の大きさの半分）
 const SCORCH_NEAR := 1.0          # 焦げる（scorch）：炎が、役者の腰からこの距離まで
 const NEED_SCORCH := 0.4
 const HIGH_M := 0.4               # 高い所（high）：足元が、床からこれだけ上
@@ -169,6 +170,9 @@ var _track_m := 0.0               # 動くカメラ：数えた距離
 var _track_last := Vector3.INF    # 動くカメラ：前のコマのカメラの場所
 var _drop_top := {}               # 上から落ちる：場面の間の、物の一番高い所（物のID → 高さ）
 var _halves: Array = [0.0, 0.0]        # 追われる場面の切り返し：[逃げる側, 迫る側] を写した秒数（_cross_cut）
+var _half_taped := false          # 　〃：どちらかを、貼ったカメラで写したか
+var _react_t := -100.0            # 貼ったカメラが、一瞬の出来事を撮った時刻（_happened）
+var _react_acc := 0.0
 var _orbit_sum := 0.0             # 回り込む：カメラが二人のまわりを回った角度
 var _orbit_last := NAN
 var _climb_y0: Array = []         # 駆け上がる：場面の始まりの、二人の高さ
@@ -699,6 +703,8 @@ func _enter(i: int, again: bool) -> void:
 		if again and not (stand and not taught(int(a.aid), from)):
 			spec["back"] = spot(int(a.aid), from)
 		a.play_beat(spec)
+	if game.state == game.S.TAKE:
+		game.judge.clear_cuts()
 	if game.state == game.S.TAKE and i < _entered.size():
 		_entered[i] = true
 		if not lit[i]:
@@ -892,6 +898,8 @@ func judge_reset() -> void:
 	_wide_sum = 0.0
 	_wide = 0.0
 	_boom_before = false
+	_react_t = -100.0
+	_react_acc = 0.0
 	_reset_attack()
 	_reset_topple()
 
@@ -937,6 +945,8 @@ func _met(i: int) -> void:
 func _restart_rule(i: int) -> void:
 	_acc[i] = 0.0
 	why[i] = {}
+	_react_t = -100.0
+	_react_acc = 0.0
 	match str(list()[i].get("rule", "")):
 		"attack", "blast":
 			_reset_attack()
@@ -951,6 +961,7 @@ func _restart_rule(i: int) -> void:
 			_drop_top = {}
 		"chase":
 			_halves = [0.0, 0.0]
+			_half_taped = false
 		"orbit":
 			_orbit_sum = 0.0
 			_orbit_last = NAN
@@ -1045,6 +1056,43 @@ func judge_tick(dt: float, f: Dictionary) -> void:
 			_rule_sign(scene, f, dt, crew)
 		"roll":
 			_rule_roll(scene, f, dt, crew)
+
+
+# 採用中のカメラが、その物・その人に貼ってあるか（features/tape_cam.gd）
+func _rides(body: Node) -> bool:
+	var tape: Node = game.hooks.feature("tape_cam")
+	return tape != null and tape.rides(game.program_camera(), body)
+
+
+# その物が、写っているか。その物に貼ったカメラの絵（物の目線）も、写っている事にする
+func _covers(p: Node3D) -> bool:
+	return _rides(p) or _shows(p.center_global(), [p.get_rid()])
+
+
+# 一瞬の出来事（落ちる・当たる・鳴る）が、いまの画面で起きた。others＝役者のほかに足りない事 / thing＝起こした物に貼ってあるか。
+# 全員が写っていれば、その場で撮れる。貼ったカメラで撮ったなら、そのあとに役者を写してもいい（出来事 → 驚く顔）
+func _happened(i: int, f: Dictionary, dt: float, others: Array, thing: bool) -> void:
+	var r: Array = game.judge.problems(f, true, thing)
+	if r.is_empty() and others.is_empty():
+		_met(i)
+		return
+	if others.is_empty() and bool(f["taped"]) and (thing or (f["present"] as Array).any(func(k: int) -> bool: return f["actors"][k]["vis"])):
+		_react_t = game.judge.t
+		_react_acc = 0.0
+	r.append_array(others)
+	_note(i, r, dt)
+
+
+# 出来事のあとの、驚く顔。撮れたら true
+func _reacts(i: int, f: Dictionary, dt: float, crew: bool) -> bool:
+	if game.judge.t - _react_t > REACT_SEC:
+		return false
+	if not crew and game.judge.problems(f).is_empty():
+		_react_acc += dt
+		if _react_acc >= NEED_HALF:
+			_met(i)
+			return true
+	return false
 
 
 func _stuck() -> bool:
@@ -1300,31 +1348,29 @@ func _rule_track(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 
 # 上から落ちる：立ち止まった二人を映している間に、そばで物が1m以上落ちる（画面の中で）。落とす人が映ってはいけない
 func _rule_drop(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	if _reacts(i, f, dt, crew):
+		return
 	var film: Node3D = game.program_camera()
 	var cam: Camera3D = film.view_cam
 	var vs := Vector2(film.view.size)
 	var fell := false
+	var on_it := false          # 落ちた物に貼ったカメラで撮っている
 	for p: Node3D in game.props.values():
 		if p.absent or p.holder != 0 or p.immovable or p.fixed or p.stored_in != 0 or p.kind in ["mark", "truck"]:
 			continue
 		var c: Vector3 = p.center_global()
 		var top := maxf(float(_drop_top.get(p.pid, c.y)), c.y)
 		_drop_top[p.pid] = top
-		if top - c.y >= DROP_M and game.judge._in_frame(cam, vs, c):
+		if top - c.y >= DROP_M and (_rides(p) or game.judge._in_frame(cam, vs, c)):
 			fell = true
+			on_it = on_it or _rides(p)
 			_drop_top[p.pid] = c.y          # 同じ物は、もう一度持ち上がるまで数えない
 	if not fell:
 		return
 	if not _all("beat_arrived"):
 		_note(i, ["二人が立ち止まる前に落ちた"], dt)
 		return
-	var r: Array = game.judge.problems(f)
-	if crew:
-		r.append("スタッフが映っていた（落とす人は映さない）")
-	if not r.is_empty():
-		_note(i, r, dt)
-		return
-	_met(i)
+	_happened(i, f, dt, ["スタッフが映っていた（落とす人は映さない）"] if crew else [], on_it)
 
 
 # 大岩に追われる：走って逃げる二人の後ろから、転がる物（回りながら進む物）が迫ってくる。押す人・引く人が映ってはいけない。
@@ -1387,24 +1433,23 @@ func _rule_chase(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	_count(i, r, dt, NEED_CHASE)
 
 
-# 切り返し（撮れても止まらない依頼だけ）：逃げる側と、迫る側を、別々に写しても、つなげば追われて見える。
+# 切り返し（撮れても止まらない依頼は、どのカメラでも。ほかの依頼は、どちらかを貼ったカメラで撮った時だけ）：逃げる側と、迫る側を、別々に写しても、つなげば追われて見える。
 #   逃げる側＝出ている全員が、ちゃんと映っている（clear）・だれかに貼ったカメラ（features/tape_cam.gd）で撮っている
 #   迫る側＝転がる物が映っている（shown）・その物に貼ったカメラで撮っている
 # 本当に追われている間だけ数える（岩が、後ろの近い所を転がっている）。両方がたまれば撮れた。
 # 貼っていない1台に両方が映っている間は、数えない（それは、ふつうの撮り方。_rule_chase の NEED_CHASE で決まる）
 func _cross_cut(dt: float, chaser: Node3D, shown: bool, clear: bool) -> bool:
-	if not keeps_rolling():
-		return false
-	var film: Node3D = game.program_camera()
-	var tape: Node = game.hooks.feature("tape_cam")
-	var on_run: bool = tape != null and present().any(func(a: Node) -> bool: return tape.rides(film, a.stand_in if a.stand_in != null else a))
-	var on_rock: bool = tape != null and tape.rides(film, chaser)
+	var on_run: bool = present().any(func(a: Node) -> bool: return _rides(a.stand_in if a.stand_in != null else a))
+	var on_rock: bool = _rides(chaser)
 	if not on_run and not on_rock and shown and clear:
 		return false
 	if on_run or clear:
 		_halves[0] += dt
 	if on_rock or shown:
 		_halves[1] += dt
+	_half_taped = _half_taped or on_run or on_rock
+	if not keeps_rolling() and not _half_taped:
+		return false
 	return float(_halves[0]) >= NEED_HALF and float(_halves[1]) >= NEED_HALF
 
 
@@ -1421,8 +1466,11 @@ func _rule_pit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		return
 	var r: Array = []
 	var acts: Array = f["actors"]
+	# 穴の役の物に貼ったカメラ（穴の中から見上げる）は、二人の絵。転がる物に貼ったカメラなら、少し前に二人を写してあればいい
+	var in_hole := str(f["ride_role"]) == "pit"
+	var riding: bool = game.props.values().any(func(p: Node3D) -> bool: return not p.absent and p.linear_velocity.length() >= CHASE_SPEED and _rides(p))
 	for a: Node3D in present():
-		if not acts[a.aid]["in"]:
+		if not acts[a.aid]["in"] and not (in_hole or (riding and game.judge.cut_seen(int(a.aid), false))):
 			r.append("%sが画面に入っていない" % a.label)
 		elif a.in_pit() == null:
 			r.append("%sが穴に入っていない（役者を見て F で、③の立ち位置を穴の役の物の中に教える）" % a.label)
@@ -1440,7 +1488,7 @@ func _rule_pit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		var c: Vector3 = p.center_global()
 		if Vector2(c.x - mid.x, c.z - mid.z).length() > PIT_PASS:
 			continue
-		if not _shows(c, [p.get_rid()]):
+		if not _covers(p):
 			miss = "穴のそばを転がる物が、映っていなかった"
 			continue
 		passing = true
@@ -1476,29 +1524,30 @@ func _rig() -> Node:
 func _rule_ring(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	if not _all("beat_arrived"):
 		return
-	var r: Array = game.judge.problems(f)
-	if crew:
-		r.append("スタッフが映っていた")
+	if _reacts(i, f, dt, crew):
+		return
+	var others: Array = ["スタッフが映っていた"] if crew else []
 	var rig := _rig()
 	var heard := false
 	var off := false
+	var on_it := false          # 鳴った物に貼ったカメラで撮っている
 	if rig != null:
 		for pid: int in rig.rang:
 			var p: Node3D = game.props.get(pid)
 			if p == null or float(game.take_t) - float(rig.rang[pid]) > RING_WINDOW:
 				continue
-			if _shows(p.center_global(), [p.get_rid()]):
+			if _covers(p):
 				heard = true
+				on_it = on_it or _rides(p)
 			else:
 				off = true
 	if not heard:
+		var r: Array = game.judge.problems(f)
+		r.append_array(others)
 		r.append("鳴った物が、映っていなかった" if off else "時計もボタンも、鳴らなかった")
 		_note(i, r, dt)
 		return
-	if r.is_empty():
-		_met(i)
-	else:
-		_note(i, r, dt)
+	_happened(i, f, dt, others, on_it)
 
 
 # 月の前を横切る：月役の物の前を、役者が横切る（画面の上で、月の丸に重なって動く）。シルエットなので、顔の明るさは問わない
@@ -1512,6 +1561,7 @@ func _rule_cross(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	var r: Array = game.judge.problems(f, false)
 	if crew:
 		r.append("スタッフが映っていた")
+	var flying: bool = moving.any(func(a: Node) -> bool: return _rides(a.stand_in if a.stand_in != null else a))
 	var moon: Node3D = null
 	for p: Node3D in game.props.values():
 		if not p.absent and game.judge.role_of(p) == "moon":
@@ -1523,16 +1573,19 @@ func _rule_cross(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	var v := _view()
 	var cam: Camera3D = v[1]
 	var c: Vector3 = moon.center_global()
-	if cam.is_position_behind(c) or not _shows(c, [moon.get_rid()]):
+	if not _covers(moon):
 		r.append("月が映っていなかった")
 		_note(i, r, dt)
 		return
 	var at := cam.unproject_position(c)
 	var rad := at.distance_to(cam.unproject_position(c + cam.global_basis.x * maxf(moon.half.x, moon.half.y))) * 1.15
 	var depth := (c - cam.global_position).dot(-cam.global_basis.z)
-	var over := false
+	var over := flying          # 飛んでいる人に貼ったカメラに、月が写っている
 	for a: Node in moving:
 		var chest: Vector3 = a.chest_pos()
+		if _rides(moon):
+			over = over or bool(f["actors"][int(a.aid)]["shown"])          # 月に貼ったカメラの前を、横切った
+			continue
 		if cam.is_position_behind(chest) or (chest - cam.global_position).dot(-cam.global_basis.z) >= depth:
 			continue
 		if cam.unproject_position(chest).distance_to(at) <= rad or cam.unproject_position(a.head_pos()).distance_to(at) <= rad:
@@ -1544,38 +1597,36 @@ func _rule_cross(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 
 # 当たる：動いている物（振り子・投げた物・転がる物）が、役者に当たる。当たった役者は、のけぞる（雇った役者だけ）
 func _rule_hit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
-	var r: Array = game.judge.problems(f)
-	if crew:
-		r.append("スタッフが映っていた（落とす人・投げる人は映さない）")
+	if _reacts(i, f, dt, crew):
+		return
+	var others: Array = ["スタッフが映っていた（落とす人・投げる人は映さない）"] if crew else []
 	var hit: Node = null
 	var by: Node3D = null
 	for p: Node3D in game.props.values():
 		if p.absent or p.holder != 0 or p.kind in ["mark", "truck"] or p.linear_velocity.length() < HIT_SPEED:
 			continue
 		for a: Node in present():
-			if p.center_global().distance_to(a.chest_pos()) <= HIT_NEAR + maxf(p.half.x, maxf(p.half.y, p.half.z)) * 0.5:
+			var c: Vector3 = p.center_global()
+			if c.distance_to(Geometry3D.get_closest_point_to_segment(c, a.chest_pos(), a.head_pos())) <= HIT_NEAR + maxf(p.half.x, maxf(p.half.y, p.half.z)) * 0.5:
 				hit = a
 				by = p
 	if hit == null:
+		var r: Array = game.judge.problems(f)
+		r.append_array(others)
 		r.append("役者に、何も当たらなかった")
 		_note(i, r, dt)
 		return
 	if hit.get("stand_in") == null:
 		hit.knock(Vector3(by.linear_velocity.x, 0.0, by.linear_velocity.z).normalized() * 2.4 + Vector3(0, 1.4, 0))
-	if r.is_empty():
-		_met(i)
-	else:
-		_note(i, r, dt)
+	_happened(i, f, dt, others, _rides(by))
 
 
 # 焦げる：点火トーチの炎が、役者のすぐそばで燃えている（お尻に火）。火を付ける人・ボタンを押す人は映さない
 func _rule_scorch(i: int, f: Dictionary, dt: float, crew: bool) -> void:
-	var r: Array = game.judge.problems(f)
-	if crew:
-		r.append("スタッフが映っていた")
 	var rig := _rig()
 	var near := false
 	var seen := false
+	var on_it := false          # 燃えているトーチに貼ったカメラで撮っている
 	if rig != null:
 		for pid: int in rig.flames:
 			var t: Node3D = game.props.get(pid)
@@ -1585,7 +1636,11 @@ func _rule_scorch(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 			for a: Node in present():
 				if head.distance_to(a.global_position + Vector3(0, 0.6, 0)) <= SCORCH_NEAR:
 					near = true
-					seen = seen or _shows(head, [t.get_rid()])
+					on_it = on_it or _rides(t)
+					seen = seen or on_it or _shows(head, [t.get_rid()])
+	var r: Array = game.judge.problems(f, true, on_it)
+	if crew:
+		r.append("スタッフが映っていた")
 	if not near:
 		r.append("炎が、役者のそばで燃えていなかった")
 	elif not seen:
@@ -1748,7 +1803,7 @@ func _rule_pass(i: int, _f: Dictionary, dt: float, crew: bool) -> void:
 		if p.absent or p.holder != 0 or p.kind in ["mark", "truck"] or maxf(p.half.x, maxf(p.half.y, p.half.z)) < PASS_SIZE:
 			continue
 		var v: Vector3 = p.linear_velocity
-		if Vector2(v.x, v.z).length() < PASS_SPEED or not _shows(p.center_global(), [p.get_rid()]):
+		if Vector2(v.x, v.z).length() < PASS_SPEED or not _covers(p):
 			continue
 		if r.is_empty():
 			_pass_m[p.pid] = float(_pass_m.get(p.pid, 0.0)) + Vector2(v.x, v.z).length() * dt

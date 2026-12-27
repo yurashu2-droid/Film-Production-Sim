@@ -521,7 +521,11 @@ func _beat_hold(delta: float) -> void:
 		"monster":
 			_face(_monster_pos(), delta)
 		"camera":
-			_face((game.program_camera() as Node3D).global_position, delta)
+			# 自分に貼ってあるカメラ（features/tape_cam.gd）は、向き直っても一緒に回るので、見ようとしない（背中に貼ると、回り続ける）
+			var film: Node3D = game.program_camera()
+			var tape: Node = game.hooks.feature("tape_cam")
+			if tape == null or not tape.rides(film, self):
+				_face(film.global_position, delta)
 		"partner":
 			_face(partner.global_position, delta)
 	var pose := str(beat.get("pose", "idle"))
