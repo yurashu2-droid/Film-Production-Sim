@@ -221,6 +221,8 @@ script_case bomb 180 'BOMB_TEST_OK' bomb_test.gd --fixed-fps 60
 script_case rope-grab 180 'ROPE_GRAB_TEST_OK' rope_grab_test.gd --fixed-fps 60
 script_case rope-hands 180 'ROPE_HANDS_TEST_OK' rope_hands_test.gd --fixed-fps 60
 script_case premiere 120 'PREMIERE_TEST_OK' premiere_test.gd --fixed-fps 60
+script_case walk-in 120 'WALK_IN_TEST_OK' walk_in_test.gd --fixed-fps 60
+script_case excuse 120 'EXCUSE_TEST_OK' excuse_test.gd --fixed-fps 60
 script_case cameo-frame 150 'CAMEO_TEST_OK' cameo_frame_test.gd --fixed-fps 60
 script_case cuts 150 'CUTS_TEST_OK' cuts_test.gd --fixed-fps 60
 script_case pr 420 'PR_TEST_OK' pr_test.gd --fixed-fps 60
@@ -299,6 +301,9 @@ run_pair candy-glass-net 110 'CANDY_GLASS_NET_TEST_OK' 'CANDY_GLASS_NET_TEST_OK'
 PAIR_HOST=(res://tests/smoke_flare_net_test.tscn -- --smoke-flare-net-test-host)
 PAIR_CLIENT=(res://tests/smoke_flare_net_test.tscn -- --smoke-flare-net-test-client)
 run_pair smoke-flare-net 110 'SMOKE_FLARE_NET_TEST_OK' 'SMOKE_FLARE_NET_TEST_OK'
+PAIR_HOST=(res://tests/walk_in_net_test.tscn -- --walk-in-net-test-host)
+PAIR_CLIENT=(res://tests/walk_in_net_test.tscn -- --walk-in-net-test-client)
+run_pair walk-in-net 110 'WALK_IN_NET_TEST_OK' 'WALK_IN_NET_TEST_OK'
 PAIR_HOST=(res://tests/rope_grab_net_test.tscn -- --rope-grab-net-test-host)
 PAIR_CLIENT=(res://tests/rope_grab_net_test.tscn -- --rope-grab-net-test-client)
 run_pair rope-grab-net 90 'ROPE_GRAB_NET_TEST_OK' 'ROPE_GRAB_NET_TEST_OK'

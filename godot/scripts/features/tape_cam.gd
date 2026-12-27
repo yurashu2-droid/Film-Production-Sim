@@ -17,7 +17,8 @@ const L_AIM := 16                  # 貼ってある間のカメラの層：指�
 const FOV := 62.0                  # 貼った時の画角。のぞいて直せる
 const NEAR := 0.03                 # 貼ってある間：床や相手がすぐ前に来ても、抜けて見えないように
 const FACE_AWAY := 0.95            # 人の前側：顔までの長さ（m）
-const BACK_AWAY := 0.34            # 人の後ろ側：背中からの離れ
+const BACK_AWAY := 0.46            # 人の後ろ側：背中からの離れ（走ると揺れる。0.34 では、着ぶくれした人のコートがレンズにかぶさった）
+const BACK_NEAR := 0.14            # 背中：それでもかかる、すぐ前の布・毛は写さない
 const LOW := 0.3                   # 人に貼ったレンズの、足もとからのいちばん低い高さ
 const BODY := 0.32                 # 役者をねらう時の、体の太さ（半径）
 const SINK := 0.05                 # 丸い物：レンズを、面からこれだけ中へ入れる（下を向いた時に、床より下へ出ない）
@@ -536,7 +537,7 @@ func _attach(cam: RigidBody3D, row: Array) -> void:
 	cam.collision_layer = L_AIM
 	cam.collision_mask = 0
 	cam._apply_freeze()
-	cam.view_cam.near = NEAR
+	cam.view_cam.near = BACK_NEAR if str(row[4]) == "back" else NEAR
 	cam.settle()
 	_bits[int(cam.pid)] = _dress(cam, str(row[4]))
 	# 相手に、カメラの分の出っぱりを足す（倒れた時に、カメラが床や板にめり込まない）。丸い物は埋め込むので、出っぱらない

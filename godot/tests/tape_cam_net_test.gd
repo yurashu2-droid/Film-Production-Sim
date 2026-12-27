@@ -6,7 +6,7 @@ func configure() -> void:
 	prefix = "TAPE_CAM_NET"
 	port = 24941
 	flag = "tape-cam-net-test"
-	budget = 75.0
+	budget = 100.0
 
 
 func tape() -> Node:
@@ -78,6 +78,37 @@ func host_action(action: String, _arg: Variant, who: int) -> Dictionary:
 			cam(0).restore([a.global_position + a.vis.global_basis.z * 1.0 + a.vis.global_basis.x * 2.2, Quaternion.IDENTITY, false])
 			await wait(0.3)
 			return {"mid": a.chest_pos(), "at": a.global_position + a.vis.global_basis.z * 1.0 + a.vis.global_basis.x * 1.5, "ahead": a.vis.global_basis.z}
+		"movie":
+			# 参加者の背中に貼って、短い本番 → 試写会。撮った時の参加者は、人形が演じる
+			var them: Node3D = game.players[who]
+			crew_to(who, Vector3(2.0, 0.05, 1.0))
+			await wait(0.4)
+			var back: Vector3 = -(them.vis.global_basis.z as Vector3).normalized()
+			cam(1).bare = true
+			cam(1).set_tripod(false)
+			crew_to(1, them.global_position + back * 2.0)
+			await wait(0.2)
+			cam(1).restore([them.global_position + back * 1.6 + Vector3.UP, Quaternion.IDENTITY, false])
+			await frames(3)
+			game.h_grab(cam(1).pid)
+			await frames(3)
+			tape().h_tape(them.global_position + Vector3.UP * 1.05 + back * 1.4, -back, Vector3.FORWARD)
+			await wait(0.2)
+			var on: String = tape().way(cam(1))
+			game.select_program_camera(cam(1).pid)
+			game.h_take()
+			await until(func() -> bool: return game.state == game.S.TAKE, 6.0)
+			return {"way": on}
+		"premiere":
+			await wait(1.5)
+			game._cut()
+			await until(func() -> bool: return game.state == game.S.RESULT, 4.0)
+			game.takes[0]["passed"][0] = true
+			game.request_deliver(0)
+			var films: Node = game.hooks.feature("premiere")
+			await until(func() -> bool: return game.state == game.S.REPLAY and films.screening >= 0 and not films._doubles.is_empty(), 6.0)
+			await wait(1.0)
+			return {"lens": cam(1).view_cam.global_position}
 	return {}
 
 
@@ -137,3 +168,10 @@ func client_run() -> void:
 	check(await until(func() -> bool: return tape().key(cam(0)) == "face", WAIT), "the face camera is up on the participant's screen (%s, %.2f in front)" % [str(view()), (me.cam.global_position - reply["mid"]).dot(reply["ahead"])])
 	reply = await request("none")
 	check(await sees(reply["view"], ["names", "wear", "bare"], "both screens agree at the end"), "agree")
+	# 試写会：背中のカメラは、撮った時の自分（人形）に付いて行く。客席にいる自分にではない
+	reply = await request("movie")
+	check(str(reply["way"]) == "back", "the camera is on the participant's back (%s)" % str(reply["way"]))
+	reply = await request("premiere")
+	var seat: float = cam(1).view_cam.global_position.distance_to(me.global_position)
+	check(await until(func() -> bool: return cam(1).view_cam.global_position.distance_to(reply["lens"]) < 0.3, WAIT), "the premiere films from the same place on both screens (%.2f m)" % cam(1).view_cam.global_position.distance_to(reply["lens"]))
+	check(seat > 20.0, "it does not follow the participant in the seats (%.1f m)" % seat)

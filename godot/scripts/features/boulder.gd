@@ -17,9 +17,17 @@ var rock: RigidBody3D
 
 
 func setup() -> void:
+	var p := build("張りぼての大岩")
+	rock = game.stage._register(p, Vector3(float(game.props.size() + 1) * 3.0, -60.0, 0.0), 0.0)
+	# 借りていなければ、現場に無い（ほかの借り物と同じ）
+	rock.set_absent("boulder" in game._absent_kinds())
+
+
+# 大岩を1つ作る（登録は、呼んだ側で。配達で届く予備＝features/walk_ins.gd も、ここで作る）
+static func build(label: String, kind := "boulder") -> RigidBody3D:
 	var p: RigidBody3D = Prop.new()
-	p.kind = "boulder"
-	p.label = "張りぼての大岩"
+	p.kind = kind
+	p.label = label
 	p.mass = MASS
 	var root := Node3D.new()
 	root.add_child(_rock_mesh())
@@ -35,13 +43,11 @@ func setup() -> void:
 	shape.position = Vector3(0, RADIUS, 0)
 	p.add_child(shape)
 	p.angular_damp = ROLL_DAMP
-	rock = game.stage._register(p, Vector3(float(game.props.size() + 1) * 3.0, -60.0, 0.0), 0.0)
-	# 借りていなければ、現場に無い（ほかの借り物と同じ）
-	rock.set_absent("boulder" in game._absent_kinds())
+	return p
 
 
 # ゴツゴツした張りぼての岩：多面体の球を、ノイズで押し引きして、面ごとに色を変える
-func _rock_mesh() -> MeshInstance3D:
+static func _rock_mesh() -> MeshInstance3D:
 	var base := SphereMesh.new()
 	base.radius = RADIUS
 	base.height = RADIUS * 2.0

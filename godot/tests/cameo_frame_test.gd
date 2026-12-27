@@ -41,7 +41,8 @@ func run() -> void:
 	await frames(490)
 	check(flow.phase == 4, "現場に着いた")
 	var film: Node3D = game.program_camera()
-	var aside: Vector3 = film.global_position + film.global_basis.z * 2.0 + Vector3(0, 0.1, 0)
+	# カメラの列（2台目は 1.2 m 後ろ）から離れた所。すぐ後ろに立たせて、いきなり前へ移すと、体が2台目をはじき飛ばしてカメラが倒れる
+	var aside: Vector3 = film.global_position + film.global_basis.z * 4.4 + Vector3(0, 0.1, 0)
 	me.global_position = aside
 	game.h_take()
 	for i in 400:

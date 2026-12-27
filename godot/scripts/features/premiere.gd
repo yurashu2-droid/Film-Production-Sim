@@ -460,6 +460,10 @@ func _plan(index: int) -> Array:
 	var editors: Node = game.hooks.feature("editors")
 	if editors != null:
 		plan = plan.filter(func(c: Array) -> bool: return not (c.size() >= 4 and str(c[3]).begins_with("cameo:") and bool(editors.cut_at(float(c[0])))))
+	# 映写機を止めて聞く分（写ってはいけない物）は、features/excuse.gd が引き取る
+	var excuse: Node = game.hooks.feature("excuse")
+	if excuse != null:
+		plan = excuse.take_over(index, plan)
 	plan.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
 	return plan
 
@@ -534,7 +538,10 @@ func _closing(index: int) -> String:
 	for i in passed.size():
 		if not bool(passed[i]):
 			return "……あれ、%sは？" % _short(str(titles[i]) if i < titles.size() else "")
-	return "ブラボー！ 頼んでよかった！"
+	# 「演出です」が通った映画は、締めのひとことも、その人の話になる
+	var excuse: Node = game.hooks.feature("excuse")
+	var moved: String = excuse.closing(index) if excuse != null else ""
+	return moved if moved != "" else "ブラボー！ 頼んでよかった！"
 
 
 # ネットに上げたときの再生数（撮れた場面の数で決まる。全員の画面で同じ）
@@ -799,6 +806,8 @@ func build_tally() -> Array:
 			kind = "burst"
 		elif line.contains("名前") or line.contains("看板"):
 			kind = "sign"
+		elif line.begins_with("『演出です』"):
+			kind = "excuse"          # 映写機が止まったコマ（features/excuse.gd）
 		elif line.begins_with("仕掛け"):
 			kind = "rig"             # メイキングのコマ（features/rig_making.gd）
 		if line.begins_with("依頼主『"):
@@ -915,6 +924,12 @@ func _start_tally() -> void:
 				for k in range(frames.size() - 2, 0, -1):
 					if str(frames[k][1]).begins_with("scene:"):
 						at = k
+						break
+			"excuse":
+				for k in range(1, frames.size() - 1):
+					if (str(frames[k][1]) == "excuse" or str(frames[k][1]).begins_with("cameo:")) and not used.has(k):
+						at = k
+						used[k] = true
 						break
 			"burst", "sign":
 				var want := "burst" if kind == "burst" else "react"
@@ -1371,8 +1386,8 @@ func _make_doubles(tags: Dictionary) -> void:
 		if body != null:
 			d.global_position = body.global_position
 		_doubles[id] = d
-	if Net.is_host():
-		game.replay_doubles = _doubles
+	# 参加者の画面でも教える。背中に貼ったカメラ（tape_cam.gd）が、客席の本人ではなく、人形に付いて行くように
+	game.replay_doubles = _doubles
 
 
 func _drop_doubles() -> void:
