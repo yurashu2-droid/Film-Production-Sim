@@ -68,6 +68,7 @@ func run() -> void:
 		return
 	check(walk.guest == "ramen" and walk.words == walk.GUESTS["ramen"]["hello"] and walk._slip_name.text == "出前の人", "名乗りが、出前の人になる（%s）" % walk.words)
 	check(walk._tray != null, "岡持ちを提げている")
+	check(walk.bowl.absent, "受け取るまでは、ラーメンは出ていない")
 	check(await until(func() -> bool: return walk._flat_gap(me.global_position) < walk.ASK_AT + 0.35, 700), "そばまで来る（%.2f m）" % walk._flat_gap(me.global_position))
 	await frames(20)
 	var low: float = walk._tray.global_position.y - 0.445 - walk.doll.global_position.y
