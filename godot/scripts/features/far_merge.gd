@@ -26,7 +26,7 @@ func setup() -> void:
 
 
 func _exit_tree() -> void:
-	if _job.has("id"):
+	if _job.has("id") and not _job.has("made"):      # 済んだ仕事は、もう待てない
 		_job.stop = true
 		WorkerThreadPool.wait_for_task_completion(_job.id)
 	_job = {}
