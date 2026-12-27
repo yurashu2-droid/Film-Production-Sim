@@ -621,7 +621,7 @@ func _clear_view(cam: RigidBody3D, row: Array) -> float:
 		var skin := m as MeshInstance3D
 		# 丸い物は、わざと面の少し中に埋めてある（SINK）。裏が透ける絵なら、中からでも見えるので、そのままにする
 		var clear: bool = str(row[4]) == "sink" and not (dress != null and dress.is_ancestor_of(skin)) and not _two_sided(skin)
-		if skin.mesh != null and skin.is_visible_in_tree() and not clear:
+		if skin.mesh != null and _drawn(skin, prop) and not clear:
 			var x: Transform3D = to_prop * skin.global_transform
 			if (x * skin.get_aabb()).grow(0.05).intersects_ray(lens.origin, away) != null:
 				_walls(skin.mesh.generate_triangle_mesh(), x, lens.origin, away, hits)
@@ -639,6 +639,17 @@ func _clear_view(cam: RigidBody3D, row: Array) -> float:
 		far = 0.0
 	_out[pid] = [mark, row[2], far]
 	return far
+
+
+# その物の絵として、描かれている部品か。どの参加者の画面でも同じ答えになるように、物より上の見え隠れと、
+# 遠くから見る時だけの写し（far_merge.gd）は見ない
+func _drawn(skin: Node3D, prop: Node3D) -> bool:
+	var n: Node = skin
+	while n != prop:
+		if n.has_meta("far_mesh") or n is Node3D and n != prop.get("visual") and not (n as Node3D).visible:
+			return false
+		n = n.get_parent()
+	return true
 
 
 # 裏からも描く絵の物（ゴムアヒルなど）：中に入ると、内側の壁が見えてしまう
