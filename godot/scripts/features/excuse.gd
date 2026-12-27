@@ -19,16 +19,32 @@ const LIT_NEAR := Vector2(2.6, 1.25)           # ここまでなら、明かり�
 const ROOM_COINS := 60
 const FRONT_COINS := 140
 const ALL_COINS := 100
-const ASK := "……今の人は、だれかね？"
+const ASK := ["……今の人は、だれかね？", "……いま、だれか通ったね？", "……すまない、今のは、なにかね？"]
 const URGE := "……だれか、説明してくれるかね？"
 const SHRUG := "……まあ、いいか"
 const BOW := ["GREETING", "curtsy", "wave", "hat", "rose"]
 const BIG := ["flinch", "spin", "shake", "drift_in", "skill_double_flinch", "skill_slow_flinch", "clap", "hide"]
-# 読み取り方（flat：岩につぶれた来客／walk：来客／crew：映り込んだ班の人。%s＝その人）
+# 読み取り方（flat：岩につぶれた来客／walk：来客／crew：映り込んだ班の人。%s＝その人）。
+# 同じ演技でも、毎回ちがう事を言う（しばらく同じ事は言わない＝_pick）
 const DEEP := {
-	"flat": {"bow": "つぶれても、礼は忘れない……泣けるねえ！", "pose": "つぶれても、届ける……この人が主役か！", "big": "あの平たさ、演技だったのか……！", "face": "その顔……言いたい事は、分かった！"},
-	"walk": {"bow": "どんな時でも、仕事は仕事……深い！", "pose": "追う者と、届ける者……深い！", "big": "わざと気にさせたのか……やられた！", "face": "その顔……言いたい事は、分かった！"},
-	"crew": {"bow": "ごあいさつだったのか！　ていねいだねえ", "pose": "%sこそ、影の主役……深い！", "big": "体で語る%s……攻めてるねえ！", "face": "その顔……言いたい事は、分かった！"},
+	"flat": {
+		"bow": ["つぶれても、礼は忘れない……泣けるねえ！", "ぺちゃんこのあとに、おじぎ……育ちがいい！", "痛いとは、ひとことも言わない……立派だ！"],
+		"pose": ["つぶれても、届ける……この人が主役か！", "岩より重いのは、責任……そういう事だね！", "平たくても、背筋はまっすぐ……見習いたい！"],
+		"big": ["あの平たさ、演技だったのか……！", "岩の気持ちまで、伝わってきた……！", "うちの会社の朝を、見ているようだ……！"],
+		"face": ["その顔……言いたい事は、分かった！", "その顔で、ぜんぶ許せる！", "目が、荷物の話をしているね……！"],
+	},
+	"walk": {
+		"bow": ["どんな時でも、仕事は仕事……深い！", "急いでいても、ごあいさつ……ほっとするねえ！", "岩の映画に、礼儀を足したのか……新しい！"],
+		"pose": ["追う者と、届ける者……深い！", "世界が終わる日も、荷物は届く……深い！", "あの人だけ、台本を知らない……攻めたねえ！"],
+		"big": ["わざと気にさせたのか……やられた！", "話が分からなくなった所が、いちばん良い！", "荷物の中身で、続きが作れるね……！"],
+		"face": ["その顔……言いたい事は、分かった！", "聞いたこちらが、野暮だった！", "その顔、ポスターにしよう！"],
+	},
+	"crew": {
+		"bow": ["ごあいさつだったのか！　ていねいだねえ", "作った人の顔が見える……野菜みたいで、いい！"],
+		"pose": ["%sこそ、影の主役……深い！", "%sも、あの世界に住んでいるんだね！"],
+		"big": ["体で語る%s……攻めてるねえ！", "いまの%sで、目が覚めた！"],
+		"face": ["その顔……言いたい事は、分かった！", "隠れる気が無いのが、いい！"],
+	},
 }
 const TOGETHER := "全員で……！　舞台あいさつ付きか！"
 const CLOSING := {"flat": "ブラボー！　とくに、あの平たい人！", "walk": "ブラボー！　とくに、あの配達の人！", "crew": "ブラボー！　%sの出番、もっと欲しいね！"}
@@ -44,6 +60,7 @@ var _t := 0.0
 var _hold := 0.0                     # 止めた時刻
 var _acts := {}                      # 参加者 → [演じた物, 明かりの中か]
 var _urged := false
+var _said: Array = []                 # 最近言った事（同じ事を続けて言わない）
 var _won := {}                       # テイク → [{"coins", "kind", "who", "all"}]
 # 全員の画面
 var _light: SpotLight3D
@@ -72,7 +89,7 @@ func take_over(index: int, plan: Array) -> Array:
 	var visitor: Dictionary = game.hooks.feature("walk_ins").filmed(index) if game.hooks.feature("walk_ins") != null else {}
 	if visitor.has("at"):
 		var flat := visitor.has("flat")
-		found.append({"at": float(visitor["flat"]) + FLAT_AT if flat else float(visitor["at"]) + 0.8, "words": ASK, "kind": "flat" if flat else "walk", "who": "配達の人", "mark": "excuse"})
+		found.append({"at": float(visitor["flat"]) + FLAT_AT if flat else float(visitor["at"]) + 0.8, "words": _pick(ASK), "kind": "flat" if flat else "walk", "who": "配達の人", "mark": "excuse"})
 	for cue: Array in plan:
 		if cue.size() >= 4 and str(cue[3]).begins_with("cameo:"):
 			found.append({"at": float(cue[0]), "words": str(cue[1]), "kind": "crew", "who": str(cue[3]).trim_prefix("cameo:"), "mark": str(cue[3])})
@@ -138,6 +155,17 @@ func _go_on() -> void:
 	game.host_ev("excuse_off", [])
 
 
+# 最近言っていない物を選ぶ（ホスト）。初めては、いちばん前の物から
+func _pick(list: Array) -> String:
+	var fresh: Array = list.filter(func(w: String) -> bool: return w not in _said)
+	var words: String = list.pick_random() if fresh.is_empty() else (fresh[0] if fresh.size() == list.size() else fresh.pick_random())
+	_said.erase(words)
+	_said.append(words)
+	if _said.size() > 12:
+		_said.pop_front()
+	return words
+
+
 # 演じた物から、深い意味を読み取る（ホスト）
 func _accept() -> void:
 	var q: Dictionary = asks[_next]
@@ -154,7 +182,7 @@ func _accept() -> void:
 		way = "bow"
 	elif clip in BIG:
 		way = "big"
-	var words: String = DEEP[q["kind"]][way]
+	var words := _pick(DEEP[q["kind"]][way])
 	if words.contains("%s"):
 		words = words % str(q["who"])
 	var all: bool = game.players.size() >= 2 and lit >= game.players.size()

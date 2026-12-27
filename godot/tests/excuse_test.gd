@@ -65,7 +65,7 @@ func run() -> void:
 	game.request_deliver(0)
 	check(await until(func() -> bool: return excuse.asking, 400), "映写機が止まる")
 	check(excuse.asks.size() == 2 and str(excuse.asks[0]["kind"]) == "flat" and str(excuse.asks[1]["kind"]) == "crew", "聞かれるのは2つまで、来客が先（%s）" % str(excuse.asks.map(func(q: Dictionary) -> String: return "%s %.1f" % [q["kind"], q["at"]])))
-	check(premiere.last_line == excuse.ASK, "依頼主が聞く（%s）" % premiere.last_line)
+	check(premiere.last_line in excuse.ASK, "依頼主が聞く（%s）" % premiere.last_line)
 	var t := float(game.replay_t)
 	await frames(100)
 	check(absf(float(game.replay_t) - t) < 0.05 and game.state == S.REPLAY, "待っている間、映画は進まない")
@@ -81,7 +81,7 @@ func run() -> void:
 	check(await until(func() -> bool: return not (excuse._won.get(0, []) as Array).is_empty(), 300), "言い張りが通る")
 	check(absf(wrapf(me.vis.rotation.y, -PI, PI)) < 0.15, "演じる人は、お客の方を向く")
 	print("EXCUSE_MEASURE ", game.performance.selected_animation, " → ", premiere.last_line)
-	check(premiere.last_line in (excuse.DEEP["flat"] as Dictionary).values(), "依頼主が、深い意味を読み取る")
+	check((excuse.DEEP["flat"] as Dictionary).values().any(func(l: Array) -> bool: return premiere.last_line in l), "依頼主が、深い意味を読み取る")
 	check(await until(func() -> bool: return not excuse.asking, 300), "続きが流れる")
 	check(premiere._screen_vp.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "スクリーンの絵も、動き出す")
 	var after := float(game.replay_t)
@@ -98,5 +98,9 @@ func run() -> void:
 	check(await until(func() -> bool: return game.state == S.DELIVERED, 900), "最後まで流れて、納品になる")
 	await frames(150)
 	check(premiere.tally.any(func(r: Array) -> bool: return str(r[0]).begins_with("『演出です』")), "精算のフィルムに、その行が出る（%s）" % str(premiere.tally.filter(func(r: Array) -> bool: return str(r[0]).contains("演出"))))
+	# 同じ演技でも、続けて同じ事は言わない
+	var list: Array = excuse.DEEP["walk"]["pose"]
+	var heard: Array = range(3).map(func(_i: int) -> String: return excuse._pick(list))
+	check(list.all(func(w: String) -> bool: return w in heard), "同じ演技でも、毎回ちがう読み取り方をする（%s）" % str(heard))
 	print("EXCUSE_TEST_FAIL" if failed else "EXCUSE_TEST_OK")
 	quit(1 if failed else 0)

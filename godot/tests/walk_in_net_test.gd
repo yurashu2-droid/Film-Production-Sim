@@ -96,7 +96,7 @@ func client_run() -> void:
 	await wait(0.4)
 	game.performance.refresh_actions()
 	game.performance.request_act()
-	check(await until(func() -> bool: return game.hooks.feature("premiere").last_line in (excuse().DEEP["flat"] as Dictionary).values(), WAIT), "the client reads a deep meaning into it (%s)" % game.hooks.feature("premiere").last_line)
+	check(await until(func() -> bool: return (excuse().DEEP["flat"] as Dictionary).values().any(func(l: Array) -> bool: return game.hooks.feature("premiere").last_line in l), WAIT), "the client reads a deep meaning into it (%s)" % game.hooks.feature("premiere").last_line)
 	reply = await request("won")
 	check((reply["won"] as Array).size() == 1 and int(reply["won"][0]["coins"]) == excuse().FRONT_COINS, "the host counts the act in the light (%s)" % str(reply["won"]))
 	check(await until(func() -> bool: return not excuse().asking, WAIT), "the film goes on")
