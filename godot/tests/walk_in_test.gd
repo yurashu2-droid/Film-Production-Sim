@@ -80,7 +80,7 @@ func run() -> void:
 	var from: float = walk._flat_gap(me.global_position)
 	check(from > 4.0, "離れた所から来る（%.1f m）" % from)
 	check(not eye.is_position_in_frustum(walk.doll.global_position + Vector3.UP), "写らない所から、入って来る")
-	check(walk.words == walk.HELLO, "声をかけて来る")
+	check(walk.words == walk.GUESTS["parcel"]["hello"], "声をかけて来る")
 	check(await until(func() -> bool: return walk._flat_gap(me.global_position) < walk.ASK_AT + 0.35, 420), "そばまで来る（%.2f m）" % walk._flat_gap(me.global_position))
 	# 逃げると、付いて来る
 	var right: Vector3 = ahead.cross(Vector3.UP).normalized()
@@ -104,7 +104,7 @@ func run() -> void:
 	check(await until(func() -> bool: return not walk._flat, 160), "ぽんと戻る")
 	await frames(60)
 	check(absf(walk.doll._sk.scale.y / walk.TALL - 1.0) < 0.12, "元の高さに落ち着く（%.2f）" % walk.doll._sk.scale.y)
-	check(walk.words == walk.AFTER_FLAT, "戻って、まずサイン（%s）" % walk.words)
+	check(walk.words == walk.GUESTS["parcel"]["flat"], "戻って、まずサイン（%s）" % walk.words)
 	# サイン
 	me.global_position = walk.doll.global_position + ahead * 1.0
 	await frames(3)
@@ -112,7 +112,7 @@ func run() -> void:
 	check(walk.hook_f(me), "F でサインする")
 	await frames(3)
 	check(walk.signed and not walk.box.absent, "荷物を置いていく")
-	check(walk.words == walk.THANKS, "お礼を言う")
+	check(walk.words == walk.GUESTS["parcel"]["thanks"], "お礼を言う")
 	check(await until(func() -> bool: return walk.doll == null, 900), "帰る")
 	await frames(20)
 	var parcel: Vector3 = walk.box.global_position

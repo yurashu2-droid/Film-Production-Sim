@@ -54,6 +54,11 @@ func host_action(action: String, _arg: Variant, who: int) -> Dictionary:
 		"open":
 			crew_to(who, w.box.global_position + Vector3(0.9, 0.05, 0.5))
 			await wait(0.3)
+		"ramen":
+			w.host_bowl(game.players[who].global_position + Vector3(0.8, 0.03, 0.4))
+			await wait(0.3)
+		"bites":
+			return {"bites": w._bites}
 		"show":
 			game._cut()
 			await wait(0.2)
@@ -90,6 +95,13 @@ func client_run() -> void:
 	me.target = w.box
 	check(w.hook_f(me), "the participant opens the parcel with F")
 	check(await until(func() -> bool: return w.box.absent and not w.spare.absent and w.spare.global_position.y > -1.0, WAIT), "the spare rock comes out on the participant's screen")
+	await request("ramen")
+	check(await until(func() -> bool: return not w.bowl.absent and w.bowl.global_position.distance_to(me.global_position) < 2.0, WAIT), "the ramen is there on the participant's screen")
+	me.target = w.bowl
+	check(w.hook_f(me), "the participant takes a bite with F")
+	check(await until(func() -> bool: return w._bites == 1, WAIT), "the bowl goes down on the participant's screen")
+	reply = await request("bites")
+	check(int(reply["bites"]) == 1, "the host counts the same bite")
 	reply = await request("show")
 	await sees(reply["view"], ["asking", "line"], "the film stops and the client asks on both screens")
 	me.global_position = excuse().LIT + Vector3(0.5, 0.1, 0.2)

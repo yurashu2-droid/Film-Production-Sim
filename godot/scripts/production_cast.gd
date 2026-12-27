@@ -142,6 +142,7 @@ const PROPS := {
 	"riser": {"attrs": ["四角い"]},
 	"rock": {"attrs": ["石", "丸い", "自然"]},
 	"boulder": {"attrs": ["石", "丸い", "自然"]},
+	"ramen": {"attrs": ["食べ物", "丸い"]},                 # 本番中に来る出前（features/walk_ins.gd）。本物
 	"partition": {"attrs": ["四角い", "背が高い"]},
 	"greenscreen": {"attrs": ["四角い"]},
 	"sandbag": {"attrs": []},

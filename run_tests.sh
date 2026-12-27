@@ -222,6 +222,7 @@ script_case rope-grab 180 'ROPE_GRAB_TEST_OK' rope_grab_test.gd --fixed-fps 60
 script_case rope-hands 180 'ROPE_HANDS_TEST_OK' rope_hands_test.gd --fixed-fps 60
 script_case premiere 120 'PREMIERE_TEST_OK' premiere_test.gd --fixed-fps 60
 script_case walk-in 120 'WALK_IN_TEST_OK' walk_in_test.gd --fixed-fps 60
+script_case walk-in-ramen 120 'WALK_IN_RAMEN_TEST_OK' walk_in_ramen_test.gd --fixed-fps 60
 script_case excuse 120 'EXCUSE_TEST_OK' excuse_test.gd --fixed-fps 60
 script_case cameo-frame 150 'CAMEO_TEST_OK' cameo_frame_test.gd --fixed-fps 60
 script_case cuts 150 'CUTS_TEST_OK' cuts_test.gd --fixed-fps 60

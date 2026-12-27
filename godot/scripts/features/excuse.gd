@@ -20,11 +20,12 @@ const ROOM_COINS := 60
 const FRONT_COINS := 140
 const ALL_COINS := 100
 const ASK := ["……今の人は、だれかね？", "……いま、だれか通ったね？", "……すまない、今のは、なにかね？"]
+const ASK_REAL := ["……いま、本物が 通ったね？", "……うちの商品より、湯気が出ていたね？"]      # カップ麺のCMに、本物のラーメン
 const URGE := "……だれか、説明してくれるかね？"
 const SHRUG := "……まあ、いいか"
 const BOW := ["GREETING", "curtsy", "wave", "hat", "rose"]
 const BIG := ["flinch", "spin", "shake", "drift_in", "skill_double_flinch", "skill_slow_flinch", "clap", "hide"]
-# 読み取り方（flat：岩につぶれた来客／walk：来客／crew：映り込んだ班の人。%s＝その人）。
+# 読み取り方（flat：岩につぶれた来客／walk：配達の人／food：出前の人／real：カップ麺のCMに来た出前の人／crew：映り込んだ班の人。%s＝その人）。
 # 同じ演技でも、毎回ちがう事を言う（しばらく同じ事は言わない＝_pick）
 const DEEP := {
 	"flat": {
@@ -39,6 +40,18 @@ const DEEP := {
 		"big": ["わざと気にさせたのか……やられた！", "話が分からなくなった所が、いちばん良い！", "荷物の中身で、続きが作れるね……！"],
 		"face": ["その顔……言いたい事は、分かった！", "聞いたこちらが、野暮だった！", "その顔、ポスターにしよう！"],
 	},
+	"food": {
+		"bow": ["どんな時でも、出前は出前……深い！", "熱い物を、熱いうちに……ていねいだねえ！"],
+		"pose": ["世界が終わる日も、腹は減る……深い！", "あの人だけ、台本を知らない……攻めたねえ！"],
+		"big": ["わざと腹を減らせたのか……やられた！", "話より、湯気が気になった……やられた！"],
+		"face": ["その顔……しょうゆ味だね！", "聞いたこちらが、野暮だった！"],
+	},
+	"real": {
+		"bow": ["本物にも、ごあいさつ……強い会社だ！", "負けを認めてからの、3分……泣ける！"],
+		"pose": ["本物より、カップ麺……そういう事だね！", "本物を断って、3分待つ……これがCMだ！"],
+		"big": ["本物が、自分から見に来るうまさ……やられた！", "となりで見ると、本物の方が作り物っぽい……！"],
+		"face": ["その顔……どっちも、うまいんだね！", "3分で、その顔になれるのか……！"],
+	},
 	"crew": {
 		"bow": ["ごあいさつだったのか！　ていねいだねえ", "作った人の顔が見える……野菜みたいで、いい！"],
 		"pose": ["%sこそ、影の主役……深い！", "%sも、あの世界に住んでいるんだね！"],
@@ -47,7 +60,7 @@ const DEEP := {
 	},
 }
 const TOGETHER := "全員で……！　舞台あいさつ付きか！"
-const CLOSING := {"flat": "ブラボー！　とくに、あの平たい人！", "walk": "ブラボー！　とくに、あの配達の人！", "crew": "ブラボー！　%sの出番、もっと欲しいね！"}
+const CLOSING := {"flat": "ブラボー！　とくに、あの平たい人！", "walk": "ブラボー！　とくに、あの配達の人！", "food": "ブラボー！　とくに、あの出前の人！", "real": "ブラボー！　食べたいのは、カップ麺のほう！", "crew": "ブラボー！　%sの出番、もっと欲しいね！"}
 
 enum { NONE, ASKED, GATHER, THINK, REPLY, SHRUGGED }
 
@@ -89,7 +102,9 @@ func take_over(index: int, plan: Array) -> Array:
 	var visitor: Dictionary = game.hooks.feature("walk_ins").filmed(index) if game.hooks.feature("walk_ins") != null else {}
 	if visitor.has("at"):
 		var flat := visitor.has("flat")
-		found.append({"at": float(visitor["flat"]) + FLAT_AT if flat else float(visitor["at"]) + 0.8, "words": _pick(ASK), "kind": "flat" if flat else "walk", "who": "配達の人", "mark": "excuse"})
+		var ramen: bool = str(visitor.get("guest", "parcel")) == "ramen"
+		var real: bool = ramen and str(game.production.job().get("script", "")) in game.hooks.feature("walk_ins").REAL
+		found.append({"at": float(visitor["flat"]) + FLAT_AT if flat else float(visitor["at"]) + 0.8, "words": _pick(ASK_REAL if real else ASK), "kind": "flat" if flat else ("real" if real else ("food" if ramen else "walk")), "who": "出前の人" if ramen else "配達の人", "mark": "excuse"})
 	for cue: Array in plan:
 		if cue.size() >= 4 and str(cue[3]).begins_with("cameo:"):
 			found.append({"at": float(cue[0]), "words": str(cue[1]), "kind": "crew", "who": str(cue[3]).trim_prefix("cameo:"), "mark": str(cue[3])})
