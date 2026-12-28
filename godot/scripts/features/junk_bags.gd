@@ -29,6 +29,7 @@ var _last_yaw := NAN
 var _sign := 0
 var _turns: Array = []
 var _gap := 0.0
+var _clock := 0.0                    # 振った時刻を数える時計（ゲームの時間。録画や処理落ちで遅く進んでも、振った数は同じ）
 var _wobble: Dictionary = {}         # 袋の物のID → 揺れの残り（秒）
 var _noise := FastNoiseLite.new()    # 袋の見た目のふくらみ・色むら
 
@@ -247,6 +248,7 @@ func hook_hud(me: Node, _label: String, _keys: String) -> Dictionary:
 
 func _process(delta: float) -> void:
 	_gap = maxf(0.0, _gap - delta)
+	_clock += delta
 	_show_wobble(delta)
 	var me: Node = game.local_player() if game.has_method("local_player") else null
 	var held: Node = game.props.get(me.held) if me != null and me.held != 0 else null
@@ -261,7 +263,7 @@ func _process(delta: float) -> void:
 		return
 	var speed := angle_difference(_last_yaw, yaw) / maxf(delta, 0.001)
 	_last_yaw = yaw
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := _clock
 	if absf(speed) > SHAKE_SPEED:
 		var sg := 1 if speed > 0.0 else -1
 		if sg != _sign:
