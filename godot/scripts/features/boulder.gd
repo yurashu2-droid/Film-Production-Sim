@@ -10,10 +10,15 @@ const RADIUS := 0.85
 const MASS := 7.0
 const ROLL_DAMP := 0.35                      # 床の上での、転がりの弱まり方
 const RIDE_DAMP := 6.0                       # 荷台に載っている間の、転がりにくさ
+const SIT_DAMP := 12.0                       # そっと置いた直後の、転がりにくさ（仕掛けの前に置いても、ひとりでに離れて行かない）
+const SIT_SEC := 1.5                         # それが続く長さ（秒）
+const SIT_SPEED := 1.2                       # これより速く手から離れたら、投げた・転がしたと見る（m/秒）
 const HOME_AT := Vector3(74.6, RADIUS + 0.02, 16.9)   # 届く場所（会社の庭、軽トラの横）
 
 var game: Node
 var rock: RigidBody3D
+var _carried := false
+var _sit := 0.0
 
 
 func setup() -> void:
@@ -104,10 +109,18 @@ func hook_core_event(n: String, _a: Array) -> void:
 		rock.restore([HOME_AT, Quaternion.IDENTITY, false])
 
 
-# 荷台に載っている間は転がりにくく、降りたら、また転がる
-func _physics_process(_delta: float) -> void:
+# 荷台に載っている間は転がりにくく、降りたら、また転がる。手からそっと置いた時は、その場で止まる
+func _physics_process(delta: float) -> void:
 	if rock == null or not Net.is_host():
 		return
-	var want := RIDE_DAMP if rock.rider_of != 0 else ROLL_DAMP
+	if rock.holder != 0:
+		_carried = true
+		_sit = 0.0
+	elif _carried:
+		_carried = false
+		_sit = SIT_SEC
+	if _sit > 0.0:
+		_sit = _sit - delta if rock.linear_velocity.length() < SIT_SPEED else 0.0
+	var want := RIDE_DAMP if rock.rider_of != 0 else (SIT_DAMP if _sit > 0.0 else ROLL_DAMP)
 	if not is_equal_approx(rock.angular_damp, want):
 		rock.angular_damp = want

@@ -112,6 +112,19 @@ func run() -> void:
 	check(spin > 2.0 and speed > 1.0, "押すと、回りながら転がる（%.1f m/秒・%.1f rad/秒）" % [speed, spin])
 	await frames(240)
 	check(rock.linear_velocity.length() < speed * 0.6, "転がりは、だんだん弱まる（%.2f m/秒）" % rock.linear_velocity.length())
+	# ---- そっと置くと、その場で止まる（手に残った勢いで、仕掛けの前から離れて行かない）。押せば、また転がる ----
+	for row: Array in [[0.5, 0.0, 0.35, "そっと置くと、その場で止まる"], [3.0, 1.5, 9.0, "勢いをつけて放すと、転がって行く"]]:
+		rock.restore([game.hooks.feature("boulder").HOME_AT, Quaternion.IDENTITY, false])
+		await frames(20)
+		rock.set_holder(1)
+		await frames(2)
+		rock.set_holder(0)
+		rock.linear_velocity = Vector3(-float(row[0]), 0, 0)
+		await frames(120)
+		var gone: float = absf(rock.global_position.x - game.hooks.feature("boulder").HOME_AT.x)
+		check(gone >= float(row[1]) and gone <= float(row[2]), "%s（%.2f m）" % [row[3], gone])
+	rock.restore([game.hooks.feature("boulder").HOME_AT, Quaternion.IDENTITY, false])
+	await frames(20)
 	# ---- 現場（倉庫）へ ----
 	me.position = flow.HOME_TRUCK + Vector3(-3, 0.1, 0)
 	await frames(3)
