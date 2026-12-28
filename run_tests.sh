@@ -119,6 +119,9 @@ script_case hold-spin 60 'HOLD_SPIN_TEST_OK' hold_spin_test.gd --fixed-fps 60
 script_case ruin-collision 40 'RUIN_COLLISION_TEST_OK' ruin_collision_test.gd
 script_case plywood-structure 40 'PLYWOOD_STRUCTURE_TEST_OK' plywood_structure_test.gd
 script_case collider-fit 120 'COLLIDER_FIT_TEST_OK' collider_fit_test.gd
+if [ -f godot/tests/build_cast_test.gd ]; then
+  script_case build-cast 90 'BUILD_TEST_OK' build_cast_test.gd
+fi
 if [ -f godot/tests/adhesive_compliance_test.gd ]; then
   script_case adhesive-compliance 60 'ADHESIVE_COMPLIANCE_TEST_OK' adhesive_compliance_test.gd
 else

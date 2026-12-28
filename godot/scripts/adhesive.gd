@@ -125,19 +125,36 @@ func _physics_process(delta: float) -> void:
 		if a == null or b == null or a.absent or b.absent: continue
 		var pa: Vector3 = a.to_global(pair.pa)
 		var pb: Vector3 = b.to_global(pair.pb)
-		if pair.get("pull",false):
+		var already := _joined_points(pair)
+		if already >= 2 and pa.distance_to(pb) <= SEARCH:
+			# 3点目からは、引き寄せずに、今の形のまま固める（軸のまわりに引き寄せると、せっかく合わせた物が大きく傾く）
+			pair.erase("pull")
+			pair.erase("left")
+			pair.pb = b.to_local(pa)
+		elif pair.get("pull",false):
 			# F で選んだ2点：動かしやすい方を、点どうしが重なるまで引き寄せてから留める
 			pair.left = float(pair.get("left",PULL_TIME)) - delta
 			if pa.distance_to(pb)>PULL_DONE and pair.left>0.0 and _pull(a,b,pa,pb):
 				continue
 			pair.erase("pull")
 			pair.erase("left")
+			# 同じ相手に、もう別の点が付いている時：点の間隔が2つの物で少し違うと、点どうしは重なりきらない。
+			# そのまま留めると無理な力がたまり、持ち上げたとたんに飛んで行く。残ったすき間は、接着剤の厚みで埋める
+			if already > 0: pair.pb = b.to_local(pa)
 		elif pa.distance_to(pb)>TOUCH: continue
+		elif already > 0:
+			pair["pull"] = true
+			pair["left"] = PULL_TIME
+			continue
 		pair.joined = true
 		changed = true
 	if changed:
 		rx_state.rpc(snapshot())
 		game.host_ev("toast",[JOINED_TOAST,0])
+
+# その2つの物が、もう何点で留まっているか
+func _joined_points(pair: Dictionary) -> int:
+	return (_links().get(pair.a,{}).get(pair.b,{}).get("points",[]) as Array).size()
 
 # 片方を、もう片方の点へ向けて動かす。動かせる物が無ければ false（そのまま、離れた所で留める）。
 # 手に持っている物・固定した物・動かせない物は動かさない。両方動かせるなら軽い方を動かす
@@ -646,7 +663,16 @@ func _links() -> Dictionary:
 func connected_ids(pid: int) -> Array[int]:
 	return _reach(pid,false)
 
-func _reach(pid: int, rigid_only: bool) -> Array[int]:
+## 接着で留まっている物のID
+func glued() -> Array:
+	return _links().keys()
+
+## つながっている物を、ok(物) が真の物だけ通ってたどる（その物も含む）。組んだ怪獣など、ひとまとまりを決めるのに使う。
+## 車や撮影の道具も通すと、荷台に留めた別々の物まで1つになってしまうので、そこで切る
+func cluster_ids(pid: int, ok: Callable) -> Array[int]:
+	return _reach(pid,false,ok)
+
+func _reach(pid: int, rigid_only: bool, ok := Callable()) -> Array[int]:
 	var result: Array[int] = []
 	var links := _links()
 	var seen := {}
@@ -656,7 +682,7 @@ func _reach(pid: int, rigid_only: bool) -> Array[int]:
 		if seen.has(id): continue
 		seen[id] = true
 		var prop: Node = game.props.get(id)
-		if prop == null or prop.absent: continue
+		if prop == null or prop.absent or (ok.is_valid() and id != pid and not ok.call(prop)): continue
 		result.append(id)
 		var spots: Dictionary = links.get(id,{})
 		for other: int in spots:

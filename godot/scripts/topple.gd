@@ -1,0 +1,105 @@
+extends RefCounted
+## 物を、ばったり倒す・起こす動き（ホストだけ）。怪獣役の物を F で押した時に使う（production_main.gd の h_prop_action）。
+## 接着剤で組んだ物は、留めてある物ぜんぶを、ひとまとまりのまま動かす。
+## 倒れる時：ほんの少し手前へ揺り戻してから、足元のふちを軸に、だんだん速く倒れ、床で小さくはねる。
+## 起きる時：床に付いたまま起き上がり、少し行きすぎてから止まる。
+const FALL := 0.55
+const RISE := 0.5
+const SWAY := 0.12             # 倒れる前の揺り戻しに使う割合
+const SWAY_ANGLE := 0.07
+
+var game: Node
+var moves: Array = []          # 動いている途中 {bodies, from, pivot, axis, angle, floor, t, fall}
+
+
+func _init(owner: Node) -> void:
+	game = owner
+
+
+func busy(prop: Node) -> bool:
+	return moves.any(func(m: Dictionary) -> bool: return prop in m["bodies"])
+
+
+# lead を、away の向きへ倒す（立っている時）か、起こす（倒れている時）。group＝いっしょに動く物（lead も含む）
+func start(lead: Node3D, group: Array, away: Vector3) -> void:
+	var up: Vector3 = lead.global_basis.y.normalized()
+	var fall: bool = up.y >= 0.6
+	var from: Array = group.map(func(b: Node3D) -> Transform3D: return b.global_transform)
+	var boxes: Array = group.map(func(b: Node3D) -> AABB: return game.body_bounds(b))
+	var ground := _lowest(boxes, from)
+	var axis := Vector3.UP.cross(away) if fall else up.cross(Vector3.UP)
+	if axis.length() < 0.05:
+		axis = Vector3.UP.cross(away)          # まっさかさま：押した人の向こうへ回す
+	# 倒れる軸は、床に付いている物の、倒れる側のふち。起きる時は、まん中（床に付いたまま起きる）
+	var pivot := Vector3(lead.global_position.x, ground, lead.global_position.z)
+	if fall:
+		var reach := -INF
+		for i in group.size():
+			var corners := _corners(boxes[i], from[i])
+			if corners.any(func(c: Vector3) -> bool: return c.y < ground + 0.1):
+				for c: Vector3 in corners:
+					if c.y < ground + 0.1:
+						reach = maxf(reach, (c - pivot).dot(away))
+		pivot += away * maxf(reach, 0.0)
+	moves.append({"bodies": group, "boxes": boxes, "from": from, "pivot": pivot, "axis": axis.normalized(), "angle": PI * 0.5 if fall else up.angle_to(Vector3.UP),
+		"floor": ground, "t": 0.0, "fall": fall})
+
+
+func tick(delta: float) -> void:
+	for m: Dictionary in moves.duplicate():
+		if (m["bodies"] as Array).any(func(b: Variant) -> bool: return not is_instance_valid(b) or b.absent or b.holder != 0 or b.rider_of != 0):
+			moves.erase(m)
+			continue
+		m["t"] = float(m["t"]) + delta
+		var fall: bool = m["fall"]
+		var u := clampf(float(m["t"]) / (FALL if fall else RISE), 0.0, 1.0)
+		var turn := float(m["angle"]) * _rise(u) if not fall else _fall(u, float(m["angle"]))
+		_pose(m, turn)
+		if u < 1.0:
+			continue
+		moves.erase(m)
+		# 床で小さくはねる（あとは、物の重さにまかせる）
+		var spin: Vector3 = (m["axis"] as Vector3) * (-0.9 if fall else 0.0)
+		for b: RigidBody3D in m["bodies"]:
+			b.angular_velocity = spin
+			b.linear_velocity = spin.cross(b.global_transform * b.center_of_mass - (m["pivot"] as Vector3))
+		if fall:
+			game.host_ev("sfx", ["thump", (m["bodies"][0] as Node3D).global_position])
+
+
+func _pose(m: Dictionary, turn: float) -> void:
+	var pivot: Vector3 = m["pivot"]
+	var spin := Basis(m["axis"] as Vector3, turn)
+	var move := Transform3D(spin, pivot - spin * pivot)
+	var to: Array = (m["from"] as Array).map(func(t: Transform3D) -> Transform3D: return move * t)
+	var lift := Vector3(0, float(m["floor"]) - _lowest(m["boxes"], to), 0)
+	for i in to.size():
+		var b: RigidBody3D = m["bodies"][i]
+		b.global_transform = Transform3D((to[i] as Transform3D).basis, (to[i] as Transform3D).origin + lift)
+		b.linear_velocity = Vector3.ZERO
+		b.angular_velocity = Vector3.ZERO
+		b.sleeping = false
+
+
+static func _fall(u: float, angle: float) -> float:
+	if u < SWAY:
+		return -SWAY_ANGLE * sin(u / SWAY * PI * 0.5)
+	var k := (u - SWAY) / (1.0 - SWAY)
+	return lerpf(-SWAY_ANGLE, angle, k * k)
+
+
+static func _rise(u: float) -> float:
+	var k := u - 1.0
+	return 1.0 + 2.2 * k * k * k + 1.2 * k * k
+
+
+static func _corners(box: AABB, at: Transform3D) -> Array:
+	return range(8).map(func(i: int) -> Vector3: return at * box.get_endpoint(i))
+
+
+static func _lowest(boxes: Array, at: Array) -> float:
+	var low := INF
+	for i in boxes.size():
+		for c: Vector3 in _corners(boxes[i], at[i]):
+			low = minf(low, c.y)
+	return low

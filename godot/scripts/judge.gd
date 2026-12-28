@@ -186,13 +186,15 @@ func look() -> Dictionary:
 		if ride:
 			out["ride_role"] = role
 			out["roles_in"][role] = true
+		# 組んだ物（接着剤で留めた部品）は、いっしょに1つの物とみる：部品のかげになっても「隠れた」とは言わない
+		var own: Array = [film.get_rid()] + _build(p).map(func(q: Node3D) -> RID: return q.get_rid())
 		if story == "kaiju":
-			_look_kaiju(out, p, role, cam, vs, space, cam_pos, ride)
+			_look_kaiju(out, p, role, cam, vs, space, cam_pos, own, ride)
 		# どの役の物が映っているか（場面の列の「show」の role で見る。真ん中か上のほうが画面に入り、さえぎられていない）
 		var mid: Vector3 = p.center_global()
 		var high: Vector3 = p.global_transform * (p.center + Vector3(0, p.half.y * 0.7, 0))
 		for look: Vector3 in [mid, high]:
-			if _in_frame(cam, vs, look) and not _blocked(space, cam_pos, look, [film.get_rid(), p.get_rid()]):
+			if _in_frame(cam, vs, look) and not _blocked(space, cam_pos, look, own):
 				out["roles_in"][role] = true
 				break
 		if role == "castle":
@@ -204,7 +206,7 @@ func look() -> Dictionary:
 			var top_p: Vector3 = p.global_transform * (p.center + Vector3(0, p.half.y * 0.7, 0))
 			if not (_in_frame(cam, vs, c) or _in_frame(cam, vs, top_p)):
 				continue
-			if _blocked(space, cam_pos, c, [film.get_rid(), p.get_rid()]) and _blocked(space, cam_pos, top_p, [film.get_rid(), p.get_rid()]):
+			if _blocked(space, cam_pos, c, own) and _blocked(space, cam_pos, top_p, own):
 				continue
 			if p.global_basis.y.dot(Vector3.UP) < 0.6:
 				continue        # 倒れている
@@ -246,28 +248,42 @@ func look() -> Dictionary:
 	return out
 
 
-# 怪獣映画：怪獣と「街」の映り方を数える
-func _look_kaiju(out: Dictionary, p: Node3D, role: String, cam: Camera3D, vs: Vector2, space: PhysicsDirectSpaceState3D, cam_pos: Vector3, ride := false) -> void:
+# 組んだ物のひとまとまり（production_flow.gd の build_of）と、ぜんぶを囲む箱（p から見た座標）
+func _build(p: Node3D) -> Array:
+	var flow: Variant = game.get("production")
+	return flow.build_of(p) if flow != null else [p]
+
+
+func _build_box(p: Node3D) -> AABB:
+	var flow: Variant = game.get("production")
+	return flow.build_box(p) if flow != null else AABB(p.center - p.half, p.half * 2.0)
+
+
+# 怪獣映画：怪獣と「街」の映り方を数える。own＝さえぎりを調べる時に、よけて見る物（撮影カメラと、組んだ物の全部）
+func _look_kaiju(out: Dictionary, p: Node3D, role: String, cam: Camera3D, vs: Vector2, space: PhysicsDirectSpaceState3D, cam_pos: Vector3, own: Array, ride := false) -> void:
 	var is_monster: bool = role == "monster"
 	var is_city: bool = role == "city"
 	if not (is_monster or is_city):
 		return
-	var pc: Vector3 = p.center_global()
+	# 組んだ怪獣は、頭のてっぺんから足まで、ぜんぶの大きさでくらべる
+	var box: AABB = _build_box(p)
+	var half: Vector3 = box.size * 0.5
+	var pc: Vector3 = p.global_transform * box.get_center()
 	var shown: bool = ride or _in_frame(cam, vs, pc)
-	var clear: bool = shown and (ride or not _blocked(space, cam_pos, pc, [game.program_camera().get_rid(), p.get_rid()]))
+	var clear: bool = shown and (ride or not _blocked(space, cam_pos, pc, own))
 	var up_axis: Vector3 = p.global_basis.y.normalized()
 	var psize := 0.0
 	if not cam.is_position_behind(pc):
-		psize = cam.unproject_position(pc + up_axis * p.half.y).distance_to(cam.unproject_position(pc - up_axis * p.half.y)) / vs.y
+		psize = cam.unproject_position(pc + up_axis * half.y).distance_to(cam.unproject_position(pc - up_axis * half.y)) / vs.y
 	if ride:
 		# 怪獣に貼ったカメラ：怪獣の目の高さから見下ろす絵。大きさは、くらべない
 		psize = 9.0 if is_monster else 0.0
 		out["monster_peek"] = out["monster_peek"] or is_monster
 	if is_monster:
 		# 少しでも見えているか（真ん中・上下・左右のどこかが、画面の中にあって隠れていない）。「まだ映さない」場面で使う
-		var side: Vector3 = p.global_basis.x.normalized() * p.half.x * 0.7
-		for at: Vector3 in [pc, pc + up_axis * p.half.y * 0.7, pc - up_axis * p.half.y * 0.7, pc + side, pc - side]:
-			if _in_frame(cam, vs, at) and not _blocked(space, cam_pos, at, [game.program_camera().get_rid(), p.get_rid()]):
+		var side: Vector3 = p.global_basis.x.normalized() * half.x * 0.7
+		for at: Vector3 in [pc, pc + up_axis * half.y * 0.7, pc - up_axis * half.y * 0.7, pc + side, pc - side]:
+			if _in_frame(cam, vs, at) and not _blocked(space, cam_pos, at, own):
 				out["monster_peek"] = true
 		var m: Dictionary = out["monster"]
 		var upright: bool = up_axis.y >= 0.6

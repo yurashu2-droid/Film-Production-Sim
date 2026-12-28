@@ -467,7 +467,67 @@ func role_of(prop: Node) -> String:
 	if prop == null or not Cast.castable(prop.kind):
 		return ""
 	var role: String = str(casting[prop.pid]) if casting.has(prop.pid) else Cast.default_role(prop.kind)
+	if role != "" and not casting.has(prop.pid):
+		# 役を付けた物に留めてある部品は、もとから付いている役では数えない（怪獣の腕にした段ボール箱は、街ではない）
+		var lead := lead_of(prop)
+		if lead != prop and _own_role(lead) != role:
+			return ""
 	return role if role in Cast.roles_for(story()) else ""
+
+
+# ---- 組んだ物（接着剤で留めた物を、ひとつの怪獣・ひとつの城として扱う） ----
+# 役を付けた物に留めてある物は、その部品。大きさ・らしさ・コンボ・倒し方で、いっしょに数える。
+# 部品にならない物：別の役を付けた物・爆弾・見立てに使えない物（車や撮影の道具）。まとまりも、そこで切れる
+var _parts_at := -1
+var _parts: Dictionary = {}         # 部品のID → 役を付けた物のID（1コマに1回だけ調べる）
+
+func build_of(prop: Node) -> Array:
+	var glue: Variant = game.get("adhesive")
+	if glue == null or (glue.pairs as Array).is_empty():
+		return [prop]
+	var role := str(casting.get(prop.pid, ""))
+	var ids: Array = glue.cluster_ids(prop.pid, func(q: Node) -> bool: return Cast.castable(q.kind) and not Cast.locked(q.kind) and str(casting.get(q.pid, role)) == role)
+	return [prop] + ids.filter(func(id: int) -> bool: return id != prop.pid).map(func(id: int) -> Node: return game.props[id])
+
+
+# その物が部品なら、役を付けた物。部品でなければ、その物
+func lead_of(prop: Node) -> Node:
+	var glue: Variant = game.get("adhesive")
+	if casting.has(prop.pid) or glue == null or (glue.pairs as Array).is_empty():
+		return prop
+	if _parts_at != Engine.get_physics_frames():
+		_parts_at = Engine.get_physics_frames()
+		_parts = {}
+		var roles: Array = Cast.roles_for(story())
+		# 役を付けた物が先。そのあと、もとから主役（最初の役）の物
+		var leads: Array = casting.keys()
+		for pid: int in glue.glued():
+			if not casting.has(pid) and game.props.has(pid) and not roles.is_empty() and Cast.default_role(game.props[pid].kind) == str(roles[0]):
+				leads.append(pid)
+		for pid: int in leads:
+			var lead: Node = game.props.get(pid)
+			if lead == null or lead.absent or _parts.has(pid) or _own_role(lead) not in roles:
+				continue
+			for part: Node in build_of(lead):
+				if part == lead:
+					continue
+				if not casting.has(part.pid) and not _parts.has(part.pid):
+					_parts[part.pid] = pid
+	return game.props.get(int(_parts.get(prop.pid, prop.pid)), prop)
+
+
+func _own_role(prop: Node) -> String:
+	return str(casting.get(prop.pid, Cast.default_role(prop.kind)))
+
+
+# 組んだ物ぜんぶを囲む箱（その物から見た座標）。組んでいなければ、その物の外形
+func build_box(prop: Node3D) -> AABB:
+	var box := AABB(prop.center - prop.half, prop.half * 2.0)
+	var home: Transform3D = prop.global_transform.affine_inverse()
+	for part: Node3D in build_of(prop):
+		if part != prop:
+			box = box.merge((home * part.global_transform) * AABB(part.center - part.half, part.half * 2.0))
+	return box
 
 
 # 採点に渡す印。等身大パネルは、白紙のままなら "blank" が付く（ジョーカーにならない）
@@ -487,7 +547,7 @@ func cast_tags(prop: Node) -> Array:
 
 # その物を、その役に使ったときのらしさ（0＝むりやり / 1＝それっぽい / 2＝ぴったり）
 func cast_fit(prop: Node, role: String) -> int:
-	return Cast.fit(prop.kind, role, cast_tags(prop))
+	return Cast.item_fit(_cast_item(prop), role)
 
 
 # 見立ての飾りの段（1 立て札 / 2 ひと手間 / 3 本気。production_cast.gd の dress_level）。
@@ -497,12 +557,16 @@ func dress_level(prop: Node, role: String) -> int:
 	var who := int(cast_by.get(prop.pid, 0))
 	var skills: Variant = game.get("crew_skills")
 	var crafty: bool = who != 0 and skills != null and skills.level(who, "backstage") >= Cast.CRAFT_LEVEL
-	return Cast.dress_level(Cast.plain_fit(prop.kind, role, tags), crafty, "shawl" in tags)
+	return Cast.dress_level(Cast.item_fit(_cast_item(prop), role, true), crafty, "shawl" in tags)
 
 
-# 配役表や採点に載せる1件。名前は短く（かっこ書きの説明は外す）
+# 配役表や採点に載せる1件。名前は短く（かっこ書きの説明は外す）。parts＝接着剤で留めてある部品（属性の無い物＝重りなどは数えない）
 func _cast_item(prop: Node) -> Dictionary:
-	return {"kind": prop.kind, "label": str(prop.label).get_slice("（", 0), "tags": cast_tags(prop)}
+	var out := {"kind": prop.kind, "label": str(prop.label).get_slice("（", 0), "tags": cast_tags(prop), "parts": []}
+	for part: Node in build_of(prop):
+		if part != prop and not Cast.attrs(part.kind).is_empty():
+			(out["parts"] as Array).append({"kind": part.kind, "label": str(part.label).get_slice("（", 0), "tags": cast_tags(part)})
+	return out
 
 
 # 役を決める（ホスト）。role が "" なら役を外す。by＝役を付けた人（0＝分からない。前のまま）
@@ -512,6 +576,7 @@ func cast_set(pid: int, role: String, face := -1, by := 0) -> bool:
 		return false
 	if role != "" and role not in Cast.roles_for(story()):
 		return false
+	_parts_at = -1
 	if role == Cast.default_role(prop.kind):
 		casting.erase(pid)
 		cast_face.erase(pid)

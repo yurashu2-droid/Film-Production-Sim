@@ -43,6 +43,9 @@ var _cast_dress: Dictionary = {}   # 見立ての飾り（物のID → cast_dres
 var _cast_names: Dictionary = {}   # 見立ての役の名前（物のID → Label3D）。準備中だけ、制作班にだけ見える
 var _attack: Dictionary = {}      # 飛んでいる途中の「怪獣の技」 {t, pos, pid}
 const ATTACK_FLIGHT := 0.9        # 怪獣の技が、撃ち出されてから落ちるまでの秒数
+const Topple := preload("res://scripts/topple.gd")
+const GluedCargo := preload("res://scripts/glued_cargo.gd")
+var _topple := Topple.new(self)   # 怪獣を倒す・起こす動き（ホスト）
 
 func _ready() -> void:
 	for flag in ["--autotest","--failtest","--nettest","--faceshot","--gearshot","--legacy"]:
@@ -453,7 +456,8 @@ func _input(event: InputEvent) -> void:
 		if subject != null and Flow.Cast.castable(subject.kind) and not Flow.Cast.locked(subject.kind) and not can_cast():
 			hud.show_toast("役は、カメラを止めてから", Hud.YELLOW)
 		elif subject != null and Flow.Cast.castable(subject.kind) and not Flow.Cast.locked(subject.kind):
-			h_cast.rpc_id(1, subject.pid, Flow.Cast.cycle(subject.kind, production.story(), production.role_of(subject), production.cast_tags(subject), reads_script()))
+			var whole: Node = production.lead_of(subject)      # 組んだ物は、どの部品を狙っても、役を付けた物の役が替わる
+			h_cast.rpc_id(1, whole.pid, Flow.Cast.cycle(whole.kind, production.story(), production.role_of(whole), production.cast_tags(whole), reads_script(), production._cast_item(whole)["parts"]))
 		elif subject != null:
 			hud.show_toast("%s には役を付けられない" % subject.label, Hud.YELLOW)
 		get_viewport().set_input_as_handled()
@@ -500,15 +504,15 @@ func is_action_prop(prop: Node) -> bool:
 	return prop.has_method("set_active") and (not prop.has_method("can_activate") or prop.can_activate())
 
 
-# 怪獣役の物は F で倒したり起こしたりできる（口が動く竜の頭は口の開閉を優先）
+# 怪獣役の物は F で倒したり起こしたりできる（口が動く竜の頭は口の開閉を優先）。組んだ怪獣なら、どの部品を押しても同じ
 func _topples(prop: Node) -> bool:
-	if judge.role_of(prop) != "monster":
+	if judge.role_of(production.lead_of(prop)) != "monster":
 		return false
 	return not (prop.has_method("can_activate") and prop.can_activate())
 
 func prop_action_hint(prop: Node) -> String:
 	if _topples(prop):
-		return "倒す" if prop.global_basis.y.y >= 0.6 else "起こす"
+		return "倒す" if (production.lead_of(prop) as Node3D).global_basis.y.y >= 0.6 else "起こす"
 	if prop.kind == "dragon_skull":
 		return "口を閉じる" if prop.active else "口を開く"
 	if prop.kind == "cleaning_cart":
@@ -722,7 +726,9 @@ func host_cast_boom(b: RigidBody3D) -> bool:
 		_soft_burst(b.center_global(), b.pid)
 		return true
 	var target := _attack_target()
-	var from: Vector3 = monster.center_global() + Vector3(0, monster.half.y + maxf(b.half.x, maxf(b.half.y, b.half.z)) + 0.3, 0)
+	# 組んだ怪獣は、いちばん上（頭）から撃ち出す
+	var body: AABB = monster.global_transform * production.build_box(monster)
+	var from := Vector3(monster.center_global().x, body.end.y + maxf(b.half.x, maxf(b.half.y, b.half.z)) + 0.3, monster.center_global().z)
 	b.launch(from - b.global_basis * b.center, (target - from) / ATTACK_FLIGHT + Vector3(0, 4.9 * ATTACK_FLIGHT, 0),
 		Vector3(randf_range(-5, 5), randf_range(-3, 3), randf_range(-5, 5)))
 	_attack = {"t": ATTACK_FLIGHT, "pos": target, "pid": b.pid}
@@ -749,6 +755,8 @@ func _soft_burst(pos: Vector3, src: int) -> void:
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 	_sync_cast_dress()
+	if Net.is_host():
+		_topple.tick(delta)
 	if Net.is_host() and not _attack.is_empty():
 		_attack["t"] = float(_attack["t"]) - delta
 		if float(_attack["t"]) <= 0.0:
@@ -861,6 +869,9 @@ func h_load_truck(pid: int) -> void:
 # 荷台へ積む：物の向きを、荷台のふちにいちばん近い直角へそろえる（斜めのまま置くと、床がすぐ埋まる）。
 # それでも置けなければ、もう90度回して試す。どちらもだめなら、持っていた向きに戻す
 func _load_squared(prop: RigidBody3D, carrier: RigidBody3D) -> bool:
+	var glued: Array = GluedCargo.members(self, prop, carrier)
+	if glued.size() > 1:
+		return GluedCargo.load_group(self, prop, glued, carrier)      # 組んだ物は、組んだ形のまま
 	var was: Transform3D = prop.global_transform
 	var local: Transform3D = carrier.global_transform.affine_inverse() * was
 	var box: AABB = body_bounds(prop)
@@ -894,22 +905,20 @@ func h_prop_action(pid: int) -> void:
 	if prop.holder != Net.sender() and me.reach_base().distance_to(prop.center_global()) > Player.REACH:
 		return
 	if _topples(prop):
-		if prop.holder != 0:
-			host_release(prop)
-		if prop.rider_of != 0:
-			host_unload(prop)
-		var upright: bool = prop.global_basis.y.y >= 0.6
+		if _topple.busy(prop):
+			return
+		var group: Array = production._group(prop)
+		for one: Node in group:
+			if one.holder != 0:
+				host_release(one)
+			if one.rider_of != 0:
+				host_unload(one)
+			one.set_fixed(false)
 		var away: Vector3 = prop.global_position - me.global_position
 		away.y = 0.0
 		away = away.normalized() if away.length() > 0.05 else Vector3.FORWARD
-		var yaw := atan2(away.x, away.z)
-		if upright:
-			# 押した人から見て向こう側へ、ばったり倒れる
-			var lying := Quaternion(Vector3.UP, yaw) * Quaternion(Vector3.RIGHT, PI * 0.5)
-			prop.restore([prop.global_position + Vector3(0, maxf(prop.half.x, prop.half.z) + 0.05, 0), lying, false])
-		else:
-			prop.restore([Vector3(prop.global_position.x, prop.global_position.y + 0.05, prop.global_position.z), Quaternion(Vector3.UP, yaw), false])
-		host_ev("sfx",["thump",prop.global_position])
+		# 押した人から見て向こう側へ、ばったり倒れる。倒れていれば、起き上がる
+		_topple.start(production.lead_of(prop), group, away)
 		if crew_skills != null and state == S.TAKE and crew_skills.visible_prop(prop):
 			crew_skills.mark(Net.sender(), "backstage", "effects")
 		return

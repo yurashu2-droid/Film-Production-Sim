@@ -1342,8 +1342,11 @@ func _sync_cast(production: Node, phase: int) -> void:
 		return
 	var story: String = production.story()
 	var tags: Array = production.cast_tags(subject)
-	var attrs: Array = Cast.attrs(subject.kind, tags)
-	var role: String = production.role_of(subject)
+	# 組んだ物は、留めてある物ぜんぶの属性と、役を付けた物の役を出す
+	var whole: Node = production.lead_of(subject)
+	var item: Dictionary = production._cast_item(whole)
+	var attrs: Array = Cast.item_attrs(item)
+	var role: String = production.role_of(whole)
 	# 「名前　[F] 操作」の形で来ることがあるので、操作は最後へ回す
 	var text: String = legacy.target_label.text
 	var action := ""
@@ -1360,12 +1363,12 @@ func _sync_cast(production: Node, phase: int) -> void:
 		# らしさは、台本を読める人にだけ（ほかの人は、監督に聞く）
 		text += "　▶ %s" % Cast.role_title(role, story)
 		if game.reads_script():
-			text += "（%s）" % Cast.GRADES[Cast.fit(subject.kind, role, tags)]["name"]
+			text += "（%s）" % Cast.GRADES[Cast.item_fit(item, role)]["name"]
 	# 机の上の物を見ている間は、手に持った物の属性や役を、机の物の名前に足さない
 	if not _on_desk():
 		legacy.target_label.text = text + action
 	if not Cast.locked(subject.kind):
-		var next: String = Cast.cycle(subject.kind, story, role, tags, game.reads_script())
+		var next: String = Cast.cycle(whole.kind, story, role, item["tags"], game.reads_script(), item["parts"])
 		legacy.keys.text = "Y 役を決める（次：%s） ／ " % Cast.role_title(next, story) + legacy.keys.text
 	# 等身大パネルは、見て F で絵を描ける
 	if game.cue_cards != null and me.held == 0 and subject == game.cue_cards.panel:

@@ -26,6 +26,8 @@ const GRADES := [
 const COMBO_COINS := {2: 120, 3: 300}     # 同じ属性でそろえた役の数 → コイン
 const NAMED_COINS := 220
 const MAX_COMBOS := 3
+const BUILT_COINS := 60                   # 接着剤で組んだ物：留めた部品1つにつき（BUILT_MAX 個まで）
+const BUILT_MAX := 3
 const LIKE_COINS := 60                    # 依頼主の好みの属性の物を使った役ひとつにつき
 # 爆弾に火薬をたくさん入れた大きな爆発（量の段階 → 呼び名とコイン。段階は fx_box.gd の stage_of）
 const BIG_BOOM := {2: ["大爆発（火薬たっぷり）", 120], 3: ["超・大爆発（火薬を袋ごと）", 250]}
@@ -429,14 +431,50 @@ static func _plain_fit(kind: String, role: String, tags: Array = []) -> int:
 	return mini(n, 2)
 
 
+# ---- 組んだ物（接着剤で留めた物を、ひとつの役として数える） ----
+# item＝{"kind", "label", "tags", "parts": [いっしょに留めてある物 {"kind", "label", "tags"}, ...]}（production_flow.gd の _cast_item）
+
+# 属性：留めてある物ぜんぶの属性を合わせた物
+static func item_attrs(item: Dictionary) -> Array:
+	var out := attrs(str(item["kind"]), item.get("tags", []))
+	for part: Dictionary in item.get("parts", []):
+		for a: String in attrs(str(part["kind"]), part.get("tags", [])):
+			if a not in out:
+				out.append(a)
+	return out
+
+
+# らしさ：いちばん合っている部品のらしさか、合わせた属性で数えたらしさの、良いほう（組んで下がる事は無い）
+static func item_fit(item: Dictionary, role: String, plain := false) -> int:
+	var tags: Array = item.get("tags", [])
+	var best := _plain_fit(str(item["kind"]), role, tags) if plain else fit(str(item["kind"]), role, tags)
+	var parts: Array = item.get("parts", [])
+	if parts.is_empty() or not ROLES.has(role):
+		return best
+	for part: Dictionary in parts:
+		best = maxi(best, _plain_fit(str(part["kind"]), role, part.get("tags", [])))
+	return maxi(best, mini(item_attrs(item).filter(func(a: String) -> bool: return a in ROLES[role]["likes"]).size(), 2))
+
+
+# 名前：「撮影用トイレ＋レトロ冷蔵庫」。4つ以上なら「撮影用トイレほか4つの合体」
+static func item_name(item: Dictionary) -> String:
+	var parts: Array = item.get("parts", [])
+	if parts.is_empty():
+		return str(item["label"])
+	if parts.size() > 2:
+		return "%sほか%d点の合体" % [item["label"], parts.size()]
+	return "＋".join([str(item["label"])] + parts.map(func(p: Dictionary) -> String: return str(p["label"])))
+
+
 # Y を押すたびに替わる順番：らしい役から先に。最後は「役なし」。
 # by_fit を false にすると、台本の役の順のまま（らしさを知らない人＝台本を読めない人の順番。順番から答えが分からないように）
-static func cycle(kind: String, story: String, current: String, tags: Array = [], by_fit: bool = true) -> String:
+static func cycle(kind: String, story: String, current: String, tags: Array = [], by_fit: bool = true, parts: Array = []) -> String:
 	var order: Array = roles_for(story).duplicate()
 	if by_fit:
 		order.sort_custom(func(a: String, b: String) -> bool:
-			var fa := fit(kind, a, tags)
-			var fb := fit(kind, b, tags)
+			var item := {"kind": kind, "tags": tags, "parts": parts}
+			var fa := item_fit(item, a)
+			var fb := item_fit(item, b)
 			return fa > fb if fa != fb else roles_for(story).find(a) < roles_for(story).find(b))
 	order.append("")
 	return order[(order.find(current) + 1) % order.size()]
@@ -456,8 +494,8 @@ static func score(story: String, used: Dictionary, likes: Array = []) -> Diction
 		var sum := 0.0
 		var names: Array = []
 		for item: Dictionary in list:
-			sum += fit(str(item["kind"]), role, item.get("tags", []))
-			names.append(str(item["label"]))
+			sum += item_fit(item, role)
+			names.append(item_name(item))
 		var avg := sum / list.size()
 		var grade := 2 if avg >= 1.5 else (1 if avg >= 0.5 else 0)
 		coins += int(GRADES[grade]["coins"])
@@ -470,6 +508,14 @@ static func score(story: String, used: Dictionary, likes: Array = []) -> Diction
 			if item["kind"] == "fx" and "powder%d" % bags in item.get("tags", []):
 				combos.push_front({"name": str(BIG_BOOM[bags][0]), "coins": int(BIG_BOOM[bags][1]),
 					"line": "依頼主『いまの爆発、本物だよね？ 近所から苦情が来てるよ』" if bags >= 3 else ""})
+	# 組んだ物：いちばん多く組んだ役ごとに
+	for role: String in roles_for(story):
+		var most := 0
+		for item: Dictionary in used.get(role, []):
+			most = maxi(most, (item.get("parts", []) as Array).size())
+		if most > 0:
+			combos.append({"name": "%d点を組んだ%s" % [most + 1, role_name(role, story)], "coins": BUILT_COINS * mini(most, BUILT_MAX), "built": true,
+				"line": "依頼主『これ、全部バラバラの物だったの？ つなぎ目を探しちゃったよ』" if most >= 2 else ""})
 	for combo: Dictionary in combos:
 		coins += int(combo["coins"])
 	# 依頼主の好み：好みの属性の物を使っている役を数える
@@ -477,7 +523,7 @@ static func score(story: String, used: Dictionary, likes: Array = []) -> Diction
 	for role: String in roles_for(story):
 		for item: Dictionary in used.get(role, []):
 			var has := false
-			for a: String in attrs(str(item["kind"]), item.get("tags", [])):
+			for a: String in item_attrs(item):
 				has = has or a in likes
 			if has:
 				pleased.append(role)
@@ -506,7 +552,7 @@ static func _combos(story: String, used: Dictionary) -> Array:
 		var shared: Array = []
 		for role: String in roles_for(story):
 			for item: Dictionary in used.get(role, []):
-				if theme in attrs(str(item["kind"]), item.get("tags", [])):
+				if theme in item_attrs(item):
 					shared.append(role)
 					break
 		theme_roles[theme] = shared
@@ -553,9 +599,9 @@ static func _has_any(list: Array, wanted: Array) -> bool:
 	for item: Dictionary in list:
 		for w: String in wanted:
 			if w.begins_with("attr:"):
-				if w.trim_prefix("attr:") in attrs(str(item["kind"]), item.get("tags", [])):
+				if w.trim_prefix("attr:") in item_attrs(item):
 					return true
-			elif item["kind"] == w:
+			elif item["kind"] == w or (item.get("parts", []) as Array).any(func(p: Dictionary) -> bool: return p["kind"] == w):
 				return true
 	return false
 
@@ -583,5 +629,5 @@ static func lines(report: Dictionary) -> Array:
 	if int(liked.get("roles", 0)) > 0:
 		out.append(["依頼主の好み %s　%d役" % [chips(liked["attrs"]), int(liked["roles"])], int(liked["coins"])])
 	for c: Dictionary in report.get("combos", []):
-		out.append([str(c["name"]) if str(c["name"]).begins_with("大爆発") or str(c["name"]).begins_with("超") else "コンボ %s" % c["name"], int(c["coins"])])
+		out.append([str(c["name"]) if c.get("built", false) or str(c["name"]).begins_with("大爆発") or str(c["name"]).begins_with("超") else "コンボ %s" % c["name"], int(c["coins"])])
 	return out
