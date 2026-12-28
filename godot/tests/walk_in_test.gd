@@ -109,7 +109,12 @@ func run() -> void:
 	me.global_position = walk.doll.global_position + ahead * 1.0
 	await frames(3)
 	check(str(walk.hook_hud(me, "", "").get("keys", "")) == "F サインする", "そばに行くと、F の案内が出る")
-	check(walk.hook_f(me), "F でサインする")
+	# 後ろの等身大パネルを見ていても、F はパネルの絵でなく、案内どおりサインになる
+	var panel: Node3D = game.props.values().filter(func(p: Node3D) -> bool: return p.kind == "standin")[0]
+	panel.restore([me.global_position - ahead * 1.6, Quaternion.IDENTITY, false])
+	me.target = panel
+	check(game.hooks.first("hook_f", [me]), "F でサインする")
+	check(game.cue_cards == null or not game.cue_cards.editor.opened, "後ろのパネルの、絵をかく画面は開かない")
 	await frames(3)
 	check(walk.signed and not walk.box.absent, "荷物を置いていく")
 	check(walk.words == walk.GUESTS["parcel"]["thanks"], "お礼を言う")

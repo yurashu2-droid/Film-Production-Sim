@@ -130,7 +130,8 @@ func host_dock(p: RigidBody3D) -> bool:
 	if rig != null:
 		rig.host_unplug(p.pid)
 	slots[p.pid] = best
-	_leaving.erase(p.pid)
+	if _leaving.erase(p.pid):
+		_slip(p, false)
 	_pin(p)
 	game.host_ev("sfx", ["fix", p.global_position])
 	_send()
@@ -150,6 +151,21 @@ func _free(pid: int) -> void:
 		p._apply_freeze()
 		p.sleeping = false
 		_leaving[pid] = true
+		_slip(p, true)
+
+
+# 取ったばかりの部品は、となりに掛かっている部品にも引っかからない。
+# 引っかかると、手の中にあるはずの部品が、ワゴンに残ったままになる（ワゴンの裏から取った時に起きた）
+func _slip(p: RigidBody3D, on: bool) -> void:
+	for other: RigidBody3D in _rig().parts:
+		if other == p:
+			continue
+		if on:
+			p.add_collision_exception_with(other)
+			other.add_collision_exception_with(p)
+		elif not _leaving.has(other.pid):
+			p.remove_collision_exception_with(other)
+			other.remove_collision_exception_with(p)
 
 
 func _send() -> void:
@@ -181,6 +197,7 @@ func _physics_process(_delta: float) -> void:
 			if p != null:
 				p.remove_collision_exception_with(wagon)
 				wagon.remove_collision_exception_with(p)
+				_slip(p, false)
 			_leaving.erase(pid)
 	# ワゴンのそばで手を離した部品は、影絵へ戻る
 	var rig := _rig()

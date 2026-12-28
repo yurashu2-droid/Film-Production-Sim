@@ -67,6 +67,25 @@ func run() -> void:
 	game.h_release.rpc_id(1)
 	await frames(6)
 	check(bell.holder == 0 and w.in_slot(bell.pid), "ワゴンのそばで手を離すと、影絵へ戻る")
+	# ワゴンの裏から取って下がる：となりの部品に引っかからずに、手に付いてくる
+	var clock := part("timer", 0)
+	var back: Vector3 = -(w.wagon.global_basis.z as Vector3)
+	me.global_position = w.wagon.global_transform * Vector3(0.4, 0.1, -1.4)
+	me.aim_yaw = atan2(back.x, back.z)
+	me.aim_pitch = -0.35
+	await frames(4)
+	var away := func() -> float: return Vector2(clock.global_position.x - w.wagon.global_position.x, clock.global_position.z - w.wagon.global_position.z).length()
+	game.h_grab.rpc_id(1, clock.pid)
+	await frames(4)
+	for i in 90:
+		me.global_position += back * 0.03
+		await physics_frame
+	check(clock.holder == me.peer_id and away.call() > 1.0, "ワゴンの裏から取っても、手に付いてくる（ワゴンから %.2f m）" % away.call())
+	check(not w._leaving.has(clock.pid) and not (part("igniter", 0) in clock.get_collision_exceptions()), "離れたら、ほかの部品と、またぶつかる")
+	game.h_release.rpc_id(1)
+	await frames(4)
+	w.host_dock(clock)
+	await frames(4)
 	put(w.wagon, w.HOME_AT + Vector3(1.0, 0, 1.5), 0.5)
 	await frames(4)
 	check(bell.global_position.distance_to(w.wagon.global_transform * (w.slot_at(w.slots[bell.pid]).origin as Vector3)) < 0.02, "ワゴンを動かすと、部品も付いてくる")
