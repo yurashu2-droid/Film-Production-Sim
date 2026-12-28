@@ -196,6 +196,19 @@ func run() -> void:
 	now = body.global_transform.affine_inverse() * head.global_transform
 	check(flow.phase == 4 and body.rider_of == truck.pid and body.global_position.distance_to(truck.global_position) < 3.0, "it arrives with the truck (it may tip over on the way: nothing ties it down)")
 	check(now.origin.distance_to(shape.origin) < 0.05 and flow.role_of(head) == "monster", "still the same monster (off by %.3f m, standing %.2f)" % [now.origin.distance_to(shape.origin), body.global_basis.y.y])
+
+	# ---- 怪獣の技：落ちた所のまわりの、軽い物だけが吹き飛ぶ（怪獣・機材は動かない）
+	var spot := Vector3(-3.0, 0.45, -4.0)
+	var near: Node3D = arm
+	put(near, Vector3(spot.x - 1.2, 0.0, spot.z - 0.6))
+	var lamp: Node3D = game.spots[0]
+	put(lamp, Vector3(spot.x + 1.5, 0.0, spot.z))
+	await frames(40)
+	var was: Array = [near.global_position, lamp.global_position, body.global_position]
+	game._attack_push(spot, 0)
+	await frames(60)
+	check(near.global_position.distance_to(was[0]) > 0.8 and near.global_position.x < was[0].x, "a carton next to the attack is blown away (%.2f m)" % near.global_position.distance_to(was[0]))
+	check(lamp.global_position.distance_to(was[1]) < 0.05 and body.global_position.distance_to(was[2]) < 0.05, "the lamp and the monster are not")
 	print("BUILD_TEST_FAIL" if failed else "BUILD_TEST_OK")
 	root.get_node("Sfx").silence_all()
 	await frames(4)

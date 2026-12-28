@@ -43,6 +43,9 @@ var _cast_dress: Dictionary = {}   # 見立ての飾り（物のID → cast_dres
 var _cast_names: Dictionary = {}   # 見立ての役の名前（物のID → Label3D）。準備中だけ、制作班にだけ見える
 var _attack: Dictionary = {}      # 飛んでいる途中の「怪獣の技」 {t, pos, pid}
 const ATTACK_FLIGHT := 0.9        # 怪獣の技が、撃ち出されてから落ちるまでの秒数
+const ATTACK_REACH := 2.8         # 怪獣の技が落ちた所から、この近さの軽い物は、本番なら吹き飛ぶ（m）
+const ATTACK_LIGHT := 3.0         # 吹き飛ぶ物の重さの上限（kg）。段ボール箱は 2kg。本物の爆弾より、ずっと弱い
+const ATTACK_LOOK := 0.4          # そのときの爆発の見た目の強さ（本物の爆弾は、火薬の量で 0.5〜）
 const Topple := preload("res://scripts/topple.gd")
 const GluedCargo := preload("res://scripts/glued_cargo.gd")
 var _topple := Topple.new(self)   # 怪獣を倒す・起こす動き（ホスト）
@@ -709,7 +712,7 @@ func burst_spot(b: Node3D) -> Vector3:
 
 
 # 爆発役に見立てた物の合図。怪獣がいれば、怪獣の頭の上から二人の向こうへ撃ち出す（怪獣の技）。
-# いなければ、その場でポンと跳ねる。どちらも周りは吹き飛ばない（本物の爆風は爆弾だけ）
+# いなければ、その場でポンと跳ねる（周りは吹き飛ばない）。技が落ちた所のまわりの軽い物は、本番だけ吹き飛ぶ（_attack_push）
 func host_cast_boom(b: RigidBody3D) -> bool:
 	if b.has_method("pop"):
 		return false
@@ -738,11 +741,11 @@ func host_cast_boom(b: RigidBody3D) -> bool:
 
 
 # 見立てた爆発：煙と音だけ。本番なら順序を確かめて数える
-func _soft_burst(pos: Vector3, src: int) -> void:
+func _soft_burst(pos: Vector3, src: int, look: float = 0.0) -> void:
 	var counted := true
 	if state == S.TAKE:
 		counted = judge.on_burst(pos, src)
-	host_ev("burst", [pos, 0.0])
+	host_ev("burst", [pos, look])
 	host_ev("sfx", ["explosion", pos])
 	if state == S.TAKE:
 		if not counted:
@@ -750,6 +753,27 @@ func _soft_burst(pos: Vector3, src: int) -> void:
 		for a: CharacterBody3D in actors:
 			if a.global_position.distance_to(pos) < 9.0:
 				a.knock(Vector3(0, 3.2, 0))
+
+
+# 怪獣の技の勢い：落ちた所のまわりの、軽くて留めていない物を、外と上へ飛ばす（近いほど強く）。
+# 機材・手に持っている物・怪獣（と、組んだ部品）・重い物は動かない
+func _attack_push(pos: Vector3, src: int) -> void:
+	for p: RigidBody3D in props.values():
+		if p.pid == src or p.absent or p.immovable or p.fixed or p.holder != 0 or p.mass > ATTACK_LIGHT:
+			continue
+		if p.kind in Flow.GEAR_KINDS or p.kind == "script" or judge.role_of(production.lead_of(p)) == "monster":
+			continue
+		var d: Vector3 = p.center_global() - pos
+		if d.length() > ATTACK_REACH:
+			continue
+		if p.rider_of != 0:
+			host_unload(p)
+		var away := Vector3(d.x, 0.0, d.z)
+		away = away.normalized() if away.length() > 0.05 else Vector3.RIGHT
+		var near := 1.0 - d.length() / ATTACK_REACH
+		p.sleeping = false
+		p.apply_central_impulse((away * lerpf(2.0, 4.5, near) + Vector3.UP * lerpf(2.0, 4.0, near)) * p.mass)
+		p.apply_torque_impulse(Vector3.UP.cross(away) * lerpf(0.6, 1.4, near) * p.mass)
 
 
 func _physics_process(delta: float) -> void:
@@ -763,7 +787,11 @@ func _physics_process(delta: float) -> void:
 			var hit: Dictionary = _attack
 			_attack = {}
 			if state in [S.PREP, S.TAKE]:
-				_soft_burst(hit["pos"], int(hit["pid"]))
+				_soft_burst(hit["pos"], int(hit["pid"]), ATTACK_LOOK if state == S.TAKE else 0.0)
+				if state == S.TAKE:
+					_attack_push(hit["pos"], int(hit["pid"]))
+				else:
+					host_ev("toast", ["本番なら、まわりの軽い物が吹き飛ぶ", 0])
 
 
 # 見立ての役の名前：飾りだけだと分かりにくい役もあるので、準備中は物の上に小さく「怪獣役」と出す。
