@@ -229,6 +229,8 @@ script_case walk-in-ramen 120 'WALK_IN_RAMEN_TEST_OK' walk_in_ramen_test.gd --fi
 script_case excuse 120 'EXCUSE_TEST_OK' excuse_test.gd --fixed-fps 60
 script_case cameo-frame 150 'CAMEO_TEST_OK' cameo_frame_test.gd --fixed-fps 60
 script_case cuts 150 'CUTS_TEST_OK' cuts_test.gd --fixed-fps 60
+script_case live-orders 150 'LIVE_ORDERS_OK' live_orders_test.gd --fixed-fps 60
+script_case order-cards 150 'CARDS_TEST_OK' order_cards_test.gd --fixed-fps 60
 script_case pr 420 'PR_TEST_OK' pr_test.gd --fixed-fps 60
 script_case spectacle 120 'SPECTACLE_TEST_OK' spectacle_test.gd --fixed-fps 60
 script_case travel 200 'TRAVEL_TEST_OK' travel_test.gd --fixed-fps 60
