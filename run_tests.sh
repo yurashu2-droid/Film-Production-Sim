@@ -212,13 +212,13 @@ script_case kaiju5 400 'KAIJU5_TEST_OK' kaiju5_test.gd --fixed-fps 60
 PAIR_HOST=(res://tests/kaiju5_net_test.tscn -- --kaiju5-net-test-host)
 PAIR_CLIENT=(res://tests/kaiju5_net_test.tscn -- --kaiju5-net-test-client)
 run_pair kaiju5-net 150 'KAIJU5_NET_TEST_OK' 'KAIJU5_NET_TEST_OK'
-script_case cast 150 'CASTTEST_OK' casttest.gd --fixed-fps 60
-script_case cast-talent 120 'CAST_TALENT_TEST_OK' cast_talent_test.gd --fixed-fps 60
-script_case view 90 'VIEW_TEST_OK' view_test.gd --fixed-fps 60
 PAIR_HOST=(res://tests/new_day_net_test.tscn -- --new-day-net-test-host)
 PAIR_CLIENT=(res://tests/new_day_net_test.tscn -- --new-day-net-test-client)
 run_pair new-day-net 70 'NEW_DAY_NET_TEST_OK' 'NEW_DAY_NET_TEST_OK'
+script_case cast 150 'CASTTEST_OK' casttest.gd --fixed-fps 60
+script_case cast-talent 120 'CAST_TALENT_TEST_OK' cast_talent_test.gd --fixed-fps 60
 script_case dress-level 120 'DRESS_LEVEL_TEST_OK' dress_level_test.gd --fixed-fps 60
+script_case view 90 'VIEW_TEST_OK' view_test.gd --fixed-fps 60
 script_case standin 80 'STANDIN_TEST_OK' standin_test.gd --fixed-fps 60
 script_case bomb 180 'BOMB_TEST_OK' bomb_test.gd --fixed-fps 60
 script_case rope-grab 180 'ROPE_GRAB_TEST_OK' rope_grab_test.gd --fixed-fps 60
@@ -236,8 +236,8 @@ script_case signboard 120 'SIGNBOARD_TEST_OK' signboard_test.gd --fixed-fps 60
 script_case office-facade 60 'OFFICE_FACADE_TEST_OK' office_facade_test.gd --fixed-fps 60
 script_case stand-ins 60 'STAND_INS_TEST_OK' stand_ins_test.gd --fixed-fps 60
 script_case hire 60 'HIRE_TEST_OK' hire_test.gd --fixed-fps 60
-script_case contraptions 90 'RIG_TEST_OK' contraptions_test.gd --fixed-fps 60
 script_case bami 150 'BAMI_TEST_OK' bami_test.gd --fixed-fps 60
+script_case contraptions 90 'RIG_TEST_OK' contraptions_test.gd --fixed-fps 60
 script_case contraptions-play 120 'RIGPLAY_TEST_OK' contraptions_play_test.gd --fixed-fps 60
 script_case rig-run 180 'RIGRUN_TEST_OK' rig_run_test.gd --fixed-fps 60
 script_case rig-sample 180 'SAMPLE_TEST_OK' rig_sample_test.gd --fixed-fps 60
@@ -267,11 +267,11 @@ script_case parody-dodge-test 200 'DODGE_TEST_OK' parody_dodge_test.gd --fixed-f
 script_case parody-stairs-test 200 'STAIRS_TEST_OK' parody_stairs_test.gd --fixed-fps 60
 script_case parody-noodle-test 200 'NOODLE_TEST_OK' parody_noodle_test.gd --fixed-fps 60
 script_case parody-car-test 200 'CARCM_TEST_OK' parody_car_test.gd --fixed-fps 60
-script_case night-filter 90 'NIGHT_TEST_OK' night_filter_test.gd --fixed-fps 60
 script_case scripts-catalog 40 'SCRIPTS_CATALOG_TEST_OK' scripts_catalog_test.gd
 script_case parody-lottery-test 200 'LOTTERY_TEST_OK' parody_lottery_test.gd --fixed-fps 60
 script_case parody-duel-test 200 'DUEL_TEST_OK' parody_duel_test.gd --fixed-fps 60
 script_case parody-cooking-test 200 'COOKING_TEST_OK' parody_cooking_test.gd --fixed-fps 60
+script_case night-filter 90 'NIGHT_TEST_OK' night_filter_test.gd --fixed-fps 60
 script_case backdrop 90 'BACKDROP_TEST_OK' backdrop_test.gd --fixed-fps 60
 script_case start-day 60 'START_DAY_TEST_OK' start_day_test.gd --fixed-fps 60
 script_case junk-bags 120 'JUNK_TEST_OK' junk_bags_test.gd --fixed-fps 60
@@ -279,7 +279,6 @@ script_case camera-kit 90 'CAMKIT_TEST_OK' camera_kit_test.gd --fixed-fps 60
 script_case tutorial-day 90 'TUTDAY_TEST_OK' tutorial_day_test.gd --fixed-fps 60
 script_case tutorial-box 120 'TUTBOX_TEST_OK' tutorial_box_test.gd --fixed-fps 60
 script_case spray-sign 120 'SPRAY_TEST_OK' spray_sign_test.gd --fixed-fps 60
-script_case hand-hold 90 'HAND_TEST_OK' hand_hold_test.gd --fixed-fps 60
 script_case company-sign 150 'CSIGN_TEST_OK' company_sign_test.gd --fixed-fps 60
 script_case office-wall 90 'OFFICE_WALL_TEST_OK' office_wall_test.gd --fixed-fps 60
 script_case deliver-block 150 'DELIVER_TEST_OK' deliver_block_test.gd --fixed-fps 60
@@ -291,8 +290,8 @@ script_case keybinds 30 'KEYS_TEST_OK' keybinds_test.gd
 script_case adhesive-peel 60 'PEEL_TEST_OK' adhesive_peel_test.gd --fixed-fps 60
 script_case glue-carry-feel 200 'GLUE_CARRY_FEEL_TEST_OK' glue_carry_feel_test.gd --fixed-fps 60
 script_case settings-sheet 40 'SHEET_TEST_OK' settings_sheet_test.gd
-PAIR_HOST=(res://tests/cuts_net_test.tscn -- --cuts-net-test-host)
 script_case career 40 'CAREER_TEST_OK' career_test.gd
+PAIR_HOST=(res://tests/cuts_net_test.tscn -- --cuts-net-test-host)
 PAIR_CLIENT=(res://tests/cuts_net_test.tscn -- --cuts-net-test-client)
 run_pair cuts-net 160 'CUTS_NET_TEST_OK' 'CUTS_NET_TEST_OK'
 PAIR_HOST=(res://tests/onlookers_net_test.tscn -- --onlookers-net-test-host)

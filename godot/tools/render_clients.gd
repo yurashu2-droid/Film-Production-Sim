@@ -6,6 +6,8 @@ const CastVisual := preload("res://scripts/cast_visual.gd")
 const SIZE := 512
 const TAGS := ["M02", "04", "09", "03", "01", "02", "06"]
 
+# 頭が「頭の骨」よりずっと上にあるキャラは、見る高さを上げて引く：[上げる量, 引く倍率]
+const FRAME := {"04": [1.9, 1.05], "09": [0.6, 1.08]}
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -55,6 +57,9 @@ func run() -> void:
 		var chest: Vector3 = vis.chest_pos()
 		var mid := head.lerp(chest, 0.35)
 		var span := maxf(head.distance_to(chest), 0.25)
+		if FRAME.has(tag):
+			mid += Vector3.UP * span * float(FRAME[tag][0])
+			span *= float(FRAME[tag][1])
 		# モデルの正面は +Z。少し斜め上から
 		cam.global_position = mid + Vector3(0.45, 0.12, 1.0).normalized() * span * 7.5
 		cam.look_at(mid)
