@@ -190,7 +190,7 @@ func run() -> void:
 	check(beats.next_scene == 3 and str((beats.Scripts.beats(job) as Array)[3]["rule"]) == "pit", "場転：次は、穴に飛び込む場面")
 	check(load("res://scripts/ui/storyboard.gd").texture("trap", 3) != null, "4枚目の絵コンテ（穴から顔を出す二人）が描ける")
 	# 場転：バスタブを穴に見立てて、逃げる先（③）に置き、二人の③の印をその中へ移す
-	# BOULDER_HOLE=1 なら、バスタブの代わりに段ボール板を床に置いて、黒い穴を描いた板にする（絵に描いた穴・★1）
+	# BOULDER_HOLE=1 なら、バスタブの代わりに段ボール板。穴の絵を立てて、二人の③の印は、その後ろへ（pit_board.gd・★1）
 	var painted := OS.get_environment("BOULDER_HOLE") != ""
 	var hole_kind := "cardboard" if painted else "scrap_tub"
 	var tub: RigidBody3D = null
@@ -202,17 +202,22 @@ func run() -> void:
 	var end_b: Vector3 = beats.spot(1, 2)
 	var spot: Vector3 = (end_a + end_b) * 0.5
 	if painted:
-		tub.restore([Vector3(spot.x, 0.1, spot.z), Quaternion(Vector3.RIGHT, -PI * 0.5), false])     # 寝かせて、床に置く
+		tub.restore([Vector3(spot.x, 0.1, spot.z + 0.75), Quaternion.IDENTITY, false])     # 絵を撮影カメラ（+z）へ向けて、立てる
 	else:
 		place(tub, Vector3(spot.x, 0.4, spot.z), 0.0)
 	await frames(40)
 	check(flow.Cast.fit("carton", "pit") == 1 and flow.Cast.fit("cardboard", "pit") == 0, "段ボール箱はまあまあの穴（★2）、段ボール板は描いた穴（★1）")
-	check(flow.cast_set(tub.pid, "pit") and flow.role_of(tub) == "pit" and flow.cast_fit(tub, "pit") == (0 if painted else 2), "%s は、穴の役になる" % tub.label)
+	check(flow.cast_set(tub.pid, "pit", 0) and flow.role_of(tub) == "pit" and flow.cast_fit(tub, "pit") == (0 if painted else 2), "%s は、穴の役になる" % tub.label)
 	await frames(3)
-	check(game._cast_dress.has(tub.pid) and not (game._cast_dress[tub.pid] as Node).find_children("*", "Decal", true, false).is_empty(), "穴の役の物には、黒い穴が描かれる")
-	var bottom: Vector3 = tub.center_global() + Vector3(0, tub.half.y + 0.2, 0)       # ふちの上から落とすと、中の底に乗る
-	beats.place_spot(0, 2, bottom + Vector3(-0.3, 0, 0))
-	beats.place_spot(1, 2, bottom + Vector3(0.3, 0, 0))
+	check(game._cast_dress.has(tub.pid) and not (game._cast_dress[tub.pid] as Node).find_children("*", "MeshInstance3D" if painted else "Decal", true, false).is_empty(), "穴の役の物には、黒い穴が描かれる")
+	if painted:
+		tub.restore([Vector3(spot.x, 0.05, spot.z + 0.75), Quaternion.IDENTITY, false])     # つっかえ棒が付いたので、もう一度立てる
+		await frames(30)
+		check(tub.global_basis.y.y > 0.99, "穴の絵の板は、つっかえ棒で、ひとりで立つ")
+	var bottom: Vector3 = Vector3(spot.x, 0.1, spot.z) if painted else tub.center_global() + Vector3(0, tub.half.y + 0.2, 0)       # ふちの上から落とすと、中の底に乗る
+	var apart := 0.45 if painted else 0.3
+	beats.place_spot(0, 2, bottom + Vector3(-apart, 0, 0))
+	beats.place_spot(1, 2, bottom + Vector3(apart, 0, 0))
 	await frames(40)
 	place(rock, Vector3(a1.x - 6.0, 0.7, a1.z + 1.5))
 	await frames(10)
@@ -223,8 +228,11 @@ func run() -> void:
 		await physics_frame
 	await frames(40)
 	var dived: bool = game.actors[0].in_pit() == tub and game.actors[1].in_pit() == tub
-	check(beats.scene == 3 and dived, "二人は走って、バスタブの中へ飛び込む（%s・%s）" % [str(game.actors[0].global_position), str(tub.global_position)])
-	check(game.actors[0].body_pose == "duck" and (game.actors[0].vis.position.y < -0.3 if painted else game.actors[0].vis.position.y > 0.0) and game.actors[0].vis.scale.x < 0.95 and game.actors[0].collision_layer == 0, "バスタブの中の底に立って、身を縮める（大岩に当たらない。%.2f m 上げて、%.2f 倍）" % [game.actors[0].vis.position.y, game.actors[0].vis.scale.x])
+	check(beats.scene == 3 and dived, "二人は走って、穴（バスタブの中・板の後ろ）へ飛び込む（%s・%s）" % [str(game.actors[0].global_position), str(tub.global_position)])
+	if painted:
+		check(game.actors[0].body_pose == "duck" and str(game.actors[0].vis.current) == "crouch_idle" and absf(game.actors[0].vis.position.y) < 0.01 and game.actors[0].vis.scale.is_equal_approx(Vector3.ONE), "板の後ろで、床に立ったまま、しゃがむ（沈まない・縮まない）")
+		check(tub.global_basis.y.y > 0.99, "飛び込んでも、板は立っている")
+	else: check(game.actors[0].body_pose == "duck" and game.actors[0].vis.position.y > 0.0 and game.actors[0].vis.scale.x < 0.95 and game.actors[0].collision_layer == 0, "バスタブの中の底に立って、身を縮める（大岩に当たらない。%.2f m 上げて、%.2f 倍）" % [game.actors[0].vis.position.y, game.actors[0].vis.scale.x])
 	await shot("pit_ducked")
 	await frames(30)
 	check(not beats.lit[3] and beats._top_reason(3).contains("転がる物"), "まだ大岩が通っていない（理由：%s）" % beats._top_reason(3))
@@ -257,7 +265,7 @@ func run() -> void:
 	# 大岩を、穴のすぐ横に転がす
 	var by: Vector3 = run_dir.cross(Vector3.UP).normalized()
 	var mid4: Vector3 = (game.actors[0].global_position + game.actors[1].global_position) * 0.5
-	rock.launch(Vector3(mid4.x, 0.7, mid4.z) - run_dir * 3.5 + by * 1.4, run_dir * 3.4, run_dir.cross(Vector3.DOWN) * 4.5)
+	rock.launch(Vector3(mid4.x, 0.7, mid4.z) - run_dir * 3.5 + by * (1.95 if painted else 1.4), run_dir * 3.4, run_dir.cross(Vector3.DOWN) * 4.5)
 	for i in 180:
 		if beats.lit[3]:
 			break

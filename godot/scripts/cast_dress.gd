@@ -28,6 +28,12 @@ var _h := Vector3.ONE            # 飾りから見た物の外形の半分
 var _rng := RandomNumberGenerator.new()
 var _mats := {}
 
+const PitBoard := preload("res://scripts/pit_board.gd")
+const PIT_FRONT := preload("res://assets/production/pit/pit_front.png")
+const PIT_BACK := preload("res://assets/production/pit/pit_back.png")
+const PIT_LEG := 0.34            # 穴の板のつっかえ棒が、後ろへ出る長さ（m）
+var _brace: CollisionShape3D     # つっかえ棒の当たり（板の物に直接付ける。立っている間だけ）
+var _com_before: Array = []       # 板の重心（おもりを付ける前）
 const PAPER := Color(0.78, 0.62, 0.42)     # 段ボール
 const INK := Color(0.12, 0.1, 0.1)
 
@@ -389,9 +395,12 @@ func _street() -> void:
 			_put(_window(Vector2(u * 0.4, u * 0.5)), _front(0.4 * s, -0.15))
 
 
-# 穴：上の面に、黒い穴を描く（入れ物なら底が真っ暗になって深く見える。平たい板なら、絵に描いた穴）
+# 穴：入れ物なら、上の面に黒い穴を描く（底が真っ暗になって深く見える）。板なら、立てて使う切り出しにする
 func _pit() -> void:
-	# 物の向きでなく、世界の上向きで「上の面」を探す（段ボール板を寝かせて床に置いても、上の面に穴を描く）
+	if PitBoard.is_board(prop):
+		_pit_board()
+		return
+	# 物の向きでなく、世界の上向きで「上の面」を探す
 	var up := _up_here()
 	_up0 = up
 	var ext := absf(up.x) * _h.x + absf(up.y) * _h.y + absf(up.z) * _h.z
@@ -408,6 +417,83 @@ func _pit() -> void:
 		sizes = [_h.x, _h.y]
 	var r := minf(float(sizes[0]), float(sizes[1])) * 1.8
 	_decal(_tex("hole"), Vector2(r, r), hit)
+
+
+# 板の穴（舞台の「切り出し」。pit_board.gd）：表に、地面と穴の絵。両わきへ、石の形に切った紙がはみ出す。
+# 立っている間は、裏に木のつっかえ棒とおもり（人形立てとシズ）が付いて、ひとりで立つ。寝かせると、たたまれて無くなる
+func _pit_board() -> void:
+	var up := _up_here()
+	_up0 = up
+	var n: Vector3 = (transform.basis.inverse() * PitBoard.normal_local(prop, face)).normalized()
+	var standing := absf(up.dot(n)) < 0.7
+	# 絵の上の向き：立っていれば、いまの上。寝ていれば、短いほうの辺
+	var axes: Array = [Vector3.RIGHT, Vector3.UP, Vector3.BACK].filter(func(a: Vector3) -> bool: return absf(a.dot(n)) < 0.5)
+	var tall_axis: Vector3 = axes[0] if absf(axes[0].dot(_h)) <= absf(axes[1].dot(_h)) else axes[1]
+	if standing:
+		tall_axis = axes[0] if absf(axes[0].dot(up)) > absf(axes[1].dot(up)) else axes[1]
+		if tall_axis.dot(up) < 0.0:
+			tall_axis = -tall_axis
+	var across := tall_axis.cross(n)
+	var hw := absf(across.dot(_h))
+	var hv := absf(tall_axis.dot(_h))
+	var thin := absf(n.dot(_h))
+	var frame := Node3D.new()
+	frame.transform = Transform3D(Basis(across, tall_axis, n), _c - tall_axis * hv)      # 原点は板の下のまん中、+z が表
+	add_child(frame)
+	var size := Vector2(hw * 2.0 * PitBoard.WIDE, hv * 2.0 * 1.16)
+	for back: bool in [false, true]:
+		var sheet := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = size
+		sheet.mesh = quad
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = PIT_BACK if back else PIT_FRONT
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.5
+		m.roughness = 0.95
+		if back:
+			m.uv1_scale = Vector3(-1, 1, 1)       # 表と同じ形になるよう、左右を返す
+		sheet.material_override = m
+		sheet.position = Vector3(0, size.y * 0.5, thin + (0.004 if back else 0.009))
+		sheet.rotation.y = PI if back else 0.0
+		frame.add_child(sheet)
+	if not standing:
+		return
+	var wood := Color(0.74, 0.57, 0.36)
+	for s: float in [-1.0, 1.0]:
+		var x := hw * 0.62 * s
+		var foot := PIT_LEG
+		for part: Array in [
+			[Vector3(0.035, hv * 1.5, 0.022), Vector3(x, hv * 0.75, -thin - 0.011), 0.0],
+			[Vector3(0.035, 0.022, foot), Vector3(x, 0.011, -thin - foot * 0.5), 0.0],
+			[Vector3(0.03, 0.02, Vector2(hv * 1.25, foot * 0.92).length()), Vector3(x, hv * 0.63, -thin - foot * 0.46), -atan2(hv * 1.25, foot * 0.92)]]:
+			var stick := _mesh(_box(part[0]), wood, part[1], Vector3(part[2], 0, 0))
+			frame.add_child(stick)
+		var bag := _mesh(_sphere(0.075), Color(0.24, 0.25, 0.28), Vector3(x, 0.05, -thin - foot + 0.06))
+		bag.scale = Vector3(1.25, 0.62, 0.95)
+		frame.add_child(bag)
+	# つっかえ棒の当たり：これで、ひとりで立つ
+	_brace = CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(hw * 1.5, 0.02, PIT_LEG)
+	_brace.shape = box
+	_brace.transform = transform * frame.transform * Transform3D(Basis(), Vector3(0, 0.011, -thin - PIT_LEG * 0.5))
+	prop.add_child(_brace)
+	# おもり：重心が、うしろの下へ寄る（人が触れたくらいでは倒れない。大岩がぶつかると、押されてずれる）
+	_com_before = [prop.center_of_mass_mode, prop.center_of_mass]
+	prop.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	prop.center_of_mass = transform * (frame.transform * Vector3(0, hv * 0.3, -thin - PIT_LEG * 0.4))
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_brace):
+		_brace.queue_free()
+		if is_instance_valid(prop):
+			if int(_com_before[0]) == RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM:
+				prop.center_of_mass = _com_before[1]
+			else:
+				prop.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_AUTO
+	_brace = null
 
 
 # ---- それっぽさの段のある役（2 = ひと手間、3 = 本気） ----

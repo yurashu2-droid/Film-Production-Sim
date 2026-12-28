@@ -241,6 +241,8 @@ script_case rig-sample 180 'SAMPLE_TEST_OK' rig_sample_test.gd --fixed-fps 60
 script_case panel-dolly 120 'PANEL_DOLLY_TEST_OK' panel_dolly_test.gd --fixed-fps 60
 script_case trap-job 150 'TRAP_TEST_OK' trap_job_test.gd --fixed-fps 60
 script_case boulder 170 'BOULDER_TEST_OK' boulder_test.gd --fixed-fps 60
+# 穴の板（立てて、後ろに隠れる）
+script_case pit-board 90 'PIT_BOARD_TEST_OK' pit_board_test.gd --fixed-fps 60
 script_case onlookers 170 'ONLOOKERS_TEST_OK' onlookers_test.gd --fixed-fps 60
 script_case tape-cam 170 'TAPE_CAM_TEST_OK' tape_cam_test.gd --fixed-fps 60
 script_case candy-glass 120 'GLASS_TEST_OK' candy_glass_test.gd --fixed-fps 60

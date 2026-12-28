@@ -50,6 +50,7 @@ const NEED_TRACK := 0.8           # 動くカメラ（track）：歩く二人を
 const TRACK_SPEED := 0.2          # これより遅いカメラは、動いていないとみる（m/秒）
 const TRACK_JUMP := 0.12          # 1コマにこれより大きく動いたら、カメラの切り替え（数えない）
 const DROP_M := 1.0               # 上から落ちる（drop）：場面の間に、物がこれだけ下がったら「落ちた」
+const PitBoard := preload("res://scripts/pit_board.gd")
 const NEED_PIT := 0.4             # 穴（pit）：穴の中の二人のそばを、転がる物が通っている秒数（通るのは一瞬）
 const PIT_PASS := 2.2             # 穴の二人から、この距離までを転がっていけば「上を通った」（m）
 const REACT_SEC := 3.0            # 一瞬の出来事を貼ったカメラで撮ったあと、この秒数のうちに残りの役者を写せば、つながる（_happened）
@@ -1453,7 +1454,7 @@ func _cross_cut(dt: float, chaser: Node3D, shown: bool, clear: bool) -> bool:
 	return float(_halves[0]) >= NEED_HALF and float(_halves[1]) >= NEED_HALF
 
 
-# 穴に飛び込んで、大岩をよける（転がる大岩・予告編の落ち）：二人が穴の役の物の中でしゃがみ、
+# 穴に飛び込んで、大岩をよける（転がる大岩・予告編の落ち）：二人が穴の役の物の中（板なら、立てた板の後ろ。pit_board.gd）でしゃがみ、
 # そのそばを、転がる物が通る。穴の中なので、顔が隠れていても・小さくてもいい（画面に入っていればいい）
 func _rule_pit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	if present().any(func(a: Node) -> bool: return a.is_flat()):
@@ -1472,8 +1473,16 @@ func _rule_pit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	for a: Node3D in present():
 		if not acts[a.aid]["in"] and not (in_hole or (riding and game.judge.cut_seen(int(a.aid), false))):
 			r.append("%sが画面に入っていない" % a.label)
-		elif a.in_pit() == null:
-			r.append("%sが穴に入っていない（役者を見て F で、③の立ち位置を穴の役の物の中に教える）" % a.label)
+			continue
+		var pit: Node3D = a.in_pit()
+		if pit == null:
+			r.append(_pit_miss(a))
+		elif PitBoard.is_board(pit):
+			# 板の後ろ：絵のある側から撮っているか・頭だけ出しているか
+			if not in_hole and not riding and not PitBoard.faces(pit, flow, game.program_camera().view_cam.global_position):
+				r.append("穴の裏側が映っていた（絵のある側から撮る）")
+			elif a.stand_in != null and a.stand_in.get("vis") != null and not str(a.stand_in.vis.current).contains("crouch"):
+				r.append("%sがしゃがんでいない（頭だけ出す）" % a.label)
 	if crew:
 		r.append("スタッフが映っていた（押す人・引く人は映さない）")
 	var mid: Vector3 = game.actors_mid()
@@ -1496,6 +1505,16 @@ func _rule_pit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	if not passing:
 		r.append(miss)
 	_count(i, r, dt, NEED_PIT)
+
+
+# 穴に入っていない時に、どうすればいいか
+func _pit_miss(a: Node3D) -> String:
+	for p: Node3D in game.props.values():
+		if str(flow.casting.get(p.pid, "")) == "pit" and not p.absent and PitBoard.is_board(p):
+			if not PitBoard.stands(p, flow):
+				return "穴の板が倒れている（立てて、その後ろにしゃがむ）"
+			return "%sが穴の板の後ろにいない（役者を見て F で、③の立ち位置を板の後ろに教える）" % a.label
+	return "%sが穴に入っていない（役者を見て F で、③の立ち位置を穴の役の物の中に教える）" % a.label
 
 
 # ---- 名場面のパロディ用の決まり（ring・cross・hit・scorch・high・wind・orbit・climb・pass） ----

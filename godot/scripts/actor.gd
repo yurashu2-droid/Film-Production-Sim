@@ -37,7 +37,9 @@ var special: Array = []       # 告白で使う固有モーション
 # 骨格に重ねるポーズ（peep_pose.gd の "bow"・"hips"・"wave"・"point"・"cheer"・"duck"。"" ＝無し）。全員の画面へ、記録へも載る
 var body_pose := ""
 const BodyPose := preload("res://scripts/peep_pose.gd")
-# 穴（"pit" の役の物）：飛び込む場面（beat の "dive"）では、穴の物を通り抜けて中へ跳び込む。しゃがむ（"duck"）と、穴の中へ沈む
+# 穴（"pit" の役の物）：飛び込む場面（beat の "dive"）では、穴の物を通り抜けて跳び込む。入れ物（バスタブ・箱）なら、中でしゃがむ（"duck"）と、ふちから頭が出る。
+# 板なら、穴の絵を描いて立てた後ろにしゃがむ（pit_board.gd）
+const PitBoard := preload("res://scripts/pit_board.gd")
 const PIT_SHOW := 0.42        # 穴の中でしゃがんだとき、穴のふちから出る高さ（m）。頭と肩くらい
 const ACTOR_W := 1.0          # 役者の体の幅（m）。穴の口より大きければ、その分だけ縮む
 const DIVE_AT := 1.1          # 印まで、この距離になったら跳び込む
@@ -530,8 +532,8 @@ func _beat_hold(delta: float) -> void:
 			_face(partner.global_position, delta)
 	var pose := str(beat.get("pose", "idle"))
 	set_body_pose(pose if pose in ["bow", "hips", "wave", "point", "cheer", "duck"] else ("wave" if pose == "greet" and not GREET.has(vis.tag) else ""))
-	# 穴の中でしゃがんでいる間は、ほかの物に当たらない（大岩が頭の上を転がっていける）。床には立つ
-	if pose == "duck" and in_pit() != null and _layer_before < 0:
+	# 入れ物の中でしゃがんでいる間は、ほかの物に当たらない（大岩が頭の上を転がっていける）。床には立つ
+	if pose == "duck" and _in_tub() != null and _layer_before < 0:
 		_layer_before = collision_layer
 		collision_layer = 0
 	match pose:
@@ -556,6 +558,9 @@ func _beat_hold(delta: float) -> void:
 			if _spec_t <= 0.0:
 				_spec_t = vis.length("jump") + 0.15
 				vis.play("jump", 0.12, true)
+		"duck":
+			# 板の後ろでは、しゃがむ（入れ物の中では、体を下げて頭だけ出す。_sink）
+			vis.play("crouch_idle" if _in_tub() == null and in_pit() != null and vis.has("crouch_idle") else "idle", 0.12)
 		_:
 			vis.play("idle")
 
@@ -577,7 +582,7 @@ func apply_state(s: Array, immediate: bool = false) -> void:
 		_net = s
 
 
-# いま入っている穴の物（"pit" の役。足もとが、その物の外形の内側）。無ければ null
+# いま入っている穴の物（"pit" の役。入れ物なら足もとが外形の内側、板なら立てた板の後ろ）。無ければ null
 func in_pit() -> Node3D:
 	var flow: Node = game.production if game != null else null
 	if flow == null:
@@ -588,6 +593,10 @@ func in_pit() -> Node3D:
 		var p: Node3D = game.props.get(pid)
 		if p == null or p.absent:
 			continue
+		if PitBoard.is_board(p):
+			if PitBoard.behind(p, flow, global_position):
+				return p
+			continue
 		var box := pit_box(p)
 		var at := global_position
 		if at.x > box.position.x - 0.15 and at.x < box.end.x + 0.15 and at.z > box.position.z - 0.15 and at.z < box.end.z + 0.15 and at.y > box.position.y - 0.6 and at.y < box.end.y + 0.6:
@@ -595,7 +604,13 @@ func in_pit() -> Node3D:
 	return null
 
 
-# 穴の物の、世界の向きでの外形（寝かせた板・傾いた箱でも、上から見た広さと、ふちの高さが分かる）
+# いま中に入っている、入れ物の穴（板の後ろは入らない）
+func _in_tub() -> Node3D:
+	var p := in_pit()
+	return p if p != null and not PitBoard.is_board(p) else null
+
+
+# 穴の物の、世界の向きでの外形（傾いた箱でも、上から見た広さと、ふちの高さが分かる）
 static func pit_box(p: Node3D) -> AABB:
 	var b: Basis = p.global_basis
 	var h: Vector3 = p.half
@@ -611,9 +626,9 @@ func is_flat() -> bool:
 	return body_pose == "flat"
 
 
-# 転がってくる大岩に追いつかれたら、ぺちゃんこになる（ホスト）。穴の中でしゃがんでいれば、上を通っていくだけ
+# 転がってくる大岩に追いつかれたら、ぺちゃんこになる（ホスト）。入れ物の穴の中でしゃがんでいれば、上を通っていくだけ
 func _rolled_over() -> bool:
-	if st == St.STANDBY or (body_pose == "duck" and in_pit() != null):
+	if st == St.STANDBY or (body_pose == "duck" and _in_tub() != null):
 		return false
 	var me := global_position
 	for p: Node3D in game.props.values():
@@ -690,9 +705,7 @@ func _leave_pit() -> void:
 		_layer_before = -1
 
 
-# 穴の中でしゃがむと、見た目を沈める（全員の画面。しゃがむかどうかは body_pose で届く。見返しも同じ）
-# 穴の中でしゃがむと、頭と肩だけが穴のふちから出る高さへ、見た目を下げる（全員の画面。しゃがむかどうかは body_pose で届く。見返しも同じ）。
-# 入れ物（バスタブ・箱）なら、ふちから頭が出る。平たい物（絵に描いた穴）なら、床の下へ沈んで頭だけ出る（アニメの「持ち運べる穴」）
+# 入れ物（バスタブ・箱）の中でしゃがむと、頭と肩だけがふちから出る高さへ、見た目を下げる（全員の画面。しゃがむかどうかは body_pose で届く。見返しも同じ）
 func _sink(delta: float) -> void:
 	if vis == null:
 		return
@@ -703,7 +716,7 @@ func _sink(delta: float) -> void:
 		return
 	var want := 0.0
 	var size := 1.0
-	var pit: Node3D = in_pit() if body_pose == "duck" else null
+	var pit: Node3D = _in_tub() if body_pose == "duck" else null
 	if pit != null:
 		size = _pit_fit(pit)
 		var box := pit_box(pit)
