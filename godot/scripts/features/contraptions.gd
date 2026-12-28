@@ -78,6 +78,7 @@ const FAN_SEC := 12.0                                # ケーブルの合図で�
 const WIND_REACH := 7.5                              # 風の届く距離
 const WIND_CONE := 0.5                               # 風の広がり（ラジアン。正面からこの角度の内側）
 const FAN_PUSH := 10.0                               # 風が軽い物（4kg まで）を押す力
+const FAN_SAIL := 6.0                                # 面の広い物ほど、強く押される（段ボールの街は、すべって飛んでいく）
 const WIND_STEP := 5.0                               # 目覚まし時計：F 1回で巻ける秒数
 const WIND_MAX := 60.0                               # 目覚まし時計：巻ける上限（針が1周）
 const WHEEL_AT := Vector3(0, 0.12, 0)                # 滑車の車の中心（物から見た位置）。ロープはここを通る
@@ -1405,7 +1406,8 @@ func _host_tick(delta: float) -> void:
 				continue
 			if in_wind(f, q.center_global()):
 				var reach: float = (q.center_global() - fan_hub(f)).dot(dir)
-				(q as RigidBody3D).apply_central_force(dir * FAN_PUSH * clampf(1.0 - reach / WIND_REACH, 0.15, 1.0))
+				var sail: float = maxf(1.0, maxf(q.half.x, q.half.z) * q.half.y * 4.0 * FAN_SAIL)
+				(q as RigidBody3D).apply_central_force(dir * FAN_PUSH * sail * clampf(1.0 - reach / WIND_REACH, 0.15, 1.0))
 				q.sleeping = false
 	# 目覚まし時計：針が上に戻ったら鳴る
 	for pid: int in timers.keys():

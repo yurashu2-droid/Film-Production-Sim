@@ -813,7 +813,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_clock += delta
 	# カット割りの依頼：場面が撮れたら、少し回してからカット（最後の場面は、テイクの終わり＝main.gd の自動カット）
-	if _hold_in > 0.0 and game.state == game.S.TAKE and not holding:
+	# 立ち会いの依頼主の注文が残っている間は、待つ（features/live_orders.gd。1 なら、いつでもカットできる）
+	if _hold_in > 0.0 and game.state == game.S.TAKE and not holding and not _asked():
 		_hold_in -= delta
 		if _hold_in <= 0.0:
 			_start_hold(scene + 1)
@@ -826,6 +827,11 @@ func _physics_process(delta: float) -> void:
 	var S: Dictionary = game.S
 	if (scene >= 0 or rehearsal) and not _playback and (not active() or flow.phase != 4 or game.state not in [S.PREP, S.TAKE]):
 		host_reset()
+
+
+func _asked() -> bool:
+	var orders: Node = game.hooks.feature("live_orders") if game.get("hooks") != null else null
+	return orders != null and orders.pending()
 
 
 # ---- 通信 ----
