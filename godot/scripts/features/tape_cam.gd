@@ -29,6 +29,7 @@ const TILT := 0.24                 # ゆるんだ時の傾き（約14度）
 const SWING_SEC := 1.6             # 　〃　揺れが収まるまで
 const FALL_SEC := 2.5              # 落ちたカメラが、撮り方として数えられる間（秒）
 const OUT_MAX := 1.2               # 見た目のふくらみ・役の飾り（おばけの布など）の外へ、レンズを出す長さの上限（m）
+const SELF_LAYER := 1 << 12        # 本人の視点だけに映さない層（player.gd と同じ番号）
 const LEAVE := 2.0                 # のぞいている人から、カメラがこれだけ遠ざかったら、手が離れる（届く長さに足す。m）
 
 var game: Node
@@ -42,6 +43,7 @@ var _speed := {}                   # ホスト：カメラの物のID → 直前
 var _hurt := {}                    # ホスト：カメラの物のID → 最後にゆるんだ時刻
 var _fell_at := {}                 # ホスト：カメラの物のID → ぶつかって落ちた時刻
 var _swing := {}                   # カメラの物のID → ゆるんでからの秒
+var _veiled := {}                  # カメラの物のID → true。自分の背中に貼ってあって、自分の視点から外してある
 var _was_held := {}
 var _start: Array = []             # ホスト：テイクを始める前の貼り方
 var _trial: Array = []             # ホスト：試し運転を始める前の貼り方
@@ -563,6 +565,10 @@ func _detach(cam: RigidBody3D) -> void:
 	_swing.erase(pid)
 	_speed.erase(pid)
 	_out.erase(pid)
+	if _veiled.erase(pid):
+		for skin: GeometryInstance3D in cam.find_children("*", "GeometryInstance3D", true, false):
+			if skin.layers == SELF_LAYER:
+				skin.layers = 1
 	for table: Dictionary in [_bits, _lump]:
 		if table.has(pid):
 			if is_instance_valid(table[pid]):
@@ -578,6 +584,7 @@ func _process(delta: float) -> void:
 		var base: Variant = _base(row)
 		if cam == null or base == null:
 			continue
+		_veil(cam, row)
 		var local: Transform3D = row[2]
 		if str(row[4]) == "back":
 			local.origin *= _girth(row)          # つぶされて平たく広がった時に、カメラが体の中へ入らない
@@ -600,6 +607,22 @@ func _process(delta: float) -> void:
 		cam.global_transform = x
 		cam.reset_physics_interpolation()
 		cam.show_lens()
+
+
+# 背中に貼ったカメラを、貼られた本人の視点から外す（自分の体と同じ。player.gd の _apply_self_layer）。
+# 止まっている間は、体は最後に歩いた向きのままなので、振り向くと、背中のテープが目の前をふさいでいた。顔の前の棒は、見えるのが面白いので残す
+func _veil(cam: RigidBody3D, row: Array) -> void:
+	var body := _who(row)
+	var on: bool = str(row[4]) == "back" and body != null and body == game.local_player() and bool(body.first_person)
+	if on == _veiled.has(cam.pid):
+		return
+	if on:
+		_veiled[cam.pid] = true
+	else:
+		_veiled.erase(cam.pid)
+	for skin: GeometryInstance3D in cam.find_children("*", "GeometryInstance3D", true, false):
+		if skin.layers == (1 if on else SELF_LAYER):
+			skin.layers = SELF_LAYER if on else 1
 
 
 # 見た目が当たり判定より外へふくらんだ物（アヒルの胸）や、役の飾り（cast_dress.gd。おばけの布）の中に、レンズが入る時は、外へ出す長さ（m）。

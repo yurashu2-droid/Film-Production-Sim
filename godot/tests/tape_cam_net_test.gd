@@ -30,6 +30,11 @@ func view() -> Dictionary:
 	return {"phase": game.production.phase, "names": names, "wear": wear, "bare": tape().bare.size(), "tripod": cam(0).tripod}
 
 
+# ふつうの層に描かれている部品の数
+func shown(film: Node3D) -> int:
+	return film.find_children("*", "GeometryInstance3D", true, false).filter(func(m: Node) -> bool: return m.layers == 1).size()
+
+
 # 貼った相手から見た、レンズの場所と向き。両方の画面で同じになるはず
 func from_rock() -> Transform3D:
 	return rock().global_transform.orthonormalized().affine_inverse() * cam(0).view_cam.global_transform.orthonormalized()
@@ -98,7 +103,7 @@ func host_action(action: String, _arg: Variant, who: int) -> Dictionary:
 			game.select_program_camera(cam(1).pid)
 			game.h_take()
 			await until(func() -> bool: return game.state == game.S.TAKE, 6.0)
-			return {"way": on}
+			return {"way": on, "shown": shown(cam(1))}
 		"premiere":
 			await wait(1.5)
 			game._cut()
@@ -171,6 +176,13 @@ func client_run() -> void:
 	# 試写会：背中のカメラは、撮った時の自分（人形）に付いて行く。客席にいる自分にではない
 	reply = await request("movie")
 	check(str(reply["way"]) == "back", "the camera is on the participant's back (%s)" % str(reply["way"]))
+	# 止まって振り向くと、体は前の向きのまま。自分の背中のカメラとテープが、目の前をふさがない
+	me.set_first_person(true)
+	await frames(3)
+	check(int(reply["shown"]) > 0 and shown(cam(1)) == 0, "only the wearer does not see the camera on their own back (%d, %d)" % [int(reply["shown"]), shown(cam(1))])
+	me.set_first_person(false)
+	await frames(3)
+	check(shown(cam(1)) == int(reply["shown"]), "from behind, the wearer sees it again (%d)" % shown(cam(1)))
 	reply = await request("premiere")
 	var seat: float = cam(1).view_cam.global_position.distance_to(me.global_position)
 	check(await until(func() -> bool: return cam(1).view_cam.global_position.distance_to(reply["lens"]) < 0.3, WAIT), "the premiere films from the same place on both screens (%.2f m)" % cam(1).view_cam.global_position.distance_to(reply["lens"]))
