@@ -236,6 +236,20 @@ func run() -> void:
 	# ---- 4カット目の用意：看板 → ポーズ ----
 	check(guide.step == "sign_paint" and str(guide.said).contains("看板"), "最後は看板（%s）" % guide.step)
 	check(of_kind("spray_paint").any(func(c: Node) -> bool: return flat(guide.target(), c.global_position) < 0.1), "目当ては、スプレー缶")
+	# 目当ての四方のどこに立っても、講師は手元と目線をふさがない。像に重なったら、像のほうが消える
+	var stood: Vector3 = me.global_position
+	var ink: ShaderMaterial = guide._mats[0]
+	for way: Vector3 in [Vector3(1.1, 0, 0.5), Vector3(-1, 0, 0.2), Vector3(0.1, 0, 1), Vector3(0, 0, -1)]:
+		var goal: Vector3 = guide.target()
+		me.global_position = Vector3(goal.x, 0.05, goal.z) + way
+		await frames(150)
+		var gap := flat(me.global_position, guide.teacher.global_position)
+		check(gap >= 1.4 and float(ink.get_shader_parameter("strength")) > 0.3, "目当ての手元にいても、講師は離れて見えている（%.2fm 濃さ %.2f）" % [gap, float(ink.get_shader_parameter("strength"))])
+	me.global_position = guide.teacher.global_position + Vector3(0.3, 0.05, 0)
+	await frames(2)
+	check(float(ink.get_shader_parameter("strength")) < 0.05, "像の中に立つと、像は見えなくなる（%.2f）" % float(ink.get_shader_parameter("strength")))
+	me.global_position = stood
+	await frames(30)
 	var sheet: Node = of_kind("cardboard")[0]
 	for i in 6:
 		sheet.draw_line(Vector2(80, 80 + i * 60), Vector2(900, 100 + i * 60), Color.BLACK, 22.0)

@@ -29,6 +29,8 @@ const LINE_SEC := 5.5                # 1つのせりふを見せる秒数
 const AGAIN_SEC := 30.0              # 進まないまま、これだけたったら、同じ事をもう一度言う
 const HINT_SEC := 9.0                # 本番中、撮れないままこれだけたったら、足りない事を言う（ホスト）
 const BESIDE := Vector3(1.1, 0.0, 0.5)       # 講師が立つ所（目当ての物・場所から）
+const CLEAR := 1.9                   # 自分の体から、講師がこれだけ離れて立つ（手元をふさがない）
+const GHOST := Vector2(0.9, 1.9)     # 自分と像の距離：これより近ければ見えない・これより遠ければ、ふつうの濃さ
 # 講師のせりふ（何の番か → 言う事）。1つ目の文で「なぜ」か「次に何」、2つ目の文で「どうする」
 const SAY := {
 	"boxes": "三脚は高いので、段ボールを使います。\nひとつ、青い影に置きます",
@@ -140,6 +142,7 @@ var _was_holding := false            # ひとつ前のコマで、フィルム�
 var _ink := -1                       # 看板の板の、書いた回数（増えている間は、まだ書いている）
 var _ink_at := 0
 var _stand := Vector3.INF            # 講師が向かっている所
+var _side := 0                       # 目当ての四方のうち、いま立っている側（_beside）
 var _t := 0.0
 var _field_words := ""
 var _field_focus := Vector3.INF
@@ -548,7 +551,8 @@ func _place(delta: float, focus: Vector3 = Vector3.INF) -> void:
 	# 目当てが無い番（役に入る・本番中など）は、カメラの影のわきに立つ
 	var guides: Node = game.hooks.feature("holo_guides")
 	var base: Vector3 = at if at != Vector3.INF else flow.HOME_SET + (guides.CAM_AT if guides != null else Vector3(0, 0, 5)) + Vector3(0.9, 0.0, 0.6)
-	var stand := Vector3(base.x, 0.0, base.z) + BESIDE
+	var me: Node3D = game.local_player() as Node3D
+	var stand := _beside(Vector3(base.x, 0.0, base.z), at if at != Vector3.INF else flow.HOME_SET, me)
 	if _field_stand != Vector3.INF:
 		stand = _field_stand
 	if _stand == Vector3.INF or stand.distance_to(_stand) > 1.4:
@@ -559,15 +563,51 @@ func _place(delta: float, focus: Vector3 = Vector3.INF) -> void:
 	teacher.global_position = under if lag > 9.0 or not is_inside_tree() else teacher.global_position.lerp(under, 1.0 - exp(-7.0 * delta))
 	var moving := clampf(float(drone.moving) + lag * 0.5, 0.0, 1.0)
 	_vis.set("moving", clampf(lag * 2.5, 0.0, 1.0))      # 像が動いている間は、小石に縄を引かれて揺れながら歩く
+	# 自分が像や目当てのすぐそばにいる間は、像と光を薄くする（書いている字・撮っている所が、青い光で見えなくなっていた）
+	var near := smoothstep(GHOST.x, GHOST.y, _flat(me.global_position, teacher.global_position)) if me != null else 1.0
+	drone.ghost = near
+	drone.soft = smoothstep(0.7, 2.2, _flat(me.global_position, marker.global_position)) if me != null and marker.visible else 1.0
 	for m: ShaderMaterial in _mats:
-		m.set_shader_parameter("strength", _fade_v * (1.0 - 0.55 * moving))
+		m.set_shader_parameter("strength", _fade_v * near * (1.0 - 0.55 * moving))
 		m.set_shader_parameter("flicker", 0.35 + 0.6 * moving)
 	# いつも、自分のほうを向く
-	var me: Node3D = game.local_player() as Node3D
 	if me != null:
 		var d: Vector3 = me.global_position - teacher.global_position
 		if Vector2(d.x, d.z).length() > 0.3:
 			teacher.rotation.y = lerp_angle(teacher.rotation.y, atan2(d.x, d.z), 0.15)
+
+
+# 講師が立つ所：目当ての四方のうち、自分の手元と、目当てへの目線をふさがない側。
+# いまの側で困らない間は、動かない（遊ぶ人ごとに、自分の画面の中だけで決める）
+func _beside(base: Vector3, watch: Vector3, me: Node3D) -> Vector3:
+	if me == null:
+		return base + BESIDE
+	var best := _side
+	var far := -INF
+	for k in 4:
+		var i := (_side + k) % 4
+		var spot := base + BESIDE.rotated(Vector3.UP, PI * 0.5 * i)
+		if _open(spot, watch, me, CLEAR - (0.5 if k == 0 else 0.0)):
+			_side = i
+			return spot
+		if _flat(spot, me.global_position) > far:
+			far = _flat(spot, me.global_position)
+			best = i
+	_side = best
+	return base + BESIDE.rotated(Vector3.UP, PI * 0.5 * best)
+
+
+func _open(spot: Vector3, watch: Vector3, me: Node3D, reach: float) -> bool:
+	var from: Vector3 = me.global_position
+	if _flat(spot, from) < reach:
+		return false
+	var a := Vector2(spot.x - from.x, spot.z - from.z)
+	var b := Vector2(watch.x - from.x, watch.z - from.z)
+	return a.length() > b.length() or b.length() < 0.3 or absf(a.angle_to(b)) > 0.4
+
+
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
 # ドローンが、その場所へ先に飛んで行く（講師の像は、あとからついて来る）

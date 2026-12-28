@@ -46,6 +46,8 @@ void fragment() {
 """
 
 var moving := 0.0                    # 0＝止まっている 〜 1＝飛んでいる（像の乱れに使う）
+var ghost := 1.0                     # 講師を映す光の濃さ（見ている人がすぐそばなら、0 へ）
+var soft := 1.0                      # 目当てを照らす光の濃さ（見ている人が目当ての手元にいる間は、0 へ。床の輪だけ残す）
 var _body: Node3D
 var _rotors: Array[Node3D] = []
 var _throw: MeshInstance3D           # 講師を映す光の筒（真下）
@@ -205,7 +207,7 @@ func _process(delta: float) -> void:
 	var lens: Vector3 = _body.global_transform * PROJECTOR
 	_place_cone(_throw, lens, under() + Vector3(0, 0.02, 0))
 	_throw.visible = visible
-	(_throw.material_override as ShaderMaterial).set_shader_parameter("power", 0.16 * (1.0 - 0.55 * moving))
+	(_throw.material_override as ShaderMaterial).set_shader_parameter("power", 0.16 * ghost * (1.0 - 0.55 * moving))
 	# 目当てを照らす：カメラの目から、光の筒と床の光
 	var want := 1.0 if _aim != Vector3.INF and visible else 0.0
 	_aim_k = lerpf(_aim_k, want, clampf(delta * 7.0, 0.0, 1.0))
@@ -216,9 +218,9 @@ func _process(delta: float) -> void:
 		var from: Vector3 = _body.global_transform * EYE
 		var floor_at := Vector3(_aim.x, 0.03, _aim.z)
 		_place_cone(_spot, from, floor_at)
-		(_spot.material_override as ShaderMaterial).set_shader_parameter("power", 0.62 * _aim_k)
+		(_spot.material_override as ShaderMaterial).set_shader_parameter("power", 0.62 * _aim_k * (0.12 + 0.88 * soft))
 		_pool.global_transform = Transform3D(Basis.IDENTITY, floor_at + Vector3(0, 0.01, 0))
-		(_pool.material_override as ShaderMaterial).set_shader_parameter("power", _aim_k)
+		(_pool.material_override as ShaderMaterial).set_shader_parameter("power", _aim_k * (0.4 + 0.6 * soft))
 
 
 # 光の筒を、細い口（from）から広い口（to）へ渡す
