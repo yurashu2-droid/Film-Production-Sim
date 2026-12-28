@@ -447,10 +447,12 @@ func _input(event: InputEvent) -> void:
 		# 仕組みの、自分のキー（K＝キャラの特技。cast_talent.gd の hook_key）
 		get_viewport().set_input_as_handled()
 		return
-	if event.physical_keycode == Keybinds.code("cast_role") and production.phase in [2, 4] and state == S.PREP:
-		# 見立て：狙っている物（持っている物）の役を、らしい順に切り替える
+	if event.physical_keycode == Keybinds.code("cast_role") and production.phase in [2, 4] and state in [S.PREP, S.TAKE]:
+		# 見立て：狙っている物（持っている物）の役を、らしい順に切り替える（準備中と、場面の合間に）
 		var subject: Node = props.get(me.held) if me.held != 0 else me.target
-		if subject != null and Flow.Cast.castable(subject.kind) and not Flow.Cast.locked(subject.kind):
+		if subject != null and Flow.Cast.castable(subject.kind) and not Flow.Cast.locked(subject.kind) and not can_cast():
+			hud.show_toast("役は、カメラを止めてから", Hud.YELLOW)
+		elif subject != null and Flow.Cast.castable(subject.kind) and not Flow.Cast.locked(subject.kind):
 			h_cast.rpc_id(1, subject.pid, Flow.Cast.cycle(subject.kind, production.story(), production.role_of(subject), production.cast_tags(subject), reads_script()))
 		elif subject != null:
 			hud.show_toast("%s には役を付けられない" % subject.label, Hud.YELLOW)
@@ -591,6 +593,11 @@ func take_held() -> bool:
 	return state == S.TAKE and beats != null and beats.holding
 
 
+# 物に役を付けられる時：準備中と、場面の合間（カメラを止めている間）。役者の役と同じ（features/stand_ins.gd の _may_cast）
+func can_cast() -> bool:
+	return state == S.PREP or take_held()
+
+
 # 場面の列を持つ依頼では、準備中に「足りないこと」を出さない。場面の数も、その依頼の数に合わせる
 func _update_live() -> void:
 	super._update_live()
@@ -636,10 +643,10 @@ func host_burst(box: RigidBody3D) -> void:
 
 # ---- 見立て（配役） ----
 
-# 物に役を付ける。誰でもできる。会社での準備中と、現場の準備中だけ
+# 物に役を付ける。誰でもできる。会社での準備中・現場の準備中・場面の合間（カメラを止めている間）
 @rpc("any_peer","call_local","reliable")
 func h_cast(pid: int, role: String) -> void:
-	if not Net.is_host() or not production or production.phase not in [2,4] or state != S.PREP or replaying:
+	if not Net.is_host() or not production or production.phase not in [2,4] or not can_cast() or replaying:
 		return
 	var me: Node = players.get(Net.sender())
 	var prop: Node = props.get(pid)

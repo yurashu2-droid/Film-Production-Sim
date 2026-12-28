@@ -136,6 +136,29 @@ func run() -> void:
 	roles.hook_key(press_y(), me)
 	await frames(3)
 	check(roles.role_of("player", int(me.peer_id)) == -1 and me.vis.find_child("RoleProps", true, false) == null, "もう一度 Y でやめる（小物も外れる）")
+	# 物の役も、場面の合間（カメラを止めている間）に付けられる。回している間は付けず、知らせる
+	var thing: Node3D = game.props.values().filter(func(p: Node3D) -> bool: return not p.absent and flow.Cast.castable(p.kind) and not flow.Cast.locked(p.kind) and p.kind != "standin" and flow.role_of(p) == "")[0]
+	thing.global_position = me.global_position + Vector3(0.8, 0.2, 0)
+	var part_role: String = str(flow.Cast.roles_for(flow.story())[0])
+	var state_was: int = game.state
+	var hold_was: bool = game.beats.holding
+	game.state = game.S.TAKE
+	game.beats.holding = false
+	game.h_cast(thing.pid, part_role)
+	var while_rolling: String = str(flow.role_of(thing))
+	me.target = thing
+	game._input(press_y())
+	var told := str(game.hud.toast_label.text) if game.hud.get("toast_label") != null else ""
+	game.beats.holding = true
+	game.h_cast(thing.pid, part_role)
+	var while_held: String = str(flow.role_of(thing))
+	game.h_cast(thing.pid, "")
+	game.state = state_was
+	game.beats.holding = hold_was
+	me.target = null
+	check(while_rolling == "", "回している間は、物に役を付けない")
+	check("止めてから" in told, "回している間に Y を押すと、いつなら付けられるかを知らせる（%s）" % told)
+	check(while_held == part_role, "場面の合間なら、物に役を付けられる（%s → %s）" % [thing.kind, while_held])
 	# 帰社すると、みんな役から抜ける
 	me.target = null
 	roles.hook_key(press_y(), me)

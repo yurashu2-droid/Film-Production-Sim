@@ -1335,7 +1335,7 @@ func _on_desk() -> bool:
 func _sync_cast(production: Node, phase: int) -> void:
 	var legacy: Node = game.hud
 	var me: Node = game.local_player()
-	if me == null or phase not in [2, 4] or game.state != game.S.PREP or me.operating != 0:
+	if me == null or phase not in [2, 4] or not game.can_cast() or me.operating != 0:
 		return
 	var subject: Node = game.props.get(me.held) if me.held != 0 else me.target
 	if subject == null or not Cast.castable(subject.kind) or legacy.target_label.text == "":
