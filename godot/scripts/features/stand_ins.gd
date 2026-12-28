@@ -268,6 +268,15 @@ func _process(_delta: float) -> void:
 
 # ---- 自分の操作：Y ----
 
+# Y で次に入る役。ほかの人が入っている役は、とばす：先に入った人を、あとから押した人が追い出さない
+# （自分とパネルは、入れ替えてよい）。先が無ければ -1（やめる）。全部、人でうまっている時だけ、A と代わる
+func _next_role(now: int, who: int) -> int:
+	for i in range(now + 1, mini(holders.size(), _cast_n())):
+		if str(holders[i][0]) != "player" or int(holders[i][1]) == who:
+			return i
+	return -1 if now >= 0 else 0
+
+
 func hook_key(event: InputEvent, me: Node) -> bool:
 	if not Keybinds.pressed(event, "cast_role"):
 		return false
@@ -275,18 +284,17 @@ func hook_key(event: InputEvent, me: Node) -> bool:
 		return false
 	var subject: Node = game.props.get(me.held) if me.held != 0 else me.target
 	if subject == null:
-		# 自分：入っていない → A → B → やめる
-		var now: int = role_of("player", int(me.peer_id))
-		h_cast_actor.rpc_id(1, "player", int(me.peer_id), now + 1 if now < _cast_n() - 1 else -1)
+		# 自分：入っていない → 空いている役（A → B）→ やめる
+		h_cast_actor.rpc_id(1, "player", int(me.peer_id), _next_role(role_of("player", int(me.peer_id)), int(me.peer_id)))
 		return true
 	if subject.kind == "standin":
 		var now: int = role_of("prop", int(subject.pid))
-		if now == _cast_n() - 1:
+		if now >= 0 and _next_role(now, int(me.peer_id)) < 0:
 			# B のあとは、役者の役をやめて、物の役の見立て（城・怪獣など）へ。この Y は見立てにも回す
 			h_cast_actor.rpc_id(1, "prop", int(subject.pid), -1)
 			return false
 		if now >= 0 or str(game.production.role_of(subject)) == "":
-			h_cast_actor.rpc_id(1, "prop", int(subject.pid), now + 1)
+			h_cast_actor.rpc_id(1, "prop", int(subject.pid), _next_role(now, int(me.peer_id)))
 			return true
 	return false
 
@@ -301,7 +309,8 @@ func hook_hud(me: Node, _label: String, _keys: String) -> Dictionary:
 		return {}
 	if me.held == 0 and me.target == null:
 		var now: int = role_of("player", int(me.peer_id))
-		return {"keys": "Y %s" % ("役をやめる" if now >= _cast_n() - 1 else "%sの役に入る" % _title(now + 1))}
+		var to := _next_role(now, int(me.peer_id))
+		return {"keys": "Y %s" % ("役をやめる" if to < 0 else "%sの役に入る" % _title(to))}
 	var subject: Node = game.props.get(me.held) if me.held != 0 else me.target
 	if subject != null and subject.kind == "standin":
 		var now: int = role_of("prop", int(subject.pid))

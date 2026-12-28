@@ -2,6 +2,7 @@ extends "res://tests/pair_net_base.gd"
 # 役の衣装（features/stand_ins.gd・role_wear.gd）の二人通信：
 #   ・参加者が役に入ると、どちらの画面でも、その人が同じ衣装を着る
 #   ・等身大パネルの役も同じ。役から抜けると、どちらの画面でも脱ぐ
+#   ・先に役 A に入った人がいるとき、もう一人が Y を押すと、空いている B に入る（A の人を追い出さない）
 #   ・途中から入り直した人の画面でも、いまの役の衣装を着ている
 #   godot --headless --path godot res://tests/role_wear_net_test.tscn -- --role-wear-net-test-host   （参加者は -client）
 
@@ -36,6 +37,9 @@ func host_action(action: String, arg: Variant, who: int) -> Dictionary:
 			game.h_accept_job(int(arg))
 			await wait(0.5)
 			flow.phase = 4
+		"host_in":
+			roles().h_cast_actor("player", 1, int(arg))
+			await wait(0.2)
 		"panel":
 			roles().h_cast_actor("player", 1, -1)
 			var table: Array = roles().holders.duplicate(true)
@@ -60,6 +64,18 @@ func client_run() -> void:
 	roles().h_cast_actor.rpc_id(1, "player", int(me.peer_id), -1)
 	check(await until(func() -> bool: return roles().role_of("player", int(me.peer_id)) == -1 and me.vis.find_child("RoleProps", true, false) == null), "役から抜けると脱ぐ")
 	await sees((await request("look"))["view"], ["job", "wear"], "ホストの画面でも、脱いでいる")
+	# ---- 先に入った人を、追い出さない ----
+	await request("host_in", 0)
+	check(await until(func() -> bool: return roles().role_of("player", 1) == 0), "ホストが、先に役 A に入る")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_Y
+	key.pressed = true
+	me.target = null
+	roles().hook_key(key, me)
+	check(await until(func() -> bool: return roles().role_of("player", int(me.peer_id)) == 1), "あとから Y を押した人は、空いている役 B に入る")
+	check(roles().role_of("player", 1) == 0, "先に入っていた人は、役 A のまま")
+	roles().h_cast_actor.rpc_id(1, "player", int(me.peer_id), -1)
+	await request("panel")
 	# ---- 途中から入り直す ----
 	await rejoin()
 	var reply: Dictionary = await request("look")
