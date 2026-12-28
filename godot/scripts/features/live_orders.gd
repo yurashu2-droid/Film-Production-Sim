@@ -11,6 +11,8 @@ const CastVisual := preload("res://scripts/cast_visual.gd")
 const Briefs := preload("res://scripts/production_briefs.gd")
 const Cast := preload("res://scripts/production_cast.gd")
 const UI := preload("res://scripts/ui/ui_theme.gd")
+const PoseAim := preload("res://scripts/pose_aim.gd")
+const TeacherVisual := preload("res://scripts/buzzyama_visual.gd")      # 講師バズ山（第2章の依頼主）は、体の作りが別
 
 # job＝係（act 役者 / cam カメラ / hand 道具）、say＝言い方（rough は、いばった依頼主）、again＝待ちきれない時
 const CALLS := {
@@ -66,6 +68,10 @@ var _rng := RandomNumberGenerator.new()
 var guest: Node3D                           # 立ち会いの依頼主（いなければ null）
 var _vis: Node3D
 var _horn: Node3D
+var _grip: MeshInstance3D                   # メガホンの柄（手から口元まで。腕の短い依頼主でも届く）
+var _arm: SkeletonModifier3D
+var _arm_len := 0.0
+var _raise := 0.0                           # メガホンを構えている度合い
 var _goal := Vector3.INF
 var _watch := Vector3.INF
 var _leaving := false
@@ -557,12 +563,32 @@ func _build(tag: String) -> void:
 	guest = Node3D.new()
 	guest.name = "Guest"
 	add_child(guest)
-	_vis = CastVisual.new()
+	_vis = TeacherVisual.new() if tag == "BZ" else CastVisual.new()
 	guest.add_child(_vis)
 	_vis.setup(tag)
 	_vis.play("idle", 0.0, true)
 	_horn = _megaphone()
 	guest.add_child(_horn)
+	_grip = MeshInstance3D.new()
+	var rod := CylinderMesh.new()
+	rod.top_radius = 0.02
+	rod.bottom_radius = 0.02
+	rod.height = 1.0
+	rod.radial_segments = 10
+	_grip.mesh = rod
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("3a3230")
+	dark.roughness = 0.8
+	_grip.material_override = dark
+	guest.add_child(_grip)
+	_arm = null
+	if _vis.skel != null and _vis.skel.find_bone("HAND.R") >= 0:
+		_arm = PoseAim.new()
+		_arm.weight = 0.0
+		_vis.skel.add_child(_arm)
+		var at := func(bone: String) -> Vector3: return _vis.skel.get_bone_global_rest(_vis.skel.find_bone(bone)).origin
+		_arm_len = (at.call("HAND.R") as Vector3).distance_to(at.call("FOREARM.R")) + (at.call("FOREARM.R") as Vector3).distance_to(at.call("UPPER_ARM.R"))
+	_raise = 0.0
 	_hop_t = -1.0
 
 
@@ -596,6 +622,8 @@ func _drop() -> void:
 	guest = null
 	_vis = null
 	_horn = null
+	_grip = null
+	_arm = null
 
 
 func _shout(_strength: float) -> void:
@@ -622,12 +650,16 @@ func _process(delta: float) -> void:
 		guest.global_position += Vector3(step.x, clampf(to.y, -delta, delta), step.y)
 		guest.rotation.y = lerp_angle(guest.rotation.y, atan2(flat.x, flat.y), minf(1.0, delta * 12.0))
 		_vis.play("run" if speed > 2.0 else "walk")
+		if "moving" in _vis:
+			_vis.moving = 1.0
 	elif _leaving:
 		_drop()
 		return
 	else:
 		_face(minf(1.0, delta * 8.0))
 		_vis.play("onehand_idle")
+		if "moving" in _vis:
+			_vis.moving = 0.0
 	# 叫ぶ：縮む → 伸び上がって跳ぶ → 着いて、つぶれて戻る
 	var tall := 1.0
 	var up := 0.0
@@ -649,13 +681,40 @@ func _process(delta: float) -> void:
 			_hop_t = -1.0
 	_vis.scale = Vector3(1.0 / sqrt(tall), tall, 1.0 / sqrt(tall))
 	_vis.position.y = up
-	if _horn != null and _vis.skel != null:
-		# 口の前に構える（右手から、口のほうへ）
-		var hand: Vector3 = guest.global_transform.affine_inverse() * (_vis.grip_pos(true) as Vector3)
-		var face: Vector3 = guest.global_transform.affine_inverse() * (_vis.head_pos() as Vector3)
-		_horn.position = Vector3(lerpf(hand.x, 0.0, 0.35), lerpf(hand.y, face.y, 0.35), maxf(hand.z, face.z) + 0.16)
-		_horn.rotation.x = -0.12
-		_horn.scale = Vector3.ONE * mouth
+	_hold_horn(delta, mouth)
+
+
+# 注文が残っている間は、口元に構えて叫ぶ。無い時は、腰の横に下げている
+func _hold_horn(delta: float, mouth: float) -> void:
+	if _horn == null or _vis.skel == null:
+		return
+	var up := _goal != Vector3.INF and not _leaving and not _slips.is_empty()
+	_raise = move_toward(_raise, 1.0 if up else 0.0, delta * (9.0 if up else 3.0))
+	var k := _raise * _raise * (3.0 - 2.0 * _raise)
+	var skel: Skeleton3D = _vis.skel
+	var into: Transform3D = guest.global_transform.affine_inverse() * skel.global_transform
+	var hand: Vector3 = into * skel.get_bone_global_pose(skel.find_bone("HAND.R")).origin if skel.find_bone("HAND.R") >= 0 else Vector3(-0.3, 0.6, 0.2)
+	var bone := skel.find_bone("MOUTH.C")
+	var lips: Vector3 = into * skel.get_bone_global_pose(bone).origin if bone >= 0 else guest.global_transform.affine_inverse() * (_vis.head_pos() as Vector3)
+	# 口の骨が無い依頼主（箱・モアイ・ロボ）は、顔の面が前に出ているので、その前まで出す
+	var at_lips := lips + (Vector3(0, 0, 0.2) if bone >= 0 else (Vector3(0, -0.52, 0.85) if _vis.tag == "BZ" else Vector3(0, -0.06, 0.52)))
+	if _arm != null:
+		var shoulder := skel.get_bone_global_pose(skel.find_bone("UPPER_ARM.R")).origin
+		var dir := (into.affine_inverse() * (at_lips + Vector3(0, -0.12, 0)) - shoulder).normalized()
+		_arm.set_aim("UPPER_ARM.R", dir)
+		_arm.set_aim("FOREARM.R", dir)
+		_arm.weight = k
+		hand = hand.lerp(into * (shoulder + dir * _arm_len), k)
+	_horn.position = (hand + Vector3(0, 0.1, 0.06)).lerp(at_lips, k)
+	_horn.rotation.x = lerpf(0.35, -0.12, k)
+	_horn.scale = Vector3.ONE * mouth
+	var top := _horn.position + Vector3(0, -0.04, -0.02)
+	var along := top - hand
+	_grip.visible = along.length() > 0.03
+	if _grip.visible:
+		var y := along.normalized()
+		var x := y.cross(Vector3.BACK if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+		_grip.transform = Transform3D(Basis(x, along, x.cross(y)), (top + hand) * 0.5)
 
 
 # ---- 注文の紙（画面の左下。応えると丸が付いて、飛んでいく） ----
