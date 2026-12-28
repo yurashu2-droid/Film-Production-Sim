@@ -78,6 +78,10 @@ func run() -> void:
 	await frames(30)
 	check(int(flow.phase) == 4 and game.state == game.S.PREP, "（準備）現場で準備中")
 	var spot: Vector3 = flow.HOME_SET + Vector3(6.0, 0.0, 8.0)          # 床のある、何も無い所
+	# その場に、あとから置かれた小道具（段ボールの山など）があれば、どかす
+	for p: Node3D in game.props.values():
+		if not p.absent and Vector2(p.global_position.x - spot.x, p.global_position.z - spot.z).length() < 3.5:
+			put(p, p.global_position + Vector3(0.0, 0.1, 16.0))
 	var cartons: Array = game.props.values().filter(func(p: Node) -> bool: return p.kind == "carton" and not p.absent)
 	check(cartons.size() >= 2, "（準備）段ボール箱が2つ以上ある（%d）" % cartons.size())
 	for c: Node in cartons:

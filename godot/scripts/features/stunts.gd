@@ -43,6 +43,7 @@ const WOBBLE_SEC := 0.45         # 受け止めた物が、ぽよんと揺れる
 const CREW_LAYER := 1 << 11      # 映画に映らない層（film_camera.gd と同じ番号）
 const HINTS := 2                 # 「やわらかい物の上なら平気」を知らせる回数（はじめの数回だけ）
 const SKILL_KO := 0.8            # 演者の腕が1つ上がるごとに、のびずに済む速さが上がる分（m/秒）
+const ROLL_KO := 3.2             # 着地で転がった時の、同じ分（しゃがむを押しながら、進む向きへ着地。features/parkour.gd。落ちる高さで、およそ 5m まで）
 const PRO_KO := 1.6              # 雇ったベテランの、同じ分（新人は 0）
 # スタントを撮る
 const FAST := 6.5                # これより速く動いている間を「飛んでいる・落ちている」と数える（走る速さ 5.8 より上）
@@ -105,30 +106,32 @@ func _physics_process(delta: float) -> void:
 	if hit < KO_SPEED:
 		return
 	_asked = 0.5
-	h_impact.rpc_id(1, hit, me.global_position, me.impact_normal, float(me.get("knocked")) > 0.0)
+	var moves: Object = game.hooks.feature("parkour")
+	var roll: bool = moves != null and (me.impact_normal as Vector3).y > 0.6 and moves.rolling_in(me)
+	h_impact.rpc_id(1, hit, me.global_position, me.impact_normal, float(me.get("knocked")) > 0.0, roll)
 
 
 # ---- 決める（ホスト） ----
 
 @rpc("any_peer", "call_local", "reliable")
-func h_impact(speed: float, at: Vector3, normal: Vector3, blast: bool = false) -> void:
+func h_impact(speed: float, at: Vector3, normal: Vector3, blast: bool = false, roll: bool = false) -> void:
 	var who := Net.sender()
 	if not Net.is_host() or game.replaying or not game.players.has(who) or downs.has(who):
 		return
 	if not is_finite(speed) or not at.is_finite() or not normal.is_finite():
 		return
-	_decide(who, clampf(speed, 0.0, 60.0), at, normal, blast)
+	_decide(who, clampf(speed, 0.0, 60.0), at, normal, blast, roll)
 
 
 # のびるか・受け止めたかを決めて、全員へ知らせる。who は、参加者の番号か、雇った役者の -(役の番号+1)
-func _decide(who: int, speed: float, at: Vector3, normal: Vector3, blast: bool) -> void:
+func _decide(who: int, speed: float, at: Vector3, normal: Vector3, blast: bool, roll: bool = false) -> void:
 	var soft := soft_near(at, who)
 	var absorb := 0.0
 	var pids: Array = []
 	for row: Array in soft:
 		absorb += float(row[1])
 		pids.append(int((row[0] as Node).pid))
-	var limit := ko_speed(who)
+	var limit := ko_speed(who) + (ROLL_KO if roll else 0.0)
 	var ok := speed - absorb < limit
 	_record(who, blast, speed, ok, pids)
 	for row: Array in soft:
