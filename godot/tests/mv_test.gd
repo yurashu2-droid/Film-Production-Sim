@@ -248,7 +248,7 @@ func run() -> void:
 	await stand(WHO)
 	print("  月 ", ball.kind, " 写る ", beats._covers(ball), " ", game.judge.look().get("moon"))
 	check(await wait_lit(4, 6.0), "5 ミラーボールの前で決め")
-	for i in 600:                                   # 全部撮れたら、ひとりでにカットがかかる
+	for i in 1500:                                  # 全部撮れたら、つづき（引いて、一人になる）を15秒待ってから、ひとりでにカットがかかる
 		if game.state != S.TAKE:
 			break
 		await physics_frame

@@ -168,10 +168,17 @@ func after(t: int) -> void:
 			check(beats.holding and fire.burning.is_empty() and fire._fx.is_empty(), "カットがかかると、火は消える")
 		3:
 			check(await opened(1), "最後の場面にも、つづきがある")
-			await frames(240)
+			var yaw: float = game.film.cam_yaw
+			for i in 240:          # 逃げる役者を、カメラが追ってしまうと、撮れない
+				var d: Vector3 = game.film.global_basis.inverse() * (game.actors[0].global_position - game.film.global_position)
+				game.film.cam_yaw = atan2(-d.x, -d.z)
+				await physics_frame
+			check(more.got.size() == 5, "逃げる役者を、カメラが追うと、撮れない（%s）" % beats._top_reason(scene))
 			check(game.state == S.TAKE, "全部の場面が撮れていても、つづきの間は、テイクが終わらない")
-			await smack(game.actors[0])
-			check(await shot(2.0), "最後の一発が、撮れる（%s）" % beats._top_reason(scene))
+			game.film.cam_yaw = yaw
+			await frames(30)
+			game.h_beat(2)          # もう一度
+			check(await shot(9.0), "もう一度：元の所へ戻ってから、また逃げる。だれもいない部屋が、撮れる（%s）" % beats._top_reason(scene))
 			var sec: float = game.take_t
 			for i in 400:
 				if game.state != S.TAKE:

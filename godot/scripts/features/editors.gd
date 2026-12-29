@@ -611,7 +611,8 @@ func _measure() -> void:
 		_dead_from = -1.0
 	var notes: RefCounted = game.production.notes
 	var crew := float(notes.crew_total) if notes != null else 0.0
-	var seen := crew > _crew_before + 0.0001
+	var more: Node = game.hooks.feature("scene_more")
+	var seen: bool = crew > _crew_before + 0.0001 and not (more != null and more.wants_crew())          # 班が映るのがオチの時は、映り込みではない
 	_crew_before = crew
 	if seen and _cameo_from < 0.0:
 		_cameo_from = t

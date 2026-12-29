@@ -1841,7 +1841,7 @@ func _physics_process(delta: float) -> void:
 # 場面のつづき（features/scene_more.gd）の間か。つづきは上乗せだけの時間なので、守る事（映り込み・機材・寄り引き・長さ）と借り時間は、その間は数えない
 func in_more() -> bool:
 	var more: Node = game.hooks.feature("scene_more") if game.get("hooks") != null else null
-	return more != null and more.open() and game.state == game.S.TAKE
+	return more != null and (more.open() or more.tail()) and game.state == game.S.TAKE          # tail：撮れてから、録画が止まるまで
 
 
 # 地面をすり抜けた物・地図の外へ飛んだ物を、置き場（現場では搬入口のそば）へ戻す。

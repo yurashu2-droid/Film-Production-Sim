@@ -12,6 +12,7 @@ var idx := 10
 var skipped: Array = []
 var idle := false
 var first := false
+var dressed := false          # つづきで使わない役の物も、並べる（絵を録る時。output/jikkyo/ochi_eiga.gd）
 
 
 func title() -> String:
@@ -50,6 +51,10 @@ func run() -> void:
 	beats = game.beats
 	rig = game.hooks.feature("contraptions")
 	more = game.hooks.feature("scene_more")
+	if more == null or game.hooks.feature("editors") == null:
+		check(false, "つづきの仕組みが、読み込めない")          # 書き間違いは、待たずに終わる
+		quit(1)
+		return
 	S = game.S
 	me = game.local_player()
 	flow.day = 2
@@ -72,7 +77,7 @@ func run() -> void:
 	for aid in 4:
 		for step in 3:
 			set_mark(aid, step, C + Vector3(gap * float(step - 1) + 0.1 * float(aid), FLOOR, -1.2 + 0.75 * float(aid)))
-	await aim_camera(C + Vector3(0, FLOOR, 5.6), C + Vector3(0.0, 0.9, -0.8), 70.0)
+	await wide()
 	await light(C + Vector3(0, 0, -0.8))
 	await cast_roles()
 	await frames(30)
@@ -135,13 +140,26 @@ func run() -> void:
 				await physics_frame
 			check(more.got.size() > before, tag + " が、撮れる（%s）" % beats._top_reason(i))
 			if more.got.size() == before:
-				for p: RigidBody3D in more._role_props(str(b.get("role", ""))):
+				var eye: Camera3D = game.film.view_cam
+				for p: RigidBody3D in (more._sights(str(b["role"])) if b.has("role") else []):
+					var ray := PhysicsRayQueryParameters3D.create(eye.global_position, p.center_global(), 1 | 2)
+					ray.exclude = [game.film.get_rid(), p.get_rid()]
+					var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(ray)
+					print("MORESCRIPTS_EYE カメラ %s 物 %s 画面の中 %s さえぎる %s" % [str(eye.global_position), str(p.center_global()), str(game.judge._in_frame(eye, Vector2(game.film.view.size), p.center_global())), str(hit.get("collider", "なし"))])
+				for p: RigidBody3D in (more._role_props(str(b["role"])) if b.has("role") else []):
 					print("MORESCRIPTS_PROP %s 傾き %.2f 場所 %s 速さ %.2f 映 %s" % [p.kind, p.global_basis.y.y, str(p.global_position), p.linear_velocity.length(), str(beats._covers(p))])
 				more.close()          # 次の場面へ
 				beats.leave(i)
+				moved = false
+				await wide()
+				await light(C + Vector3(0, 0, -0.8))
 				break
 			k += 1
 			await frames(3)
+			if moved:          # つづきのために動かしたカメラ・ライトを、元に戻す
+				moved = false
+				await wide()
+				await light(C + Vector3(0, 0, -0.8))
 			if first:
 				for j in steps.size() * 1000 + 60:
 					if not more.open():
@@ -152,6 +170,7 @@ func run() -> void:
 		if i == list.size() - 1:
 			break
 		if beats.keeps_rolling():
+			await frames(25)          # 続けて押すと、押し間違いとみて受けない
 			game.h_beat(1)          # 撮れても止まらない依頼：カットは、人がかける
 			await frames(30)
 		if beats.cut_mode():
@@ -170,31 +189,68 @@ func run() -> void:
 			await frames(150)
 			var up: Array = more._role_props("monster").filter(func(p: Node3D) -> bool: return p.global_basis.y.y >= beats.UPRIGHT)
 			check(up.is_empty(), "次は、倒れた怪獣の前で喜ぶ場面。怪獣は、倒れている（立っている %d 体）" % up.size())
+	var sunk: float = game.hooks.feature("night_sky").night
 	for i in 600:
 		if game.state != S.TAKE:
 			break
+		sunk = maxf(sunk, game.hooks.feature("night_sky").night)
 		if i == 200 and more.game.beats.keeps_rolling():
 			game.h_beat(1)          # 大岩：カットは、人がかける
 		await physics_frame
 	check(game.state != S.TAKE, "テイクが終わる")
+	if idx == 25 and not idle:
+		var sky: Node = game.hooks.feature("night_sky")
+		check(sunk > 0.8, "日が暮れる締めで、空が本当に暗くなった（%.2f）" % sunk)
+		await frames(150)
+		check(sky.night < 0.05, "本番が終わると、昼に戻る（%.2f）" % sky.night)
 	var takes: Array = game.takes
 	if idle:
 		check(not takes.is_empty() and not false in takes[-1]["passed"], "全部の場面が、撮れている")
+	elif not takes.is_empty():
+		await in_the_film(takes.size() - 1)
 	print("MORESCRIPTS_SEC %d「%s」 つづき %d 個（飛ばした %s） 本番 %.1f 秒 カード %.0f 秒" % [idx, title(), total, str(skipped), float(takes[-1]["dur"]) if not takes.is_empty() else -1.0, beats.film_sec()])
 	print(label(), "_TEST_FAIL" if failed else "_TEST_OK")
 	await frames(2)
 	quit(1 if failed else 0)
 
 
+# 起きたつづきが、できあがった映画に残るか。編集者は、役者が映っていない間を切るので、
+# 「だれもいない部屋」「商品だけ」「ドロン」は、起きる前の 0.6 秒も見る。どの編集者でも、編集を頼まなくても
+func in_the_film(n: int) -> void:
+	var editors: Node = game.hooks.feature("editors")
+	for who: String in editors.ORDER:
+		editors.pick = who
+		editors.hook_premiere_cues(n)
+		await frames(1)
+		var gone: Array = []
+		for row: Array in more.times(n):
+			var b: Dictionary = more.steps(int(row[1]))[int(row[2]) - 1]
+			var from := float(row[0]) - (0.6 if str(b["rule"]) in ["exit", "away", "gone", "tilt", "shake", "loom"] else 0.0)
+			for c: Array in editors.edit.get("cuts", []):
+				if float(c[0]) < float(row[0]) - 0.02 and float(c[1]) > from + 0.02:
+					gone.append("%s %.1f 秒（切った所 %.1f〜%.1f）" % [b["name"], row[0], c[0], c[1]])
+		check(gone.is_empty(), "編集「%s」：つづきが、映画に残る %s" % [who, str(gone)])
+	editors.pick = "none"
+
+
 # つづきで使う役の物を用意する：依頼の物のうち、その役にいちばん合う物。無ければ、背のある物
 func cast_roles() -> void:
 	var roles := {}
 	for i in beats.list().size():
+		if dressed and str(beats.list()[i].get("role", "")) != "":
+			roles[str(beats.list()[i]["role"])] = true
 		for b: Dictionary in more.steps(i):
 			if str(b.get("role", "")) != "":
 				roles[str(b["role"])] = true
-			if b["rule"] == "pass":
+			if b["rule"] == "pass" and idx == 16:
 				roles["car"] = true
+			elif b["rule"] == "cross":
+				roles["moon"] = true
+	if beats.list().any(func(b: Dictionary) -> bool: return (b.get("more", []) as Array).any(func(m: Dictionary) -> bool: return m["rule"] == "blast")):
+		for p: RigidBody3D in game.props.values():
+			if not p.absent and game.judge.role_of(p) == "boom":
+				place(p, C + Vector3(0.0, FLOOR, -4.2), 0.0, p.kind == "boomflat")
+				print("MORESCRIPTS_CAST boom=%s" % p.kind)
 	var spot := 0
 	var used: Array = []
 	for role: String in roles:
@@ -213,7 +269,7 @@ func cast_roles() -> void:
 		if pick == null:
 			continue
 		used.append(pick)
-		var at := C + Vector3(-1.6 + 1.6 * float(spot), FLOOR, -3.0)
+		var at := C + Vector3(-1.6 + 1.6 * float(spot), FLOOR, -2.3 if flow.shoots_home() else -3.0)          # 会社の前は、うしろに掲示板がある
 		place(pick, at + Vector3(0, 1.8 if role == "meteor" else 0.0, 0))
 		spot += 1
 		if role == "meteor":          # 隕石は、台本どおり、ロープで吊る（F で、結び目がほどけて落ちる）
@@ -232,6 +288,25 @@ func bring(p: RigidBody3D) -> bool:
 	if p.absent:
 		p.set_absent(false)
 	return true
+
+
+var moved := false          # つづきのために、カメラやライトを動かしたか
+
+
+func wide() -> void:
+	await aim_camera(C + Vector3(0, FLOOR, 5.6), C + Vector3(0.0, 0.9, -0.8), 70.0)
+	game.film.settle()
+
+
+# カメラを、その場所から、その点へ（待たない）
+func look_at_now(at: Vector3, look: Vector3, fov: float, roll := 0.0) -> void:
+	var film: RigidBody3D = game.film
+	film.restore([at, Quaternion(Vector3.BACK, roll), true])
+	var d: Vector3 = look - (at + Vector3(0, film.HEAD_Y, 0))
+	film.cam_yaw = atan2(-d.x, -d.z)
+	film.cam_pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	film.fov = fov
+	film.settle()
 
 
 # 場転：投げた物を片づける（役の物は、台本どおりに立て直す。次の場面で使う分だけ）
@@ -314,5 +389,122 @@ func act(b: Dictionary, i: int) -> void:
 			car.set_absent(false)
 			await frames(1)
 			car.launch(C + Vector3(-3.4, 0.05, 1.6), Vector3(3.6, 0, 0), Vector3(0, 0, -4.2))
+		"push":
+			await arrived()
+			await frames(10)
+			var a: Node3D = beats.present()[0]
+			moved = true
+			var to: Vector3 = (a.global_basis.z + Vector3(0, 0, 1.0)).normalized() * 1.5          # 顔の、ななめ前へ回りこむ
+			if idx == 21:
+				var n: int = (more.got as Array).size()
+				var stood: Vector3 = me.global_position
+				me.global_position = C + Vector3(0.0, 0.1, -5.0)          # 撮る人は、カメラの後ろ
+				look_at_now(Vector3(a.head_pos().x, FLOOR, a.head_pos().z - 1.5), a.head_pos(), 52.0)
+				for j in 120:
+					for one: Node3D in beats.present():
+						one.rotation.y = 0.0          # 二人とも、カメラに背中を向ける
+					await physics_frame
+				me.global_position = stood
+				check((more.got as Array).size() == n, "後ろ頭に寄っても、撮れない（%s）" % beats._top_reason(int(beats.scene)))
+			look_at_now(Vector3(a.head_pos().x + to.x, FLOOR, a.head_pos().z + to.z), a.head_pos(), 52.0)
+		"pull":
+			await arrived()
+			await frames(10)
+			moved = true
+			look_at_now(C + Vector3(0, FLOOR, 8.9), C + Vector3(0.0, 0.9, -0.8), 75.0)
+		"away":
+			await arrived()
+			await frames(10)
+			moved = true
+			var p := role_prop(str(b["role"]))
+			var mid: Vector3 = p.center_global()
+			if b.get("above", false):
+				look_at_now(Vector3(mid.x, maxf(mid.y - 0.3, 0.4), mid.z + 0.55), mid, 60.0)
+			else:
+				var back := maxf(0.7, maxf(p.half.x, p.half.y) * 1.1 + p.half.z)
+				look_at_now(Vector3(mid.x, FLOOR, mid.z + back), mid, 75.0)
+		"tilt":
+			await arrived()
+			await frames(10)
+			moved = true
+			look_at_now(C + Vector3(0.45, FLOOR, 5.6), C + Vector3(0.0, 0.9, -0.8), 70.0, 0.34)
+		"shake":
+			await arrived()
+			moved = true
+			var yaw: float = game.film.cam_yaw
+			for j in 14:
+				game.film.cam_yaw = yaw + (0.12 if j % 2 == 0 else -0.12)
+				await frames(10)
+			game.film.cam_yaw = yaw
+		"orbit":
+			await arrived()
+			moved = true
+			var mid: Vector3 = game.actors_mid()
+			var from := Vector2(game.film.global_position.x - mid.x, game.film.global_position.z - mid.z)
+			var stood: Vector3 = me.global_position
+			for j in 200:
+				if more.step == 0 or more.resting():
+					break
+				var at := from.rotated(1.35 * float(j) / 200.0)
+				me.global_position = Vector3(mid.x + at.x * 1.25, 0.1, mid.z + at.y * 1.25)          # カメラを押す人は、カメラの後ろ
+				look_at_now(Vector3(mid.x + at.x, FLOOR, mid.z + at.y), mid + Vector3(0, 0.9, 0), 70.0)
+				await physics_frame
+			me.global_position = stood
+		"gone":
+			await arrived()
+			await frames(20)
+			var wall: RigidBody3D = game.hooks.feature("boulder").rock
+			wall.set_absent(false)
+			await frames(1)
+			wall.restore([game.film.global_position + Vector3(0, 0.75, -1.3), Quaternion.IDENTITY, true])
+			await frames(130)
+			wall.restore([C + Vector3(12.0, 0.8, 8.0), Quaternion.IDENTITY, false])
+		"dark":
+			await arrived()
+			await frames(10)
+			moved = true
+			for lamp: Node3D in game.spots:
+				lamp.level = 0
+		"loom":
+			await arrived()
+			await frames(10)
+			await bag(C + Vector3(0.5, 1.1, 0.6), Vector3(0, 2.2, 5.0))
+		"stir":
+			await arrived()
+			var p := role_prop(str(b["role"])) if b.has("role") else await bag(C + Vector3(1.3, 0.3, -0.6), Vector3.ZERO)
+			await frames(20)
+			if idx == 22:
+				var n: int = (more.got as Array).size()
+				await frames(40)
+				p.restore([p.global_position + Vector3(0.16, 0.01, 0.0), p.global_basis.get_rotation_quaternion(), false])
+				await frames(20)
+				check((more.got as Array).size() == n, "小さく映っているだけでは、動いても撮れない（%s）" % beats._top_reason(int(beats.scene)))
+			moved = true          # その物と二人が入るまで、望遠で寄る（小さすぎると、動いても、だれも気づかない）
+			var mid: Vector3 = (p.center_global() + game.actors_mid()) * 0.5
+			look_at_now(C + Vector3(0, FLOOR, 5.0), Vector3(mid.x, 0.95, mid.z), 26.0)
+			await frames(130)
+			p.restore([p.global_position + Vector3(0.16, 0.01, 0.0), p.global_basis.get_rotation_quaternion(), false])
+		"cross":
+			var moon := role_prop("moon")          # 月は、歩いて行く先の途中、胸の高さ
+			var a: Node3D = beats.present()[0]
+			var goal: Vector3 = (a.beat as Dictionary).get("to", a.global_position)
+			moon.restore([moon.global_position + Vector3((a.global_position.x + goal.x) * 0.63, 1.15, -3.2) - moon.center_global() + Vector3(C.x * 0.37, C.y, C.z), moon.quaternion, true])
+			print("MORESCRIPTS_MOON %s 半分 %s 役者 %s → %s" % [str(moon.center_global() - C), str(moon.half), str(a.global_position - C), str(goal - C)])
+		"crew":
+			await arrived()
+			var was: Vector3 = me.global_position
+			me.global_position = C + Vector3(0.9, 0.1, 1.2)
+			await frames(90)
+			me.global_position = was
+		"ring":
+			await arrived()
+			for p: RigidBody3D in rig.parts:
+				if p.kind == "buzzer":
+					if p.absent:
+						p.set_absent(false)
+					place(p, C + Vector3(0.0, 0.1, 1.0))
+					await frames(20)
+					rig.host_ring(p)
+					break
 		_:
-			pass          # 走り回る（dash）は、雇った役者が、自分で走る
+			pass          # 走り回る（dash）・来る・去る・出ていくは、雇った役者が、自分で歩く。爆発は、合図で出る

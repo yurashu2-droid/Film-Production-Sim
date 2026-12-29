@@ -284,9 +284,57 @@ func run() -> void:
 	check(await wait_lit(4, 8.0), "倒れた怪獣の前の勝利が撮れる（%s）" % beats._top_reason(4))
 	await shot("5")
 	check(not (false in beats.lit), "カード1枚で、5場面ぜんぶ撮れた")
+	await ending(cam_b)
 	print("ROOF_STUNT_TEST_FAIL" if failed else "ROOF_STUNT_TEST_OK")
 	await ticks(2)
 	quit(1 if failed else 0)
+
+
+# つづき：倒した怪獣が起きる → 主役が、転がってかわす（この映画の締め。参加者が演じている時だけ出る）
+func ending(cam: Node) -> void:
+	var more: Node = game.hooks.feature("scene_more")
+	for i in 120:
+		if int(more.step) == 1 and not more.resting():
+			break
+		await physics_frame
+	check(int(more.step) == 1, "最後の場面のつづきが、始まった")
+	check(game.is_action_prop(arch), "倒れた怪獣を、F で起こせる（%s）" % game.prop_action_hint(arch))
+	aim(cam, Vector3(KAIJU.x, 1.5, 0.3), 74.0)
+	me.global_position = arch.global_position + Vector3(0.0, 0.1, -1.6)
+	await ticks(2)
+	game.h_prop_action(arch.pid)
+	await ticks(10)
+	await stand(Vector3(KAIJU.x + 0.6, 0.05, 1.7))          # 怪獣の横（起きるのを、隠さない）
+	for i in 480:
+		if (more.got as Array).size() >= 1:
+			break
+		await physics_frame
+	check((more.got as Array).size() == 1, "怪獣が起きるつづきが撮れる（%s 冷蔵庫 %s 傾き %.2f）" % [beats._top_reason(4), fridge.global_position - flow.site_center(), fridge.global_basis.y.y])
+	await shot("6")
+	for i in 90:
+		if int(more.step) == 2 and not more.resting():
+			break
+		await physics_frame
+	check(int(more.step) == 2, "主役を参加者が演じていれば、転がる締めが出る")
+	me.aim_yaw = PI * 0.5                           # 起きた怪獣の横を、奥へ走り抜ける（カメラの後ろへは出ない）
+	keys(["move_forward", "run"], true)
+	await ticks(12)
+	Input.action_press("jump")
+	await ticks(16)
+	Input.action_press("crouch")
+	var rolled := false
+	for i in 90:
+		await physics_frame
+		if pk.mode == "roll" and not rolled:
+			rolled = true
+			await shot("7")
+	keys(["move_forward", "run", "jump", "crouch"], false)
+	check(rolled, "平らな所で跳んで、しゃがんで着地すると、転がる")
+	for i in 120:
+		if (more.got as Array).size() >= 2:
+			break
+		await physics_frame
+	check((more.got as Array).size() == 2, "転がってかわす締めが撮れる（%s）" % beats._top_reason(4))
 
 
 # 走って、x の所で滑り込む

@@ -157,8 +157,8 @@ func _face_for(s: St) -> String:
 
 
 func knock(impulse: Vector3) -> void:
-	if st == St.STANDBY or stand_in != null:
-		return
+	if st == St.STANDBY or stand_in != null or (st in [St.BEAT_GO, St.BEAT_HOLD] and bool(beat.get("calm", false))):
+		return          # calm：爆発を背に、振り返らずに歩く（features/scene_more.gd）
 	if st in [St.BEAT_GO, St.BEAT_HOLD, St.BEAT_STUCK] or (st == St.FLINCH and after_flinch == St.BEAT_GO):
 		# 場面の途中で吹き飛ばされた：起き上がったら、その場面の印へ向かい直す
 		after_flinch = St.BEAT_GO

@@ -14,6 +14,15 @@ extends Node
 ## つづきだけで使える決まり：
 ##   fall＝役の物（"role"）が、映っている所で倒れる（吊った物・台の上の物は、落ちてもいい） / raise＝倒れた役の物を、立て直す（この2つの番の間だけ、その物を見て F で、倒す・起こす。ロープで吊ってある物は、落とす）
 ##   dodge＝飛んで来た物の下で、しゃがんでよける / dash＝走り回る役者を、カメラが追う
+##  カメラで付けるオチ（どれも、始まった時の画面から、どれだけ変わったかで見る）
+##   push＝顔へ寄る / approach＝役者がカメラの前まで来る / pull＝引く（"role" も映す） / depart＝役者が背中で去る
+##   away＝人を離れて、役の物だけを映す（"above"：真上から） / exit＝役者が画面の外へ出て、だれもいない所が残る
+##   tilt＝カメラを傾ける / shake＝カメラを揺らす / gone＝板や煙で隠れている間に逃げて、どけると、いない / dark＝ライトを消して、影だけにする
+##   loom＝物が、カメラへ向かって来る / stir＝止まっていた物が、ひとりでに動く / crew＝撮っている班が、画面に入る
+##  同じオチを、2本の台本で使わない（tests/ochi_test.gd が見張る）
+##  "walk"："approach"・"depart"＝その決まりでなくても、雇った役者を歩かせる / "calm"＝爆発に、よろけない
+##  "sunset"＝本当に日が暮れる（features/night_sky.gd。夜になってから、撮れる）
+##  "own_boom"＝依頼主が持ちこんだ火薬が、役者のうしろで爆発する（最後の一本だけ。班の爆発は、もう使った後なので）
 ## "ablaze"：そのつづきの間、役者のお尻に火が付いている（features/pants_fire.gd）
 const WAIT := 15.0            # この秒数、待つ
 const AGAIN := 6.5            # これだけ待たされると、もう一度、大きな声で言う
@@ -29,6 +38,44 @@ const NEED_STOOD := 0.5       # 立て直した物が、立ったままでいる
 const DODGE_NEAR := 0.85      # よける：飛んで来た物が、しゃがんだ頭の上の、これだけ近くを通る（m。横）
 const DODGE_SPEED := 1.2
 const SWAY := 4.0             # 起き上がった怪獣が、ひとりでに倒れるのを待つ秒数
+const FAR_NEAR := 16.0        # 映すだけの役の物（月・城・屋敷）は、この距離まで当てにする（m）
+const PUSH_GROW := 1.4        # 寄る：始まってから、いちばん小さかった時の、この倍まで大きく
+const PUSH_MIN := 0.6         #   〃 身長が、画面の高さのこれ以上（胸から上）
+const PUSH_FACE := 0.1         #   〃 顔が、こちらを向いているか（1＝真正面・0＝真横。後ろ頭のアップは、顔の寄りではない）
+const COME_MIN := 0.75        # カメラの前まで来る：同じ
+const NEED_PUSH := 0.35
+const PULL_GROW := 1.45       # 引く：いちばん大きかった時の、この分の1まで小さく
+const NEED_PULL := 0.5
+const AWAY_SIZE := 0.12       # 物だけ映す：物の大きさが、画面の高さのこれ以上
+const NEED_AWAY := 1.0
+const ABOVE := -0.8           # 真上から：カメラの前向きの、上下の成分
+const NEED_EXIT := 1.0        # 出ていく：だれもいない画面が、続く秒数
+const EXIT_M := 0.4           #   〃 その間に、カメラがこれより動いたら（m）、カメラが逃げただけ
+const EXIT_RAD := 0.15
+const TILT_MIN := 0.26        # 傾ける：約15度（order_cards.gd の「斜めに」と同じ）
+const NEED_TILT := 0.8
+const SHAKE_RAD := 0.02       # 揺らす：これだけ振れて戻ったら、1回（ラジアン。約1.1度）
+const SHAKE_M := 0.03         #   〃 カメラごと上下に揺らす時（m）
+const SHAKES := 5
+const SHAKE_SEC := 1.4        #   〃 この秒数のうちに、SHAKES 回
+const NEED_HID := 0.4         # ドロン：これだけ隠れたら、逃げ始める
+const PEEK := 0.7             #   〃 逃げるところが、これだけ見えてしまったら、やり直し
+const NEED_GONE := 0.6        #   〃 隠していた物がどいて、だれもいない所が映る秒数
+const NEED_DARK := 0.8
+const LOOM_M := 1.2           # カメラへ来る：これだけ近づいて、
+const LOOM_NEAR := 3.2        #   〃 この距離まで来る（m）
+const LOOM_KEEP := 1.5        #   〃 役者は、この秒数のうちに映っていればいい（来た物で隠れる）
+const STIR_REST := 0.4        # ひとりでに動く：これだけ止まっていてから、
+const STIR_M := 0.12          #   〃 これだけ動くか（m）、
+const STIR_RAD := 0.2         #   〃 これだけ傾く
+const STIR_NEAR := 5.0
+const STIR_TALL := 0.08       #   〃 画面の高さの、これだけの大きさで映っているか（小さすぎると、動いても、だれも気づかない）
+const NEED_CREW := 1.0
+const OWN_BOOM := 1.4         # 依頼主の火薬：歩き出してから、爆発するまで
+const OWN_LOOK := 0.7         #   〃 爆発の見た目の強さ（1.0 だと、閃光で役者が消える間が長い）
+const TURN_M := 0.4           # カメラへ歩いて来る役者は、カメラがこれだけ動いたら、向き直る（m）
+const OWN_BOOM_M := 4.2       #   〃 役者の、これだけ後ろ
+const TAIL := 3.5             # つづきが終わってから、録画が止まるまでの余白（この間も、守る事は数えない）
 const DODGE_PAST := 0.2       # 頭の真上から、これだけ向こうへ抜けたら、よけた
 
 var game: Node
@@ -52,6 +99,26 @@ var _was_down := {}           # 倒れている所を見た物（立て直す。
 var _over := {}
 var _leg := {}
 var _pace := {}
+# カメラで付けるオチの、始まりの画面（_fresh で、はじめから）
+var _from: Node3D             # 数え始めた時のカメラ。切り替えたら、はじめから
+var _small := {}              # いちばん小さく映った時の身長（役者 → 画面の高さに対する割合）
+var _big := 0.0               # いちばん小さい人の、いちばん大きかった時
+var _met_eye := false         # 始まってから、役者が映ったか
+var _lit_once := false
+var _eye: Transform3D         # 役者が最後に映っていた時の、カメラの場所と向き
+var _roll0 := NAN
+var _swing: Array = []        # 揺れの数え（横・縦・高さ）：[いまの値, 折り返しの値, 向き, [折り返した時刻, ...]]
+var _reach := {}              # 物からカメラまでの、いちばん遠かった距離（pid → m）
+var _shown_t := -100.0
+var _rest := {}               # 止まっている物：pid → [場所, 上向き, 止まっている秒数]
+var _hid := 0.0
+var _peek := 0.0
+var _slip := false            # ドロン：隠れて、逃げているところ
+var _own_in := -1.0
+var _went := Vector3.ZERO     # カメラへ歩き出した時の、カメラの場所
+var _start := {}              # いまのつづきが始まった時の、役者の場所（歩き去る・来るの「もう一度」は、ここへ戻ってから）
+var _tail := 0.0
+var _tail_crew := false
 
 
 # ---- 台本 ----
@@ -83,7 +150,18 @@ func beat(i: int) -> Dictionary:
 
 # いま出来る事か。出来ない事は、言わない
 func can(b: Dictionary) -> bool:
+	var role := str(b.get("role", ""))
+	if (game.beats.present() as Array).is_empty():
+		return false          # その役を、誰も演じていない（ゾンビは、いなくても撮れる）
 	match str(b.get("rule", "")):
+		"away", "pull", "cross":
+			return (role == "" and str(b["rule"]) == "pull") or not _sights(role if role != "" else "moon").is_empty()
+		"stir":
+			return role == "" or not _role_props(role).is_empty()
+		"dark":
+			return not _daylight() and (game.beats.present() as Array).any(func(a: Node3D) -> bool: return _is_lit(a))
+		"crew":
+			return (game.players as Dictionary).values().any(func(p: Node) -> bool: return not game.production.notes._acting(p))
 		"fall":
 			return _role_props(str(b.get("role", ""))).any(func(p: Node3D) -> bool: return _up(p) >= STOOD or p.center_global().y >= SINK * 2.0)
 		"raise":
@@ -92,7 +170,7 @@ func can(b: Dictionary) -> bool:
 		"stunt":
 			return _humans(b) and (not bool(b.get("ablaze", false)) or _fire().burning.any(func(k: Array) -> bool: return int(k[0]) != 0))          # もう燃えていないのに「消して」とは言わない
 		"blast":
-			return game._pick_boom() != null or bool(game.bomb_armed())
+			return bool(b.get("own_boom", false)) or game._pick_boom() != null or bool(game.bomb_armed())
 	return true
 
 
@@ -154,6 +232,22 @@ func _role_props(role: String) -> Array:
 		return not p.absent and not bool(p.fixed) and str(game.production.role_of(p)) == role and Vector2(p.global_position.x - mid.x, p.global_position.z - mid.z).length() <= NEAR)
 
 
+# 映すだけの役の物（固定した物・遠くの物も）
+func _sights(role: String) -> Array:
+	var mid: Vector3 = game.actors_mid()
+	return (game.props as Dictionary).values().filter(func(p: Node3D) -> bool:
+		return not p.absent and str(game.production.role_of(p)) == role and Vector2(p.global_position.x - mid.x, p.global_position.z - mid.z).length() <= FAR_NEAR)
+
+
+func _daylight() -> bool:
+	var sky: Node = game.hooks.feature("night_sky")
+	return bool(game.production.job().get("daylight", false)) or (sky != null and bool(sky.sunlit()))
+
+
+func _is_lit(a: Node3D) -> bool:
+	return game.judge.brightness(a.get_world_3d().direct_space_state, a.head_pos()) >= game.judge.MIN_LIGHT
+
+
 func _up(p: Node3D) -> float:
 	return p.global_basis.y.normalized().y
 
@@ -196,8 +290,11 @@ func _go(i: int, k: int, light := true) -> bool:
 			return true
 		k += 1
 	var ran := _ran
+	var crew := str(beat(i).get("rule", "")) == "crew" if step > 0 and step <= steps(i).size() else false
 	close()
 	if ran:
+		_tail = TAIL
+		_tail_crew = crew or _tail_crew
 		game.beats.leave(i)
 	return false
 
@@ -215,27 +312,66 @@ func _cast() -> Array:
 # いまのつづきを始める（役者が動き、声が飛ぶ）
 func _open() -> void:
 	var i: int = game.beats.scene
-	_t = 0.0
 	_opened = float(game.take_t)
 	_loud = false
+	_fresh()
+	game.beats.play_more(false)
+	_start = {}
+	for a: Node3D in game.beats.present():
+		_start[a.aid] = a.global_position
+	_send_off(beat(i), false)
+	game.host_ev("scene_more", ["open", step, _say()])
+
+
+# いま、依頼主が言っている事
+func _say() -> String:
+	return "隠れた！ いまのうちに逃げて！ ……よし、どけて！" if _slip else str(beat(int(game.beats.scene)).get("say", ""))
+
+
+# 数えを、はじめから
+func _fresh() -> void:
+	_t = 0.0
 	_was_up = {}
 	_top = {}
 	_was_down = {}
 	_over = {}
 	_leg = {}
-	game.beats.play_more(false)
-	game.host_ev("scene_more", ["open", step, str(beat(i).get("say", ""))])
+	_from = null
+	_met_eye = false
+	_lit_once = false
+	_roll0 = NAN
+	_swing = []
+	_reach = {}
+	_shown_t = -100.0
+	_rest = {}
+	_hid = 0.0
+	_peek = 0.0
+	_slip = false
+	_own_in = OWN_BOOM if bool(beat(int(game.beats.scene)).get("own_boom", false)) else -1.0
 
 
 # 2（もう一度）：いまのつづきだけを、やり直す
 func again() -> void:
 	if _next_in < 0.0:
-		_t = 0.0
+		_fresh()
 		game.beats.play_more(true)
+		_send_off(beat(int(game.beats.scene)), true)
+
+
+# つづきが終わって、録画が止まるまでの余白か（最後のつづきの絵が、まだ映っている。production_flow.gd の in_more）
+func tail() -> bool:
+	return _tail > 0.0
+
+
+# 班が映るのが、いまの絵のねらいか（features/editors.gd が、映り込みとして切らない）
+func wants_crew() -> bool:
+	return (_tail > 0.0 and _tail_crew) or (step > 0 and str(beat(int(game.beats.scene)).get("rule", "")) == "crew")
 
 
 # つづきを終える（カット・次の場面・テイクの終わり）
 func close() -> void:
+	_tail = 0.0
+	_tail_crew = false
 	if step == 0:
 		return
 	if _opened >= 0.0:
@@ -271,6 +407,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if _sway > 0.0:
 		_stagger(delta)
+	_tail = maxf(0.0, _tail - delta) if game.state == game.S.TAKE and not game.beats.holding else 0.0
 	if step <= 0:
 		return
 	if game.state != game.S.TAKE or game.replaying or game.take_held():
@@ -282,14 +419,23 @@ func _physics_process(delta: float) -> void:
 			_open()
 		return
 	_t += delta
+	if _own_in > 0.0:
+		_own_in -= delta
+		if _own_in <= 0.0:
+			var mid: Vector3 = game.actors_mid()
+			var back := mid - _cam().global_position
+			back.y = 0.0
+			game._soft_burst(mid + back.normalized() * OWN_BOOM_M + Vector3.UP * 0.6, 0, OWN_LOOK)
 	var b := beat(game.beats.scene)
+	if str(b.get("walk", b.get("rule", ""))) == "approach" and _went.distance_to(_cam().global_position) > TURN_M:
+		_send_off(b, false)          # カメラが動いたら、そちらへ向き直って歩く
 	if bool(b.get("ablaze", false)) or str(b.get("rule", "")) == "dash":
 		for a: Node3D in game.beats.present():
 			if a.stand_in == null and (a.beat_arrived() or a.beat_stuck()):
 				_run_on(a)          # 雇った役者は、立ち位置のあいだを、行ったり来たり
 	if _t >= AGAIN and not _loud:
 		_loud = true
-		game.host_ev("scene_more", ["again", step, str(beat(game.beats.scene).get("say", ""))])
+		game.host_ev("scene_more", ["again", step, _say()])
 	if _t >= WAIT:
 		var i: int = game.beats.scene
 		game.host_ev("scene_more", ["drop"])
@@ -343,6 +489,30 @@ func judge(rule: String, i: int, f: Dictionary, dt: float, crew: bool) -> void:
 			_rule_dodge(i, f, dt, crew)
 		"dash":
 			_rule_dash(i, f, dt, crew)
+		"push":
+			_rule_near(i, f, dt, crew, PUSH_MIN, true)
+		"approach":
+			_rule_near(i, f, dt, crew, COME_MIN, false)
+		"pull", "depart":
+			_rule_far(i, f, dt, crew)
+		"away":
+			_rule_away(i, f, dt, crew)
+		"exit":
+			_rule_exit(i, f, dt, crew)
+		"tilt":
+			_rule_tilt(i, f, dt, crew)
+		"shake":
+			_rule_shake(i, f, dt, crew)
+		"gone":
+			_rule_gone(i, f, dt, crew)
+		"dark":
+			_rule_dark(i, f, dt, crew)
+		"loom":
+			_rule_loom(i, f, dt, crew)
+		"stir":
+			_rule_stir(i, f, dt, crew)
+		"crew":
+			_rule_crew(i, f, dt, crew)
 
 
 func _others(crew: bool) -> Array:
@@ -470,6 +640,375 @@ func _run_on(a: Node3D) -> void:
 	a.play_beat({"to": beats.spot(int(a.aid), int(_leg[a.aid])), "gait": "run", "pose": "idle", "look": "", "face_go": "shock", "face_hold": "shock", "free": false})
 
 
+# ---- カメラで付けるオチ ----
+
+func _cam() -> Camera3D:
+	return game.program_camera().view_cam
+
+
+# カメラを切り替えたら、始まりの画面を取り直す
+func _same_camera() -> void:
+	var film: Node3D = game.program_camera()
+	if film == _from:
+		return
+	_from = film
+	_small = {}
+	_big = 0.0
+	_met_eye = false
+	_lit_once = false
+	_roll0 = NAN
+	_swing = []
+	_reach = {}
+
+
+func _anyone(f: Dictionary, key: String) -> bool:
+	return (f["present"] as Array).any(func(k: int) -> bool: return bool(f["actors"][k][key]))
+
+
+func _everyone(f: Dictionary, key: String) -> bool:
+	return not (f["present"] as Array).is_empty() and (f["present"] as Array).all(func(k: int) -> bool: return bool(f["actors"][k][key]))
+
+
+# 寄る・カメラの前まで来る：だれか一人の顔が、始まりより、ずっと大きくなる（カメラが動いても、役者が動いてもいい）
+func _rule_near(i: int, f: Dictionary, dt: float, crew: bool, most: float, face: bool) -> void:
+	_same_camera()
+	var ok := false
+	var why := "始まりより、大きくなっていない（いったん引いてから、寄ってもいい）"
+	for a: Node3D in game.beats.present():
+		var d: Dictionary = f["actors"][int(a.aid)]
+		var h := float(d["h"])
+		if float(d["depth"]) < 0.25 or h <= 0.0:
+			continue
+		_small[a.aid] = minf(float(_small.get(a.aid, h)), h)
+		if h < maxf(float(_small[a.aid]) * PUSH_GROW, most):
+			continue
+		if not game.beats._shows(a.head_pos(), [a.get_rid()]):
+			why = "顔が、映っていない"
+		elif face and a.global_basis.z.normalized().dot((_cam().global_position - a.head_pos()).normalized()) < PUSH_FACE:
+			why = "後ろを向いている（顔のほうへ、回りこむ）"
+		elif face and not bool(d["lit"]):
+			why = "顔が暗い（ライトを当てる）"
+		else:
+			ok = true
+	game.beats._count(i, _others(crew) + ([] if ok else [why]), dt, NEED_PUSH)
+
+
+# 引く・背中で去る：全員が映ったまま、始まりより、ずっと小さくなる
+func _rule_far(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	_same_camera()
+	var r := _others(crew)
+	if not (_everyone(f, "in") and _everyone(f, "seen")):
+		game.beats._note(i, r + ["役者が、画面から出た・隠れた"], dt)
+		return
+	var h: float = game.judge.min_h(f)
+	_big = maxf(_big, h)
+	if h > _big / PULL_GROW:
+		r.append("始まりより、小さくなっていない")
+	var role := str(beat(i).get("role", ""))
+	if role != "" and not _sights(role).any(func(p: Node3D) -> bool: return _seen(p)):
+		r.append("いっしょに見せる物が、映っていない")
+	game.beats._count(i, r, dt, NEED_PULL)
+
+
+# 物だけ残す：役者は映らず、役の物が映っている。"above" は、真上から見下ろす（役者の手や頭は、入ってもいい）
+func _rule_away(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	var b := beat(i)
+	var cam := _cam()
+	var tall := float((game.program_camera().view as SubViewport).size.y)
+	var r := _others(crew)
+	var size := 0.0
+	for p: Node3D in _sights(str(b.get("role", ""))):
+		var c: Vector3 = p.center_global()
+		if cam.is_position_behind(c) or not _seen(p):
+			continue
+		size = maxf(size, cam.unproject_position(c).distance_to(cam.unproject_position(c + cam.global_basis.x * maxf(p.half.x, maxf(p.half.y, p.half.z)))) * 2.0 / tall)
+	if size < AWAY_SIZE:
+		r.append("その物が映っていない" if size <= 0.0 else "その物が、小さすぎる")
+	if bool(b.get("above", false)):
+		if (-cam.global_basis.z).y > ABOVE:
+			r.append("真上から、見下ろしていない")
+	elif (f["present"] as Array).any(func(k: int) -> bool: return bool(f["actors"][k]["in"]) and bool(f["actors"][k]["seen"])):
+		r.append("役者が、まだ映っている")
+	game.beats._count(i, r, dt, NEED_AWAY)
+
+
+# 画面の外へ出ていく：映っていた役者が、みんないなくなる。カメラは動かない
+func _rule_exit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	_same_camera()
+	var cam := _cam()
+	if _anyone(f, "in"):
+		_met_eye = _met_eye or _anyone(f, "shown")
+		_eye = cam.global_transform
+		game.beats._acc[i] = 0.0
+		game.beats._note(i, ["まだ、だれか映っている"], dt)
+		return
+	var r := _others(crew)
+	if not _met_eye:
+		r.append("出ていくところが、映っていない")
+	elif cam.global_position.distance_to(_eye.origin) > EXIT_M or (-cam.global_basis.z).angle_to(-_eye.basis.z) > EXIT_RAD:
+		r.append("カメラが動いた（出ていくのは、役者のほう）")
+	game.beats._count(i, r, dt, NEED_EXIT)
+
+
+# 傾ける：始まりの画面から、カメラが横に傾く
+func _rule_tilt(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	_same_camera()
+	var roll := asin(clampf(_cam().global_basis.x.y, -1.0, 1.0))
+	if is_nan(_roll0):
+		_roll0 = roll
+	var r: Array = game.judge.problems(f, false) + _others(crew)
+	if absf(roll) < TILT_MIN or absf(roll - _roll0) < TILT_MIN:
+		r.append("カメラが、傾いていない")
+	game.beats._count(i, r, dt, NEED_TILT)
+
+
+# 揺らす：カメラを、細かく振る（横・縦に振っても、カメラごと上下に揺すってもいい）
+func _rule_shake(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	_same_camera()
+	var cam := _cam()
+	var d := -cam.global_basis.z
+	var now := [atan2(d.x, d.z), asin(clampf(d.y, -1.0, 1.0)), cam.global_position.y * SHAKE_RAD / SHAKE_M]
+	if _swing.is_empty():
+		for v: float in now:
+			_swing.append([v, v, 1.0, []])
+	var most := 0
+	for k in 3:
+		var row: Array = _swing[k]
+		row[0] = float(row[0]) + (wrapf(float(now[k]) - float(row[0]), -PI, PI) if k == 0 else float(now[k]) - float(row[0]))
+		var v := float(row[0])
+		var way := float(row[2])
+		if (v - float(row[1])) * way > 0.0:
+			row[1] = v          # まだ、同じ向きに動いている
+		elif (float(row[1]) - v) * way >= SHAKE_RAD:
+			row[1] = v
+			row[2] = -way
+			(row[3] as Array).append(_t)
+		row[3] = (row[3] as Array).filter(func(t: float) -> bool: return _t - t <= SHAKE_SEC)
+		most = maxi(most, (row[3] as Array).size())
+	var r: Array = game.judge.problems(f, false) + _others(crew)
+	if most < SHAKES:
+		r.append("カメラが、揺れていない")
+	if r.is_empty():
+		game.beats._met(i)
+	else:
+		game.beats._note(i, r, dt)
+
+
+# 消える（ドロン）：板・セット・煙で隠れている間に、役者が逃げて、隠していた物がどくと、だれもいない
+func _rule_gone(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	_same_camera()
+	_met_eye = _met_eye or _everyone(f, "shown")
+	var r := _others(crew)
+	if not _slip:
+		if not _met_eye:
+			r.append("消える前の役者が、映っていない")
+		elif not _everyone(f, "in"):
+			r.append("画面の外へ出ただけ（隠れてから、逃げる）")
+		elif _anyone(f, "seen"):
+			r.append("まだ見えている（板か煙で隠す）")
+		_hid = _hid + dt if r.is_empty() else 0.0
+		if _hid >= NEED_HID:
+			_slip = true          # 隠れた。雇った役者は、いまのうちに走って逃げる
+			_t = 0.0
+			game.beats._acc[i] = 0.0
+			_send_off({"walk": "exit", "face": beat(i)["face"]}, false)
+			game.host_ev("scene_more", ["open", step, _say()])
+		game.beats._note(i, r, dt)
+		return
+	if _anyone(f, "in") and _anyone(f, "seen"):
+		_peek += dt          # 板の端から、ちらっと見えるのは、いい
+		game.beats._acc[i] = 0.0
+		if _peek >= PEEK:
+			_slip = false          # 丸見え：元の所へ戻って、もう一度、隠れる所から
+			_hid = 0.0
+			_peek = 0.0
+			_send_off(beat(i), true)
+			game.beats._note(i, ["逃げるところが、見えてしまった"], 1.0)
+		return
+	if not _start.values().any(func(at: Vector3) -> bool: return game.beats._shows(at + Vector3.UP, [])):
+		r.append("まだ、隠したまま（板をどける・煙が晴れるのを待つ）")
+	game.beats._count(i, r, dt, NEED_GONE)
+
+
+# 暗くする：当たっていたライトが消えて、影だけになる
+func _rule_dark(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	_lit_once = _lit_once or _anyone(f, "lit")
+	var r: Array = game.judge.problems(f, false) + _others(crew)
+	if not _lit_once:
+		r.append("はじめから暗い")
+	elif _anyone(f, "lit"):
+		r.append("まだ明るい（ライトを消す・よける）")
+	var sky: Node = game.hooks.feature("night_sky")
+	if bool(beat(i).get("sunset", false)) and sky != null and not sky.dark():
+		r.append("まだ、日が沈みきっていない")
+	game.beats._count(i, r, dt, NEED_DARK)
+
+
+# 役に入った人が、芝居で持っている物か（隠れた班が、手や超能力で動かすのは、いい）
+func _in_hand(p: Node3D) -> bool:
+	var who: Node = game.players.get(int(p.holder)) if int(p.holder) != 0 else null
+	return who != null and game.production.notes._acting(who)
+
+
+func _plain(p: Node3D) -> bool:
+	return not p.absent and p.kind not in ["mark", "truck", "script"] and p != game.program_camera() and not _in_hand(p)
+
+
+# カメラへ来る：映っている物が、カメラへ向かって近づいて来る。役者は、来る前に映っていればいい
+func _rule_loom(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	_same_camera()
+	if game.judge.problems(f, false).is_empty():
+		_shown_t = _t
+	var at := _cam().global_position
+	var ok := false
+	for p: Node3D in game.props.values():
+		if not _plain(p):
+			continue
+		var gap := at.distance_to(p.center_global())
+		if gap > NEAR or not game.beats._covers(p):
+			_reach.erase(p.pid)
+			continue
+		_reach[p.pid] = maxf(float(_reach.get(p.pid, gap)), gap)
+		ok = ok or (float(_reach[p.pid]) - gap >= LOOM_M and gap <= LOOM_NEAR and (p.linear_velocity as Vector3).length() > 0.5)
+	var r := _others(crew)
+	if not ok:
+		r.append("カメラへ来る物が、映っていない")
+	elif _t - _shown_t > LOOM_KEEP:
+		r.append("その前に、役者が映っていない")
+	if r.is_empty():
+		game.beats._met(i)
+	else:
+		game.beats._note(i, r, dt)
+
+
+# ひとりでに動く：止まっていた物が、だれもさわっていないように、動く
+func _rule_stir(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	var beats: Node = game.beats
+	if beats._reacts(i, f, dt, crew):
+		return
+	var role := str(beat(i).get("role", ""))
+	var mid: Vector3 = game.actors_mid()
+	var cam := _cam()
+	var hidden := false
+	var tiny := false
+	for p: Node3D in game.props.values():
+		if not _plain(p) or (role != "" and str(game.production.role_of(p)) != role) or p.global_position.distance_to(mid) > STIR_NEAR:
+			continue
+		var c: Vector3 = p.center_global()
+		var up: Vector3 = p.global_basis.y.normalized()
+		var row: Array = _rest.get(p.pid, [c, up, 0.0])
+		if float(row[2]) < STIR_REST:
+			var still: bool = c.distance_to(row[0]) < 0.02 and up.angle_to(row[1]) < 0.03
+			_rest[p.pid] = [row[0], row[1], float(row[2]) + dt] if still else [c, up, 0.0]
+			continue
+		if c.distance_to(row[0]) < STIR_M and up.angle_to(row[1]) < STIR_RAD:
+			continue
+		_rest.erase(p.pid)
+		if not beats._covers(p):
+			hidden = true
+			continue
+		if maxf(p.half.x, maxf(p.half.y, p.half.z)) / maxf(c.distance_to(cam.global_position), 0.1) / tan(deg_to_rad(cam.fov) * 0.5) < STIR_TALL:
+			tiny = true
+			continue
+		beats._happened(i, f, dt, _others(crew), false)
+		return
+	var why := "動いた物が、小さくて分からない（寄る・手前に置く）" if tiny else ("動いた物が、映っていなかった" if hidden else "何も、動かなかった")
+	beats._note(i, _others(crew) + [why], 6.0 if hidden or tiny else dt)          # 動かしたのに撮れなかった理由を、待っていた間の「何も」より先に出す
+
+
+# 班が映る：撮っている人が、役者といっしょに、画面に入る
+func _rule_crew(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	var r: Array = [] if crew else ["班が、だれも映っていない"]
+	if not _anyone(f, "shown"):
+		r.append("役者が、映っていない")
+	game.beats._count(i, r, dt, NEED_CREW)
+
+
+# ---- 雇った役者を、歩かせる（役に入った人は、自分で歩く） ----
+
+func _send_off(b: Dictionary, again: bool) -> void:
+	var way := str(b.get("walk", b.get("rule", "")))
+	if way not in ["approach", "depart", "exit"] and not (way == "gone" and again):
+		return
+	var cam := _cam()
+	var eye := cam.global_position
+	var side := Vector3(cam.global_basis.x.x, 0.0, cam.global_basis.x.z).normalized()
+	var here: Array = game.beats.present()
+	if way == "approach":
+		_went = eye
+		here.sort_custom(func(a: Node3D, b2: Node3D) -> bool: return a.global_position.dot(side) < b2.global_position.dot(side))          # いまの並びのまま、横に広がる（重なると、後ろの人が隠れる）
+	for n in here.size():
+		var a: Node3D = here[n]
+		if a.stand_in != null:
+			continue
+		var at: Vector3 = _start.get(a.aid, a.global_position) if again else a.global_position
+		var out := Vector3(at.x - eye.x, 0.0, at.z - eye.z)
+		var to := at
+		match way:
+			"gone":
+				again = false          # 消えるのを、もう一度：元の所へ、走って戻る
+			"approach":
+				var stop := 0.95 if str(b["rule"]) == "approach" else 2.2          # 爆発を背に歩く時は、うしろが見える所まで
+				var mid: Vector3 = game.actors_mid()
+				var goal := Vector3(eye.x, at.y, eye.z) + Vector3(mid.x - eye.x, 0.0, mid.z - eye.z).normalized() * stop + side * (float(n) - float(here.size() - 1) * 0.5) * (0.9 if stop < 1.0 else 1.25)
+				var go := goal - at
+				to = _clear(a, at, go.normalized(), go.length(), [0.0, 20.0, -20.0])
+			"depart":
+				to = _clear(a, at, out.normalized(), 4.5, [0.0, 25.0, -25.0, 50.0, -50.0, 75.0, -75.0])
+			"exit":
+				to = _way_out(a, at, side, -out.normalized())
+		var spec := {"to": to, "gait": "run" if way in ["exit", "gone"] else "walk", "pose": str(b.get("pose", "idle")), "look": "camera" if way == "approach" else "",
+			"face_go": str((b["face"] as Array)[0]), "face_hold": str((b["face"] as Array)[1]), "free": false, "calm": bool(b.get("calm", false))}
+		if again:
+			spec["back"] = at
+		a.play_beat(spec)
+
+
+# 画面の外へ、いちばん近い出方（真横か、カメラのわきを抜ける斜め前。人が邪魔で出られない側は、選ばない）
+func _way_out(a: Node3D, from: Vector3, side: Vector3, near: Vector3) -> Vector3:
+	var cam := _cam()
+	var vs := Vector2(game.program_camera().view.size)
+	var best := from
+	var least := INF
+	for sign: float in [1.0, -1.0]:
+		for deg: float in [0.0, 25.0, 45.0, 60.0]:
+			var d := (side * sign * cos(deg_to_rad(deg)) + near * sin(deg_to_rad(deg))).normalized()
+			var free := _clear(a, from, d, 9.0, [0.0]).distance_to(from)
+			var go := 0.5
+			while go <= free and (game.judge._in_frame(cam, vs, from + d * go + Vector3.UP) or game.judge._in_frame(cam, vs, from + d * go + Vector3.UP * 0.35)):
+				go += 0.5
+			if go <= free and go < least:
+				least = go
+				best = from + d * minf(go + 0.8, free)
+	return best
+
+
+# その向きへ、物にぶつからず、床から落ちずに行ける、いちばん遠い所（少しずつ向きを変えて探す）
+func _clear(a: Node3D, at: Vector3, dir: Vector3, far: float, turns: Array) -> Vector3:
+	var space := a.get_world_3d().direct_space_state
+	var best := at
+	var skip: Array[RID] = [a.get_rid(), (game.program_camera() as CollisionObject3D).get_rid()]
+	for deg: float in turns:
+		var d := dir.rotated(Vector3.UP, deg_to_rad(deg))
+		var from := at + Vector3.UP * 0.6
+		var ray := PhysicsRayQueryParameters3D.create(from, from + d * far, 1 | 2)
+		ray.exclude = skip
+		var hit := space.intersect_ray(ray)
+		var reach := far if hit.is_empty() else maxf(0.0, from.distance_to(hit["position"]) - 0.6)
+		while reach > 0.4:
+			var end := from + d * reach
+			var down := PhysicsRayQueryParameters3D.create(end, end + Vector3.DOWN * 1.2, 1 | 2)
+			down.exclude = skip
+			if not space.intersect_ray(down).is_empty():
+				break
+			reach -= 0.4
+		if reach > best.distance_to(at) + 0.3:
+			best = at + d * reach
+		if reach >= far * 0.9:
+			break
+	return best
+
+
 # ---- 全員の画面 ----
 
 func hook_events() -> Array:
@@ -500,7 +1039,7 @@ func hook_sync(who: int) -> void:
 		for pid: int in _laid:
 			game.ev.rpc_id(who, "scene_more", ["laid", pid])
 	if Net.is_host() and who != Net.my_id() and step > 0 and _next_in < 0.0:
-		game.ev.rpc_id(who, "scene_more", ["open", step, str(beat(game.beats.scene).get("say", ""))])
+		game.ev.rpc_id(who, "scene_more", ["open", step, _say()])
 
 
 # ---- ギャラ・試写会 ----

@@ -137,9 +137,11 @@ func run() -> void:
 		if k < beats.list().size() - 1:
 			await until_holding()          # つづきは切り上げて、次へ
 			await frames(40)
-	for i in 1500:
+	for i in 1500:          # 最後のつづき（画面の外へ逃げる）は、カメラが役者を追ってしまって、起きない
 		if game.state != S.TAKE:
 			break
+		var d: Vector3 = game.film.global_basis.inverse() * (game.actors[0].global_position - game.film.global_position)
+		game.film.cam_yaw = atan2(-d.x, -d.z)
 		await physics_frame
 	check(game.state != S.TAKE, "テイクが終わる")
 	var take: Dictionary = game.takes[-1]

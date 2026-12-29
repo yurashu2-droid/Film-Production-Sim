@@ -45,6 +45,8 @@ var tilt_node: Node3D
 var lens: Node3D              # -Z が撮影方向
 var view: SubViewport
 var view_cam: Camera3D
+const OWN_LAYERS := [1 << 16, 1 << 17, 1 << 19]      # 自分の三脚の層（カメラごとに別。自分の映像にだけ映さない）
+static var _built := 0
 const CREW_LAYER := 1 << 11      # 制作班だけに見える物（見立ての札など）の描画レイヤー
 var tally: MeshInstance3D
 var monitor_surface: MeshInstance3D
@@ -113,6 +115,7 @@ func build() -> void:
 	# 制作班だけに見える札（CREW_LAYER）と、一人称の手の写し（1 << 13。first_person_arms.gd）と、
 	# 試写会を見ている人（1 << 15。features/premiere.gd）は、映画には映さない
 	view_cam.cull_mask = 0xFFFFF & ~CREW_LAYER & ~(1 << 13) & ~(1 << 15)
+	_hide_own_legs()
 	view.add_child(view_cam)
 	view_cam.current = true
 	monitor_surface = body.find_child("LCD*single*image*display*",true,false) as MeshInstance3D
@@ -120,6 +123,21 @@ func build() -> void:
 	display.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	display.albedo_texture = view.get_texture()
 	monitor_surface.material_override = display
+
+# 下を向けると、自分の三脚の脚が写り込んでいた（「商品だけを、真上から」が撮れない）。自分の映像からだけ外す。
+# 目で見る時と、ほかの撮影カメラ（A・B・C の3台）の映像には、いままで通り映る
+func _hide_own_legs() -> void:
+	var own: int = OWN_LAYERS[_built % OWN_LAYERS.size()]
+	_built += 1
+	for part: String in TRIPOD_PARTS:
+		var node: Node3D = visual.find_child(part, true, false)
+		if node == null:
+			continue
+		for mi: Node in [node] + node.find_children("*", "GeometryInstance3D", true, false):
+			if mi is GeometryInstance3D:
+				(mi as GeometryInstance3D).layers = own
+	view_cam.cull_mask &= ~own
+
 
 func monitor_texture() -> Texture2D:
 	return monitor_surface.material_override.albedo_texture

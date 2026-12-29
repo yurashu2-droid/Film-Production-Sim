@@ -18,6 +18,7 @@ const DUSK_SCENE := 2                 # 1日目：この番号の場面（3カ�
 const DUSK_SEC := 22.0                # 1日目：暮れ始めてから、夜になりきるまでの秒数
 const NOTE_STEP := 0.04               # 暗さがこれだけ変わるたびに、本番の記録に残す
 const DUSK_START := 0.4               # 夕方から始まる依頼："dusk" で着いた時の暗さ
+const SET_SEC := 4.0                  # 場面のつづきの日暮れ（"sunset"）：昼から夜になりきるまでの秒数
 const DARK := 0.8                     # これより暗ければ「暗くなった」（講師がライトを教える）
 # 夕方（night = 0.5）
 const DUSK_SUN := 0.75
@@ -44,6 +45,8 @@ var force := false                    # 自動確認でも、1日目に日を暮
 var hurry := false                    # 準備が先に済んだ：すぐ夜にする（講師が立てる）
 var night := 0.0                      # 0 昼 〜 0.5 夕方 〜 1 夜
 var _dusk := false                    # 1日目：暮れ始めた（撮り直しで場面が戻っても、昼には戻さない）
+var _set := false                     # 場面のつづきで、日が暮れた（本番が終わるか、ほかの場面へ移るまで。撮り直しは、昼から）
+var _set_at := -1                     #   〃 暮れた場面の番号
 var _shown := -1.0                    # 見返しで見せる暗さ（-1＝見返しではない）
 var _noted := -1.0                    # 本番の記録に残した、最後の暗さ（ホスト）
 var _drawn := 0.0                     # いま画面に出している暗さ
@@ -57,6 +60,8 @@ func goal() -> float:
 	var flow: Node = game.get("production")
 	if flow == null:
 		return 0.0
+	if _set:
+		return 1.0
 	if _first_day():
 		# ふつうに遊ぶ1日目：撮影の進みで暮れる
 		if int(flow.phase) >= 5:
@@ -101,8 +106,12 @@ func _process(delta: float) -> void:
 	elif not _dusk and int(flow.phase) == 4 and _first_day():
 		var beats: Node = game.get("beats")
 		_dusk = beats != null and bool(beats.active()) and maxi(int(beats.scene), int(beats.next_scene)) >= DUSK_SCENE
+	var falls := _setting()
+	if falls:
+		_set_at = int(game.beats.scene)
+	_set = int(game.state) == int(game.S.TAKE) and (falls or _set and int(game.beats.scene) == _set_at)
 	# 1日目の日暮れは、ゆっくり。夜の依頼・急ぐ時・朝に戻る時は 2 秒で
-	night = move_toward(night, goal(), delta / (DUSK_SEC if _dusk and not hurry else BLEND_SEC))
+	night = move_toward(night, goal(), delta / (SET_SEC if _set else (DUSK_SEC if _dusk and not hurry else BLEND_SEC)))
 	if Net.is_host() and int(game.state) == int(game.S.TAKE) and absf(night - _noted) >= NOTE_STEP:
 		_noted = night
 		game._rec_events.append([float(game.take_t), "sky", [night]])
@@ -110,6 +119,12 @@ func _process(delta: float) -> void:
 		_shown = -1.0
 	_draw(_shown if _shown >= 0.0 else night)
 	_adapt()
+
+
+# 日が暮れる「場面のつづき」の途中か（青春ものの締め。夕日の役の物が落ちたら、本当に暮れる。features/scene_more.gd の "sunset"）
+func _setting() -> bool:
+	var more: Node = game.hooks.feature("scene_more")
+	return more != null and int(more.step) > 0 and not more.resting() and bool(more.beat(int(game.beats.scene)).get("sunset", false))
 
 
 # 夕方から始まる依頼：主役と怪獣の役が決まった（＝もう撮れる）
