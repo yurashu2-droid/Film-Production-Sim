@@ -225,9 +225,11 @@ func run() -> void:
 	check(await wait_lit(3, 3.0), "4 サビで体を張る（滑り込む）")
 	place(cam, Vector3(0, 0, 3.4), 0.0, true)
 	aim(Vector3(-4.6, 1.2, 0), 40.0)
+	cam.settle()
 	await ticks(10)
-	await pan(WHO + Vector3(0, 1.3, 0), 0.3)
-	check(beats.scene == 4, "振って、最後の場面へ")
+	check(beats.scene == 3, "カメラを置き直しただけでは、進まない")
+	await pan(WHO + Vector3(0, 1.3, 0), 0.6)        # 三脚はねばるので、ふつうの人が振ると、このくらいの速さになる
+	check(beats.scene == 4, "約50度を0.6秒で振って、最後の場面へ")
 
 	# ---- 決め
 	var ball: Node = boxes[-1]
