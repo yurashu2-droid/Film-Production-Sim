@@ -7,6 +7,7 @@ extends Node
 ## 上乗せ（どの台本の "orbit" でも）：宙に止まった物 1つごと・宙に浮いた人・ぐるりと1周
 const MOVING := 0.35                  # 人：胸がこの速さ（m/s）を超えたら、動いた
 const DRIFT := 0.6                    # 物：これより遅ければ、止まって見える（光線の中を落ちる物は、ここに入る）
+const LIT_DRIFT := 1.8                # スロー光線を浴びている物は、ここまで。爆風で飛んだ物が、光の中でゆっくり流れる
 const FLOAT := 0.3                    # 物の底が、下の物から、これだけ離れていれば「宙」（m）
 const MAN_FLOAT := 0.5                # 人の足が、床から、これだけ離れていれば「宙」
 const SMOOTH := 0.12                  # 速さを、この秒数でならす（遠くの人の画面では、動きがとびとびに届く）
@@ -108,7 +109,7 @@ func floating() -> Array:
 
 # 下の物から FLOAT より離れて、ほとんど動いていない（カメラ・台本のような、撮る道具は数えない）
 func is_floating(p: Node3D) -> bool:
-	if p.absent or p.stored_in != 0 or p.rider_of != 0 or p is VehicleBody3D or not _was.has(p) or speed(p) > DRIFT:
+	if p.absent or p.stored_in != 0 or p.rider_of != 0 or p is VehicleBody3D or not _was.has(p) or speed(p) > (LIT_DRIFT if _lit(p) else DRIFT):
 		return false
 	if p in game.camera_switcher.cameras or p in game.spots or p == game.production.script_prop:
 		return false
@@ -118,11 +119,16 @@ func is_floating(p: Node3D) -> bool:
 	return not _under(p, Vector3(box.get_center().x, box.position.y + 0.04, box.get_center().z), FLOAT + 0.04)
 
 
+func _lit(p: Node3D) -> bool:
+	var ray: Object = game.hooks.feature("slow_ray")
+	return ray != null and int(p.pid) in ray.props_in
+
+
 # 宙に浮いた役の人数
 func _men() -> int:
 	return (game.beats.present() as Array).filter(func(a: Node3D) -> bool:
 		var body: Node3D = a.stand_in if a.stand_in != null else a
-		return speed(a) <= DRIFT and not _under(body, body.global_position + Vector3(0, 0.05, 0), MAN_FLOAT + 0.05) and game.beats._shows(a.chest_pos(), [body.get_rid()] if body is CollisionObject3D else [])).size()
+		return (speed(a) <= DRIFT or _drifting(a)) and not _under(body, body.global_position + Vector3(0, 0.05, 0), MAN_FLOAT + 0.05) and game.beats._shows(a.chest_pos(), [body.get_rid()] if body is CollisionObject3D else [])).size()
 
 
 # すぐ下に、床か物があるか

@@ -184,6 +184,19 @@ func run() -> void:
 	for p: Node3D in boxes:
 		print("  ", p.kind, " 高さ ", p.global_position.y, " 速さ ", frozen.speed(p), " 宙 ", frozen.is_floating(p), " 写る ", beats._covers(p))
 	check(frozen.floating().size() >= 2, "宙に止まった物が %d つ" % frozen.floating().size())
+	# 爆風で飛んだ物：流れている間は数えないが、スロー光線を浴びていれば数える
+	var slow: Node = game.hooks.feature("slow_ray")
+	var home: Vector3 = boxes[0].global_position
+	for i in 12:
+		boxes[0].global_position.y += 1.2 / 60.0
+		await physics_frame
+	var lit_before: Array = slow.props_in
+	check(not frozen.is_floating(boxes[0]), "秒速 %.1fm で流れる物は、数えない" % frozen.speed(boxes[0]))
+	slow.props_in = lit_before + [int(boxes[0].pid)]
+	check(frozen.is_floating(boxes[0]), "光を浴びていれば、流れていても数える")
+	slow.props_in = lit_before
+	boxes[0].global_position = home
+	await ticks(20)
 	beats._orbit_sum = 0.0
 	await go_round(40.0, 1.0, func(k: int) -> void: me.global_position.x = flow.site_center().x + 0.5 * sin(k * 0.12))
 	check(not beats.lit[2], "動くと、数え直し：" + beats._top_reason(2))
