@@ -23,7 +23,7 @@ const Cast := preload("res://scripts/production_cast.gd")
 
 const CREW_LAYER := 1 << 11       # 制作班にだけ見える表示（film_camera.gd と同じ番号）
 const FILM_SEC := 90.0            # カード1枚ぶんの秒数（この依頼のテイクの長さ）
-const FILM_MORE := 8.0            # 場面のつづき（"more"）1つにつき、長いカードになる分（秒）
+const FILM_MORE := 16.0           # 場面のつづき（"more"）1つにつき、長いカードになる分（秒）。何もせずに待った時に使う分（features/scene_more.gd の GAP＋WAIT）より短くしない
 const LOW_SEC := 15.0             # 残りがこれより少ないと、リールがカタカタ鳴る
 const DIRECT_REACH := 2.5         # 置いた台本から、この距離までなら場面を進められる
 const STEP_GAP := 0.35            # 続けて押したときに、場面を飛ばさないための間（秒）
@@ -663,10 +663,14 @@ func host_step(who: int, n: int) -> void:
 	if _clock - _step_at < STEP_GAP:
 		return
 	var count := list().size()
-	# つづきの途中：1 は切り上げ（最後の場面なら、テイクの終わり）、2 は、いまのつづきをもう一度
+	# つづきの途中：1 は切り上げ（最後の場面なら、テイクの終わり）、2 は、いまのつづきをもう一度。
+	# 覗きに来た人にばれて帰られた時の 2 は、場面のはじめから（つづきだけやり直しても、人は戻って来ない）
 	var more := _more()
 	if more != null and more.open() and game.state == S.TAKE and not holding:
-		if n == 2:
+		if n == 2 and _busted():
+			more.close()
+			_enter(scene, true)
+		elif n == 2:
 			more.again()
 		elif scene >= count - 1:
 			game._cut()
@@ -698,6 +702,12 @@ func host_step(who: int, n: int) -> void:
 	elif scene >= 0:
 		_enter(scene, true)
 	_step_at = _clock
+
+
+# 覗きに来た人に、ばれて帰られたか（features/onlookers.gd）
+func _busted() -> bool:
+	var crowd: Node = game.hooks.feature("onlookers") if game.get("hooks") != null else null
+	return crowd != null and bool(crowd.busted)
 
 
 # 頼んだ本人にだけ、知らせを返す（もう抜けた人には送らない）

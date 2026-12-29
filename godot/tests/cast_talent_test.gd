@@ -744,6 +744,7 @@ func run() -> void:
 		rig.level = 0
 	me.global_position = Vector3(0, 0.1, 4)
 	me.vis.rotation.y = 0.0
+	me.aim_yaw = PI          # 立っている時の体は、見ている方へ向き直る（features/body_turn.gd）
 	await frames(4)
 	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
 	var front: Vector3 = me.global_position + Vector3(0, 1.5, 2.0)

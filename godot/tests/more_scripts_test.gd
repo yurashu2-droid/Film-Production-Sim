@@ -5,9 +5,11 @@ extends "res://tests/parody_base.gd"
 #   ・スタント（転がる・滑る）は、役に入った人がいないので、言わずに飛ばされる事を見る（2人での通しは、output/jikkyo/nagare/d7.gd）
 #   全部の台本：run_tests.sh の scene-more-*（MORE_JOB で番号を渡す）      1本だけ：… --script res://tests/more_scripts_test.gd -- --job=10
 #   --kuwashiku を付けると、倒す・起こす物の傾きを、続けて書き出す
+#   --muda（MORE_IDLE=1）：つづきを全部無視する。場面は撮れたまま最後まで行けて、カードも、つづきの分だけで足りる事を見る
 const FLOOR := 0.05
 var idx := 10
 var skipped: Array = []
+var idle := false
 
 
 func title() -> String:
@@ -30,6 +32,7 @@ func accept(job: int) -> void:
 func run() -> void:
 	if OS.has_environment("MORE_JOB"):
 		idx = int(OS.get_environment("MORE_JOB"))
+	idle = OS.has_environment("MORE_IDLE") or OS.get_cmdline_user_args().has("--muda")
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--job="):
 			idx = int(a.trim_prefix("--job="))
@@ -94,9 +97,19 @@ func run() -> void:
 				if not p.absent and flow.role_of(p) == "monster" and p.global_basis.y.y > 0.8:
 					p.restore([p.global_position + Vector3(0, 0.6, 0), Quaternion(Vector3.RIGHT, -PI * 0.5), false])          # 怪獣は、本当に倒しておく（つづきで、起き上がる）
 			await frames(90)
+		var from_t: float = game.take_t
 		if not beats.lit[i]:
 			beats._met(i)
-		var k := 1
+		if idle:
+			for j in steps.size() * 1000 + 60:
+				if not more.open():
+					break
+				await physics_frame
+			var used: float = game.take_t - from_t
+			check(not more.open() and beats.lit[i] and game.state == S.TAKE, "場面%d：つづき %d 個を無視しても、撮れたまま、先へ進める" % [i + 1, steps.size()])
+			check(used <= beats.FILM_MORE * float(steps.size()) + 0.1, "使ったカード %.1f 秒が、延びた分 %.0f 秒に収まる" % [used, beats.FILM_MORE * float(steps.size())])
+			total += steps.size()
+		var k := 1 if not idle else steps.size() + 1
 		while k <= steps.size():
 			var b: Dictionary = steps[k - 1]
 			var tag := "場面%d の %d「%s」（%s）" % [i + 1, k, b["name"], b["rule"]]
@@ -151,6 +164,8 @@ func run() -> void:
 		await physics_frame
 	check(game.state != S.TAKE, "テイクが終わる")
 	var takes: Array = game.takes
+	if idle:
+		check(not takes.is_empty() and not false in takes[-1]["passed"], "全部の場面が、撮れている")
 	print("MORESCRIPTS_SEC %d「%s」 つづき %d 個（飛ばした %s） 本番 %.1f 秒 カード %.0f 秒" % [idx, title(), total, str(skipped), float(takes[-1]["dur"]) if not takes.is_empty() else -1.0, beats.film_sec()])
 	print(label(), "_TEST_FAIL" if failed else "_TEST_OK")
 	await frames(2)

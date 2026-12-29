@@ -240,6 +240,8 @@ script_case scene-more 200 'SCENEMORE_TEST_OK' scene_more_test.gd --fixed-fps 60
 for job in 5 6 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31; do
   MORE_JOB=$job script_case "scene-more-$job" 170 'MORESCRIPTS_TEST_OK' more_scripts_test.gd --fixed-fps 60
 done
+# つづきを全部無視しても、最後まで撮れるか（つづきの一番多い台本）
+MORE_JOB=10 MORE_IDLE=1 script_case scene-more-idle 170 'MORESCRIPTS_TEST_OK' more_scripts_test.gd --fixed-fps 60
 script_case monster-stand 120 'MONSTER_STAND_OK' monster_stand_test.gd --fixed-fps 60
 script_case mv 200 'MV_TEST_OK' mv_test.gd --fixed-fps 60
 script_case orbit-peg 200 'ORBIT_PEG_TEST_OK' orbit_peg_test.gd --fixed-fps 60

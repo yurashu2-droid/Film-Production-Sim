@@ -87,7 +87,6 @@ func run() -> void:
 			others += 1
 	check(job == 9 and beats.Scripts.rolls(job) and others == 0, "止まらない録画は、転がる大岩だけ（番号 %d）" % job)
 	flow.day = 2
-	game.hooks.feature("scene_more").off = true          # 場面のつづき（scene_more_test・more_scripts_test）は、ここでは付けない
 	game.h_accept_job(job)
 	await frames(20)
 	game.h_open_order()
@@ -146,9 +145,11 @@ func run() -> void:
 	me.global_position = safe
 	await frames(60)
 	check(crowd.now.is_empty(), "ばれた場面には、そのままでは戻って来ない")
-	# ---- もう一度：芝居を終わりまでやると、また来る ----
+	# ---- もう一度：芝居を終わりまでやると、また来る（場面のつづきの途中でも） ----
+	check(game.hooks.feature("scene_more").open(), "ばれた時、場面のつづきの途中")
 	game.h_beat(2)
 	await frames(20)
+	check(not game.hooks.feature("scene_more").open(), "ばれたあとの「もう一度」は、つづきではなく、場面のはじめから")
 	check(not crowd.busted and crowd.now.is_empty(), "もう一度：やり直しを始めただけでは、まだ来ない")
 	for i in 400:
 		if "script" in crowd.now:
