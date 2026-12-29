@@ -50,7 +50,7 @@ static func _read(d: Dictionary) -> Dictionary:
 	return {"dur": dur, "top": dur - 0.05, "passes": passes, "faces": faces, "has_burst": has_burst, "peak": peak, "final": final, "final_i": final_i,
 		"burst_at": at, "burst_kind": burst_kind, "titles": d.get("titles", []), "net": bool(d.get("net", false)),
 		"things": d.get("things", {}), "scene_roles": d.get("scene_roles", []),
-		"cameo": d.get("cameo", []), "dead": d.get("dead", []), "falls": d.get("falls", []), "job": str(d.get("job", "")), "company": str(d.get("company", ""))}
+		"cameo": d.get("cameo", []), "dead": d.get("dead", []), "falls": d.get("falls", []), "job": str(d.get("job", "")), "company": str(d.get("company", "")), "still": bool(d.get("still", false))}
 
 
 static func _title(r: Dictionary, i: int) -> String:
@@ -104,12 +104,21 @@ static func pro(d: Dictionary) -> Dictionary:
 	var peak: float = r["peak"]
 	var build_from := maxf(peak - 0.8, 0.0)
 	var faces: Array = (r["faces"] as Array).filter(func(f: Array) -> bool: return float(f[1]) < build_from - 0.5).slice(0, 4)
+	# 役が 1 人だけなら、同じ 1 カットで持たせない。山場より前に撮れた場面から、その人の寄りを 2 カット（撮れた順）
+	var solo: Array = []
+	if (r["faces"] as Array).size() == 1:
+		solo = (r["passes"] as Array).filter(func(p: Array) -> bool: return float(p[0]) < build_from - 0.3 and int(p[1]) != int(r["final_i"])).slice(-2)
+		if solo.size() == 2:
+			var one: Array = r["faces"][0]
+			faces = [one, [one[0], one[1], true, ""]]
 	var shown := 0
 	fx.append([0.0, 18.1, "bars", "", 0.5])
 	fx.append([0.0, 17.6, "look", "", 7])
 	fx.append([17.6, PRO_OUT, "look", "", 8])
 	# 0〜2：一番はじめの顔を、ゆっくり。題は明朝で
 	var open_at := maxf((float(faces[0][1]) if not faces.is_empty() else 0.0) - 1.0, 0.0)
+	if solo.size() == 2:
+		open_at = maxf(float(solo[0][0]) - 2.6, 0.0)
 	var open_crop: Array = ["actor", int(faces[0][0]), 1.2, 1.3] if not faces.is_empty() else []
 	var cursor := _seg(reel, top, 0.0, 2.0, open_at, 0.6, open_crop)
 	if str(r["job"]) != "":
@@ -121,7 +130,7 @@ static func pro(d: Dictionary) -> Dictionary:
 		var f: Array = faces[k]
 		var length: float = lens[k]
 		var speed := 1.0 if length <= 1.5 else 0.75
-		var from := clampf(float(f[1]) - 0.5, 0.0, maxf(build_from - length * speed, 0.0))
+		var from := clampf((float(solo[k][0]) - 1.4) if solo.size() == 2 else (float(f[1]) - 0.5), 0.0, maxf(build_from - length * speed, 0.0))
 		cursor = _seg(reel, top, o, o + length, from, speed, ["actor", int(f[0]), 1.3, 1.42])
 		var name := str(f[3]) if f.size() >= 4 else ""
 		if name != "":
@@ -173,7 +182,8 @@ static func pro(d: Dictionary) -> Dictionary:
 		cursor = _seg(reel, top, 15.4, 17.6, cursor, 0.5, _zoom(["at", r["burst_at"], 1.0, 1.55]))
 		fx.append([15.9, 17.45, "t_note", "※ 爆発は、板に描いた絵です", 0])
 	else:
-		cursor = _seg(reel, top, 15.4, 17.6, cursor, 0.5, ["uv", [0.5, 0.45], 1.0, 1.05])
+		# 時間が止まる山場は、カメラだけが回っているのが見せ場。遅くしすぎず、回り込みを長く見せる
+		cursor = _seg(reel, top, 15.4, 17.6, cursor, 0.85 if bool(r["still"]) else 0.5, ["uv", [0.5, 0.45], 1.0, 1.05])
 	# 17.6〜24：黒い帯が開いて、明るい色に。山場と最後の場面の間に撮れた場面があれば、先に見せる（飛ばすと、体を張った所が消える）
 	var final: float = r["final"]
 	var last_from := 17.6

@@ -169,6 +169,22 @@ func run() -> void:
 	check(reel_ok(pro_stunt, 31.0) and seen_at.call(pro_stunt, 18.0) and seen_at.call(pro_stunt, 18.7), "名匠：山場と最後の間に撮れた場面も、出来上がりに入る（%s）" % str(pro_stunt["reel"].slice(-6)))
 	check(seen_at.call(pro_stunt, 24.1) and seen_at.call(pro_stunt, 25.6), "名匠：映り込みがあっても、物が倒れる所は、倒れ始めから見せる")
 	check(texts(pro_stunt, "t_lower") == ["屋上へよじ登る", "足の間を滑り抜ける"] and texts(pro_stunt, "t_end") == ["倒れた怪獣の前で勝利"], "名匠：その場面の名前も出る（%s）" % str(texts(pro_stunt, "t_lower")))
+	# 役が 1 人で、時間が止まる台本（ミュージックビデオ）
+	var solo := rich.duplicate(true)
+	solo["dur"] = 32.0
+	solo["passes"] = [3.1, 8.2, 21.0, 25.7, 30.0]
+	solo["bursts"] = [18.6]
+	solo["faces"] = [[7, 17.5, true, "歌手", ""]]
+	solo["titles"] = ["歌い出し", "風の中で歌う", "時間が止まる", "サビで跳ぶ", "決めポーズ"]
+	solo["dead"] = [[9.0, 13.0]]
+	solo["cameo"] = []
+	solo["burst_info"] = [[[1.0, 1.2, -3.0], "real"]]
+	solo["still"] = true
+	var pro_solo: Dictionary = Editors.build_edit("pro", solo, 1)
+	check(reel_ok(pro_solo, 32.0) and absf(src_of(pro_solo, 2.0) - 1.7) < 0.01 and absf(src_of(pro_solo, 5.0) - 6.8) < 0.01, "名匠：役が 1 人なら、先に撮れた 2 つの場面で見せる（素材 %.1f・%.1f 秒）" % [src_of(pro_solo, 2.0), src_of(pro_solo, 5.0)])
+	check(not [2.5, 4.0, 5.5, 7.5].any(func(t: float) -> bool: return src_of(pro_solo, t) > 9.0 and src_of(pro_solo, t) < 13.0), "名匠：その間に、誰も映っていない所を使わない")
+	check(texts(pro_solo, "t_name") == ["歌手"], "名匠：名前は 1 回だけ")
+	check(src_of(pro_solo, 17.55) - 18.6 > 2.2, "名匠：時間が止まる山場は、回り込みを長く見せる（%.1f 秒ぶん）" % (src_of(pro_solo, 17.55) - 18.6))
 	var real := rich.duplicate(true)
 	real["burst_info"] = [[[1.0, 1.2, -3.0], "real"]]
 	check(texts(Editors.build_edit("pro", real, 1), "t_note").is_empty(), "名匠：本物の爆発なら、「板に描いた絵」とは書かない")

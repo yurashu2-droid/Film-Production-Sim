@@ -673,6 +673,7 @@ func hook_premiere_cues(index: int) -> Array:
 		"things": m.get("things", {}), "scene_roles": m.get("scene_roles", []), "falls": m.get("falls", []),
 		"job": str(job.get("title", "")), "company": str(game.production.company_name()) if game.production.has_method("company_name") else "",
 		"genre": genre_of(job), "titles": game.scene_titles(), "net": bool(job.get("debut", false)),
+		"still": game.get("beats") != null and (game.beats.list() as Array).any(func(b: Dictionary) -> bool: return bool(b.get("still", false))),
 	}
 	var seed_value := hash([int(game.production.chosen_job), int(game.production.day), index, int(float(d["dur"]) * 10.0)])
 	var made := build_edit(pick, d, seed_value)

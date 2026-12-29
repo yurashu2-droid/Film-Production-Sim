@@ -243,5 +243,12 @@ func run() -> void:
 	var lines: Array = frozen.hook_fee_lines(game.takes.size() - 1)
 	print("MV_LINES ", lines)
 	check(lines.size() >= 2, "精算に、宙の物と1周が載る")
+	# 裏側の映像のひとことは、この台本に合った物（ビルの話はしない）
+	var mk: Node = game.hooks.feature("rig_making")
+	mk._stunt = true
+	mk.steps = [[1.0, 1, Vector3.ZERO]]
+	check(str(mk.cues()[1][1]) == mk.SAY_STILL, "裏側を見た依頼主：" + str(mk.cues()[1][1]))
+	mk._stunt = false
+	mk.steps = []
 	print("MV_TEST_FAIL" if failed else "MV_TEST_OK")
 	quit(1 if failed else 0)

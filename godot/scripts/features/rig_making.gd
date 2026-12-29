@@ -23,6 +23,7 @@ const MOMENTS := ["sfx", "music", "burst", "fuse", "pop", "dash_dust", "stage_fx
 const SAY_START := ["え、裏側も撮ってたの？", "ほう、裏はこうなってたのか"]
 const SAY_END := {2: "なるほど、そういう仕掛けか", 3: "手、誰も触ってないじゃない！", 5: "これを組んだの！？ 映画より面白いよ！"}
 const SAY_SET := "ビル、背の高さしかないじゃない！"      # 体を張ったテイク：登った後、セットと人が並んで見えている間に
+const SAY_STILL := "誰も、止まってないじゃない！"           # 時間が止まる場面のある台本では、こちら
 const SAY_STUNT := "全部、本人がやってたの！？"             # 最後の段で（3段から）
 
 var game: Node
@@ -166,11 +167,16 @@ func host_start(index: int) -> void:
 		_premiere().making_over()
 
 
+# 時間が止まる場面のある台本か（production_script.gd の "still"）
+func _still() -> bool:
+	return (game.beats.list() as Array).any(func(b: Dictionary) -> bool: return bool(b.get("still", false)))
+
+
 # 依頼主のひとこと（premiere.gd が、時刻になったら出す）
 func cues() -> Array:
 	var start: Array = [0.2, SAY_START[int(game.production.chosen_job) % SAY_START.size()], "neutral"]
 	if _stunt:
-		var out: Array = [start, [float(steps[0][0]) + 1.7, SAY_SET, "wow"]]
+		var out: Array = [start, [float(steps[0][0]) + 1.7, SAY_STILL if _still() else SAY_SET, "wow"]]
 		if steps.size() >= 3:
 			out.append([maxf(float(steps[-1][0]) + 0.6, float(out[1][0]) + 2.2), SAY_STUNT, "wow"])
 		return out
