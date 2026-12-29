@@ -107,12 +107,38 @@ func answer(key: String, off: float) -> Dictionary:
 	return await last(n)
 
 
+# 向き合うと、自分の視点が肩の横へずれる。ずれた照準の先に小道具があっても、左クリックは、なぐるふりのまま
+func aim_past() -> void:
+	await frames(50)
+	check(fight._shift > 1.0 and absf(me.arm.position.x) > 1.0, "視点が、肩の横へ %.2f m ずれる" % fight._shift)
+	var ahead: Vector3 = -me.cam.global_basis.z
+	var tall: RigidBody3D = null
+	for p: RigidBody3D in game.props.values():
+		if not p.absent and not p.immovable and p.kind not in ["mark", "truck", "script", "spot", "camera"] and (tall == null or p.half.y > tall.half.y) and p.half.y < 1.2:
+			tall = p
+	var was: Vector3 = tall.global_position
+	me.aim_pitch = -0.3
+	await frames(20)
+	ahead = -me.cam.global_basis.z
+	var along: float = (me.cam.global_position.y - me.global_position.y - tall.half.y) / maxf(-ahead.y, 0.05)
+	place(tall, Vector3(me.cam.global_position.x, me.global_position.y + 0.02, me.cam.global_position.z) + Vector3(ahead.x, 0, ahead.z) * along)
+	await frames(3)
+	me._find_target()
+	check(me.target == tall, "照準の先に、小道具がある（%s・%.1f m）" % [tall.kind, me.global_position.distance_to(tall.global_position)])
+	await process_frame
+	check(me.target == null and fight._may(me), "それでも、手は空いている扱い（つかむに化けない）")
+	place(tall, was)
+	me.aim_pitch = -0.05
+	await frames(20)
+
+
 func during(t: int) -> void:
 	if t == 1:
 		await face(1.6)
 		var high: float = a1.head_pos().y - a1.global_position.y
 		await shoulder(me.global_position, a1.global_position, 90.0, high)
 		check(fight.facing(me) == -2, "目の前の人は、食い逃げ役の役者")
+		await aim_past()
 		var one := await click()
 		check(not one.is_empty() and not one.ok and str(one.why).begins_with("すき間") and str(one.react) == "reel", "真横から：%s" % str(one.get("why", "")))
 		await frames(60)

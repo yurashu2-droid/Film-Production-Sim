@@ -5,12 +5,29 @@ const LOW := 1.05
 const ALLOW := 0.06          # 毛先・帽子の飾りくらいは、かすってよい
 
 
+const FLOAT := 0.1           # 物の下で、胴か頭のいちばん低い所が、床からこれ以内（背中を付けて滑っている）
 var worst := 0.0
+var lifted := 0.0
+var prop := ""             # いちばん浮いた時に、床に着いていた所
 var where := ""
 
 
 func measure(mod: SkeletonModifier3D) -> void:
 	var sk := mod.get_skeleton()
+	if float(mod._duck) > 0.95 and float(mod.influence) > 0.95:
+		var low := INF
+		for row: Array in mod._hull:
+			var name := sk.get_bone_name(int(row[0]))
+			if not (name.contains("FOOT") or name.contains("SHIN") or name.contains("THIGH") or name.contains("TOE")):
+				low = minf(low, (sk.global_transform * (sk.get_bone_global_pose(int(row[0])) * (row[1] as Vector3))).y - base.y)
+		if low > lifted:
+			lifted = low
+			var under := INF
+			for row: Array in mod._hull:
+				var y: float = (sk.global_transform * (sk.get_bone_global_pose(int(row[0])) * (row[1] as Vector3))).y - base.y
+				if y < under:
+					under = y
+					prop = "支え %s u=%.2f" % [sk.get_bone_name(int(row[0])), float(mod.u)]
 	for row: Array in mod._hull:
 		var p: Vector3 = sk.global_transform * (sk.get_bone_global_pose(int(row[0])) * (row[1] as Vector3))
 		if absf(p.z + 7.0) < 0.6 and p.y - base.y - LOW > worst:
@@ -50,6 +67,7 @@ func go() -> void:
 		press(["move_forward", "run"])
 		var used := false
 		worst = 0.0
+		lifted = 0.0
 		where = ""
 		for mod: Node in me.vis.skel.get_children():
 			if mod is SkeletonModifier3D and mod.get("_hull") is Array and not mod.modification_processed.is_connected(measure.bind(mod)):
@@ -66,6 +84,8 @@ func go() -> void:
 				break
 		check(used and me.global_position.z < -8.5, "%s：滑り込んで抜ける" % tag)
 		check(worst <= ALLOW, "%s：台へのめり込み %.3f m（%s）" % [tag, worst, where])
+		check(lifted <= FLOAT, "%s：背中が床から %.3f m 浮いている（%s）" % [tag, lifted, prop])
+		print("SLIDE ", tag, " めり込み %.3f 浮き %.3f %s" % [worst, lifted, prop])
 	print("SLIDE_LOW_TEST_FAIL" if failed else "SLIDE_LOW_TEST_OK")
 	await frames(2)
 	quit(1 if failed else 0)

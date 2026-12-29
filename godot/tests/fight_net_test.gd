@@ -37,6 +37,14 @@ func view() -> Dictionary:
 func host_action(action: String, _arg: Variant, who: int) -> Dictionary:
 	var out := {}
 	match action:
+		"cast":
+			# 参加者が、なぐられる役（B）・ホストが、なぐる役（A）。場面2「当てないパンチ」を始める
+			game.hooks.feature("stand_ins").h_cast_actor("player", 1, 0)
+			await frames(10)
+			game.beats.set_physics_process(false)          # 現場へは行かないので、場面を閉じる片付けは止めておく
+			game.beats._enter(1, false)
+			game.beats._broadcast()
+			out["ok"] = true
 		"stage":
 			crew_to(1, at() + Vector3(0.0, 0.1, 0.0))
 			crew_to(who, at() + Vector3(1.6, 0.1, 0.0))
@@ -68,20 +76,26 @@ func host_action(action: String, _arg: Variant, who: int) -> Dictionary:
 func client_run() -> void:
 	var flow: Node = game.production
 	await request("hello")
-	game.h_accept_job.rpc_id(1, job_of("kaiju"))
+	game.h_accept_job.rpc_id(1, job_of("kungfu"))
 	check(await until(func() -> bool: return flow.phase == 2), "the job starts on both peers")
-	await request("stage")
+	var reply: Dictionary = await request("stage")
 	var me: CharacterBody3D = game.local_player()
 	var mine := int(me.peer_id)
 	check(await until(func() -> bool: return me.global_position.distance_to(at() + Vector3(1.6, 0.1, 0)) < 0.8 and (game.players[1] as Node3D).global_position.distance_to(at()) < 0.8), "both stand face to face")
 	me.rotation.y = PI * 0.5
 	me.aim_yaw = PI * 0.5
 	await frames(20)
+	# ---- 参加者の画面でも、向き合うと、視点が肩の横へずれる（役と場面は、ホストから届いた物で決まる）
+	game.hooks.feature("stand_ins").h_cast_actor.rpc_id(1, "player", mine, 1)
+	reply = await request("cast")
+	check(await until(func() -> bool: return game.beats.scene == 1 and fight()._role_of(mine) == 1, 5.0), "the scene and the role reach the participant (scene %d, role %d)" % [game.beats.scene, fight()._role_of(mine)])
+	me.aim_yaw = PI * 0.5
+	check(await until(func() -> bool: return fight()._shift > 0.8, 4.0), "the participant's own view slides beside the shoulder (%.2f m)" % fight()._shift)
 	# ---- 参加者が、振る
 	check(fight().facing(me) == 1, "the participant faces the host")
 	check(game.world_click(), "a click with empty hands throws a punch")
 	check(parkour().mode == "punch", "the punch shows at once on the participant's own screen")
-	var reply: Dictionary = await request("was_hit")
+	reply = await request("was_hit")
 	check(reply["swing"] == [[mine, 1, "punch"]] and int(reply["threat"]) == mine, "the host sees who swings at whom: %s" % str(reply["swing"]))
 	check(not (reply["pose"] as Array).is_empty() and str(reply["pose"][0]) == "punch", "the participant's body swings on the host's screen too")
 	# ---- ホストが、振る

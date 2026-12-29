@@ -66,6 +66,7 @@ var _short := false              # 視点の、後ろへ下がる長さを、い
 
 func setup() -> void:
 	process_physics_priority = -11        # parkour.gd より先（のけぞるのを、同じコマで渡す）
+	process_priority = -11                # 操作の案内より先（照準を、_beside が外してから、案内が読む）
 
 
 func _parkour() -> Node:
@@ -260,6 +261,9 @@ func _beside(delta: float) -> void:
 			me.arm.spring_length = me.VIEW_BACK
 		return
 	me.arm.position.x = _shift * _side
+	# ずらした分、照準は相手の横を通る。そこにある小道具を「つかむ」に化けさせない：本番で向き合っている間は、なぐるのが先
+	if game.state == game.S.TAKE and int(me.held) == 0 and facing(me) != 0:
+		me.target = null
 	# 後ろがすぐ壁なら、壁から離して置く（壁から出っぱった柱の中へ入らないように）
 	var from: Vector3 = _eye(me) + me.head.global_basis.x.normalized() * _shift * _side
 	_short = true

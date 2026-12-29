@@ -18,6 +18,8 @@ const BLEND_IN := 0.07             # 効き始め・効き終わりにかける�
 const BLEND_OUT := 0.16
 const LOW_UNTIL := 0.7             # 滑り込み：ここまでは寝ている（この先で起き上がる）
 const TALL_ROOM := 1.5
+const DUCK := {"al": [Vector3(0.45, 0.25, 0.9), Vector3(-0.15, 0.3, 1.0)], "ar": [Vector3(-0.45, 0.25, 0.9), Vector3(0.15, 0.45, 0.9)],
+	"ll": [Vector3(0.1, 0.22, 1.0), Vector3(0.03, 0.1, 1.0)], "lr": [Vector3(-0.12, 0.42, 1.0), Vector3(-0.03, 0.0, 1.0)]}          # 滑り込み：物の下での手足（床から見た向き）
 const SLIDE_WAIT := 0.35          # 滑り込みが終わったあと、頭が物の下から抜けるのを待つ、いちばん長い秒
 
 const KEYS := {
@@ -212,12 +214,14 @@ var _was := ""
 var _low := 1.0                     # 滑り込み：見せている割合（物の下では、LOW_UNTIL で待つ）
 var _duck := 0.0                    # 滑り込み：物の下で、あごを引いて平らになっている割合（0〜1）
 var _after := 0.0                   # 滑り込みが終わってからの秒
+var _vis: Node3D                    # 絵の持ち主（足元が、床の高さ）
 var _tall := 1.5                    # 立っている時の、絵のてっぺんの高さ（m）
 var _hull: Array = []               # 体の外側の点：[[骨, 骨から見た位置], ...]（床に着ける高さを測る）
 static var _hull_cache := {}        # キャラ → _hull
 
 
 func setup(vis: Node3D) -> void:
+	_vis = vis
 	var s: Skeleton3D = vis.skel
 	var key := "%s/%d" % [vis.tag, s.get_bone_count()]          # 偽物の人形は、同じキャラでも骨の数がちがう（顔の骨が無い）
 	if not _hull_cache.has(key):
@@ -284,6 +288,11 @@ func _lowest(s: Skeleton3D) -> float:
 	for row: Array in _hull:
 		low = minf(low, (s.get_bone_global_pose(int(row[0])) * (row[1] as Vector3)).y)
 	return 0.0 if low == INF else low
+
+
+# 床の高さ（骨組みの単位）。歩き・走りの足合わせが、骨組みごと上げ下げしている事がある（cast_visual.gd の ground_lift・leg_stride.gd）ので、その分も入れる
+func _floor(s: Skeleton3D) -> float:
+	return (s.global_transform.affine_inverse() * _vis.global_position).y if is_instance_valid(_vis) else 0.0
 
 
 # 動きを始める。hands：手を当てる所（左・右。ワールド）
@@ -374,6 +383,9 @@ func _sample(key: String) -> Dictionary:
 		out.body = lerpf(float(out.body), -4.0, _duck)
 		out.head = lerpf(float(out.head), 2.0, _duck)
 		out.tall = lerpf(float(out.tall), 1.34, _duck)          # 細く伸びて、すべり抜ける（広いスカートも、すぼまる）
+		# 足は二本とも前へ伸ばす（曲げて腰の下に敷くと、靴の厚みで、体が床から浮く）。腕は体に沿わせる
+		for limb: String in DUCK:
+			out[limb] = _pair_v(out[limb], DUCK[limb], _duck)
 	return out
 
 
@@ -436,7 +448,11 @@ static func _v(a: Array) -> Vector3:
 
 
 static func _pair(a: Array, b: Array, k: float) -> Array:
-	return [_turned(_v(a[0]).normalized(), _v(b[0]).normalized(), k), _turned(_v(a[1]).normalized(), _v(b[1]).normalized(), k)]
+	return _pair_v([_v(a[0]), _v(a[1])], [_v(b[0]), _v(b[1])], k)
+
+
+static func _pair_v(a: Array, b: Array, k: float) -> Array:
+	return [_turned((a[0] as Vector3).normalized(), (b[0] as Vector3).normalized(), k), _turned((a[1] as Vector3).normalized(), (b[1] as Vector3).normalized(), k)]
 
 
 # 向きの間（弧を描いて動く）
@@ -519,10 +535,10 @@ func _apply(s: Skeleton3D, pose: Dictionary) -> void:
 
 	# 床を転がる・滑る間は、体のいちばん低い所を、床にちょうど着ける（頭の大きさも体つきも、キャラごとに違うので、絵から測る）
 	if root >= 0 and (_was in ["roll", "slide", "punch", "reel"] or (_was == "upper" and u < 0.4) or (_was == "blown" and u > BLOWN_LAND)):
-		s.set_bone_pose_position(root, s.get_bone_pose_position(root) - Vector3(0.0, _lowest(s) - 0.004 / UNIT, 0.0))
+		s.set_bone_pose_position(root, s.get_bone_pose_position(root) - Vector3(0.0, _lowest(s) - _floor(s) - 0.004 / UNIT, 0.0))
 	elif root >= 0 and _was == "upper":
 		# 伸び上がって浮くのはいいが、床には沈まない
-		s.set_bone_pose_position(root, s.get_bone_pose_position(root) + Vector3(0.0, maxf(0.0, 0.004 / UNIT - _lowest(s)), 0.0))
+		s.set_bone_pose_position(root, s.get_bone_pose_position(root) + Vector3(0.0, maxf(0.0, 0.004 / UNIT + _floor(s) - _lowest(s)), 0.0))
 
 
 # 顔の骨のほか、全部の骨（髪・服のひだも、動きのデータの途中の形を引きずらないように、休みの形へ戻す）
