@@ -147,6 +147,17 @@ func run() -> void:
 	check(await wait_lit(0, 6.0), "1 歌い出しが撮れた（一人の寄り）")
 	await pan(Vector3(-4.6, 1.2, 0), 2.4)
 	check(beats.scene == 0, "ゆっくり向きを変えても、進まない")
+	# 向きの少しちがうカメラへ切り替えても、振ったことにはしない（1コマで向きが変わるので、とても速く見える）
+	var other: Node = game.camera_switcher.cameras[1]
+	place(other, Vector3(0.4, 0, 3.4), 0.0, true)
+	other.cam_yaw = cam.cam_yaw + 0.55
+	other.settle()
+	await ticks(10)
+	for c: Node in [other, cam, other, cam]:
+		game.host_ev("camera_program", [c.pid])
+		await ticks(12)
+	check(beats.scene == 0, "カメラを切り替えても、次の場面へ進まない")
+	place(other, Vector3(9, 0, 9))
 	# 物に貼ったカメラが速く回っても、振ったことにはしない
 	cam.taped = true
 	await pan(WHO + Vector3(0, 1.3, 0), 0.3)
