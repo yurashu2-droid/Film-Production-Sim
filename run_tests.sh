@@ -232,6 +232,9 @@ script_case cuts 150 'CUTS_TEST_OK' cuts_test.gd --fixed-fps 60
 script_case live-orders 150 'LIVE_ORDERS_OK' live_orders_test.gd --fixed-fps 60
 script_case order-cards 150 'CARDS_TEST_OK' order_cards_test.gd --fixed-fps 60
 script_case parkour 120 'PARKOUR_OK' parkour_test.gd --fixed-fps 60
+script_case parkour-film 120 'PARKOUR_FILM_OK' parkour_film_test.gd --fixed-fps 60
+script_case parkour-film-pro 120 'PARKOUR_FILM_OK' parkour_film_pro_test.gd --fixed-fps 60
+script_case roof-stunt 200 'ROOF_STUNT_TEST_OK' roof_stunt_test.gd --fixed-fps 60
 script_case pr 420 'PR_TEST_OK' pr_test.gd --fixed-fps 60
 script_case spectacle 120 'SPECTACLE_TEST_OK' spectacle_test.gd --fixed-fps 60
 script_case travel 200 'TRAVEL_TEST_OK' travel_test.gd --fixed-fps 60

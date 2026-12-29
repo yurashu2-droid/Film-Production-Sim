@@ -552,6 +552,29 @@ const SCRIPTS := [
 			{"rule": "attack", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "monster", "face": ["shock", "shock"], "boom": true},
 			{"rule": "topple", "from": 2, "to": 2, "gait": "walk", "pose": "idle", "look": "monster", "face": ["surprised", "surprised"], "music": ""},
 			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+	# 30 大怪獣・屋上の逃走：体を張る台本（スタントは、役に入った班の人がやる。相棒は、いなくても撮れる）
+	{"cast": ["主役", "相棒"], "cast_need": 1, "scenes": [
+		{"dir": "夜の街。ビルの向こうに、巨大な怪獣。主役は見上げて固まる。",
+			"lines": [["主役", "{怪獣}……いや、怪獣だ"], ["（怪獣の声）", "ガオー"], ["主役", "上だ。上へ逃げる"]],
+			"memo": "怪獣役の物を、街役の物より大きく映す。固まった主役も一緒に"},
+		{"dir": "主役は、ビルの縁に飛びつき、屋上へよじ登る。",
+			"lines": [["主役", "……降りられない"], ["（怪獣の声）", "ガオー"]],
+			"memo": "屋上の縁に飛びついて、よじ登るところを映す"},
+		{"dir": "屋上を走り、となりのビルへ跳ぶ。うしろで大爆発。",
+			"lines": [["主役", "ここで、止まれるか"], ["（爆発）", ""]],
+			"memo": "屋上から屋上へ、下が抜けている所を跳び越える。届かないと、落ちる。うしろで爆発すれば、なお良い"},
+		{"dir": "道をふさぐ怪獣。主役は、足の間へ滑り込む。",
+			"lines": [["主役", "下が、がら空きだ"], ["（怪獣の声）", "ガオ？"]],
+			"memo": "立っている怪獣の足の間を、滑り抜けるところを映す。怪獣も一緒に"},
+		{"dir": "振り向いた怪獣は、自分の足につまずいて倒れる。その前で、主役が両手を上げる。",
+			"lines": [["主役", "体を張りました"], ["監督", "（電話）いまのは、だれだ"]],
+			"memo": "怪獣を倒して、その前の主役を、寄りで大きく映す。倒す人は映さない"}],
+		"beats": [
+			{"rule": "appear", "from": 0, "to": 0, "gait": "walk", "pose": "freeze", "look": "monster", "face": ["surprised", "surprised"], "music": "music_tension", "roar": true},
+			{"rule": "stunt", "moves": ["climb"], "flow": true, "from": 0, "to": 1, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"]},
+			{"rule": "stunt", "moves": ["leap"], "gap": 1.6, "flow": true, "from": 1, "to": 1, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"], "boom": true},
+			{"rule": "stunt", "moves": ["slide"], "with": "monster", "under": true, "flow": true, "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "monster", "face": ["shock", "surprised"], "roar": true},
+			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
 ]
 
 

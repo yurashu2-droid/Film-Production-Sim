@@ -142,6 +142,9 @@ const PROPS := {
 	# --- 役の決まっていない物 ---
 	"witch_cauldron": {"attrs": ["火", "おとぎ話", "丸い", "入れ物"]},
 	"riser": {"attrs": ["四角い"]},
+	"biru_a": {"attrs": ["建物", "四角い", "背が高い"], "role": "city"},      # ハリボテのビル（features/stunt_sets.gd）
+	"biru_b": {"attrs": ["建物", "四角い", "背が高い"], "role": "city"},
+	"biru_c": {"attrs": ["建物", "四角い", "光る"], "role": "city"},
 	"rock": {"attrs": ["石", "丸い", "自然"]},
 	"boulder": {"attrs": ["石", "丸い", "自然"]},
 	"ramen": {"attrs": ["食べ物", "丸い"]},                 # 本番中に来る出前（features/walk_ins.gd）。本物

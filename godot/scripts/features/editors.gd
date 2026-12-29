@@ -797,7 +797,7 @@ func _emit(events: Array, a: float, b: float, quiet: bool) -> void:
 		if at > b:
 			break
 		var n := str(e[1])
-		if n == "music" or (quiet and n in ["sfx", "burst", "dash_dust", "fuse"]):
+		if n == "music" or (quiet and n in ["sfx", "burst", "dash_dust", "fuse", "parkour"]):
 			continue
 		game.ev.rpc(n, e[2])
 

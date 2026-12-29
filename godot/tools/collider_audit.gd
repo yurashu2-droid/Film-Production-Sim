@@ -33,7 +33,7 @@ const PropShapes := preload("res://scripts/prop_shapes.gd")
 const BUILT := ["plywood", "riser", "moon", "truck", "truck_van", "camera", "spot", "clapper", "fx", "powdersack", "boomflat",
 	"lift_cart", "cleaning_cart", "dragon_skull", "witch_cauldron", "tomato_monster"]
 const BUILT_LAST := ["script", "monitor", "cue_card", "standin", "buzzer", "pulley", "timer", "igniter", "punch", "rig_wagon", "rig_domino",
-	"candy_window", "glass_rack", "candy_bottle", "smoke_flare"]
+	"candy_window", "glass_rack", "candy_bottle", "smoke_flare", "biru_a", "biru_b", "biru_c"]
 
 
 # ゲーム本体の代わり。物を作るのに要る最小限だけ持つ
@@ -133,6 +133,8 @@ static func make(stage: Node3D, kind: String, at: Vector3) -> RigidBody3D:
 			body = load("res://scripts/features/candy_glass.gd").build_body(stage, kind)
 		"smoke_flare":
 			body = load("res://scripts/features/smoke_flare.gd").build_body(stage)
+		"biru_a", "biru_b", "biru_c":
+			body = load("res://scripts/features/stunt_sets.gd").build_body(stage, kind)
 		_:
 			body = MovieProp.new()
 			body.build_model(kind)

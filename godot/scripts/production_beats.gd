@@ -74,6 +74,14 @@ const CLIMB_M := 0.8              # 駆け上がる（climb）：場面の始ま
 const PASS_SIZE := 0.45           # 走り抜ける（pass）：これより大きい物（いちばん長い向きの半分）
 const PASS_SPEED := 0.9
 const PASS_M := 2.0
+# スタント（stunt。features/parkour.gd の動き）：決めた動きを、カメラの前でやり切る
+const STUNT_SEEN := 0.6           # 動いている間のうち、これだけの割合が映っていること
+const STUNT_SAFE := 0.7           # やり終えてから、この秒数のうちに、のびないこと
+const FLOW_SAFE := 0.2            # 同じ。撮れたら続けて次の場面へ流れる台本（"flow"）の時
+const GAP_M := 1.6                # 飛び移る（leap）：台本に書いていなければ、下が抜けている所を、これだけ跳び越える（m）
+const VOID_DEEP := 0.6            # 踏み切りより、これだけ低ければ「抜けている」
+const UNDER_M := 2.2              # くぐる：滑っている体から上へ、これだけのうちに物がある
+const MOVES := {"vault": "物を跳び越える", "climb": "縁をよじ登る", "slide": "滑り込む", "leap": "飛び移る", "roll": "転がって受け身を取る"}
 # 役者ごとの立ち位置 ①②③ の、決まった場所（現場の真ん中から）。教えていない役者は、ここに立つ・ここへ歩く
 # （室内スタジオの左右の壁は x＝±4.1。どの現場でも、壁の内側に並ぶようにしてある）
 const MARK_HOME := [[Vector3(-3.4, 0.05, -1.5), Vector3(-0.6, 0.05, -1.5), Vector3(2.6, 0.05, -1.5)],
@@ -111,6 +119,7 @@ const NO_REASON := {
 	"orbit": "二人のまわりを、カメラが回り込まなかった",
 	"climb": "上りきった二人が映らなかった",
 	"pass": "大きな物が、画面の中を走り抜けなかった",
+	"stunt": "スタントが、映っている所で決まらなかった",
 }
 
 var game: Node
@@ -131,7 +140,9 @@ var met_at: Array = []            # 場面が撮れた時刻（-1＝撮れてい
 var holding := false
 var next_scene := -1              # 場転のあと、1 で回し直したときに撮る場面
 var _hold_in := -1.0              # 場面が撮れてから、カットするまでの残り（ホスト）
+var _flow_to := -1                # 止まらずに続けて撮る場面（"flow"）が撮れた：次に入る場面（ホスト）
 
+var _stunt := {}                  # スタント（stunt）：番号 → いまの動きの数え（ホスト）
 var _acc: Array = []              # 場面ごとの、撮れている時間
 # 一人ずつ寄り（"roll"）：役ごとに、寄りで撮れたか（全員の画面。view に載る）。全員そろうと、その場面が撮れる
 var roll_done: Array = [false, false, false, false]
@@ -686,6 +697,7 @@ func _targets(b: Dictionary) -> Array:
 func _enter(i: int, again: bool) -> void:
 	var b: Dictionary = list()[i]
 	scene = i
+	_flow_to = -1
 	entered += 1
 	rehearsal = game.state == game.S.PREP
 	var targets := _targets(b)
@@ -774,6 +786,7 @@ func host_reset() -> void:
 		return
 	_boom_in = -1.0
 	_hold_in = -1.0
+	_flow_to = -1
 	if scene == -1 and not rehearsal and not holding:
 		return
 	scene = -1
@@ -818,6 +831,12 @@ func _physics_process(delta: float) -> void:
 		_hold_in -= delta
 		if _hold_in <= 0.0:
 			_start_hold(scene + 1)
+	# 体を張る場面は、撮れたら、そのまま次の場面へ流れる（屋上にいる人は、台本の 1 を押せない）
+	if _flow_to >= 0:
+		var next := _flow_to
+		_flow_to = -1
+		if game.state == game.S.TAKE and scene == next - 1:
+			_enter(next, false)
 	if _boom_in > 0.0:
 		_boom_in -= delta
 		if _boom_in <= 0.0:
@@ -945,6 +964,8 @@ func _met(i: int) -> void:
 	game.host_condition_met(i)
 	if cut_mode() and not keeps_rolling() and i == scene and i < list().size() - 1:
 		_hold_in = CUT_TAIL
+	elif i == scene and i < list().size() - 1 and bool(list()[i].get("flow", false)):
+		_flow_to = i + 1
 	_broadcast()
 
 
@@ -976,6 +997,8 @@ func _restart_rule(i: int) -> void:
 			_climb_y0 = []
 		"pass":
 			_pass_m = {}
+		"stunt":
+			_stunt = {}
 
 
 func _reset_attack() -> void:
@@ -1059,6 +1082,8 @@ func judge_tick(dt: float, f: Dictionary) -> void:
 			_rule_climb(scene, f, dt, crew)
 		"pass":
 			_rule_pass(scene, f, dt, crew)
+		"stunt":
+			_rule_stunt(scene, f, dt, crew)
 		"sign":
 			_rule_sign(scene, f, dt, crew)
 		"roll":
@@ -1314,7 +1339,7 @@ func _rule_cheer(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		return
 	var r: Array = game.judge.problems(f)
 	var acts: Array = f["actors"]
-	if not f["close"]:
+	if not f["close"] and present().size() >= 2:
 		r.append("二人が近づいていなかった")
 	if not f["monster_down"]:
 		r.append("倒れた怪獣が映っていなかった")
@@ -1842,6 +1867,110 @@ func _rule_pass(i: int, _f: Dictionary, dt: float, crew: bool) -> void:
 		_met(i)
 	elif best <= 0.0:
 		_note(i, r if not r.is_empty() else ["大きな物が、画面の中を走らなかった"], dt)
+
+
+# スタント：役に入った人が、決めた動き（"moves" のどれか）を、カメラの前でやり切る。"times" 回（書いていなければ1回）。
+# 跳び越える・よじ登る・滑り込む・飛び移る・転がるの、始まりから終わりまでの STUNT_SEEN が映っていて、そのあと、のびなければ1回。
+#   飛び移る：下が抜けている所（踏み切りより VOID_DEEP 低い）を "gap" m 跳び越えて、踏み切りより 1.2m より下でない所に着く。
+#     向こうの縁にぶら下がって、よじ登っても、飛び移った事にする
+#   "with"：その役の物も、いっしょに映す（"monster"）／"under"：何かの下をくぐる（滑り込む）
+func _rule_stunt(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	var b: Dictionary = list()[i]
+	var moves: Array = b.get("moves", ["vault"])
+	var parkour: Node = game.hooks.feature("parkour")
+	var beside: bool = str(b.get("with", "")) != "monster" or bool(f["monster_peek"])
+	var body: Node3D = null
+	for a: Node3D in present():
+		if a.stand_in == null or a.stand_in.get("peer_id") == null:
+			continue
+		body = a.stand_in
+		var who := int(body.peer_id)
+		var row: Dictionary = _stunt.get(who, {"on": "", "wait": -1.0, "n": 0})
+		_stunt[who] = row
+		var now := str(parkour.doing(who)) if parkour != null else ""
+		if row.on == "leap" and (now in ["fall", "hang", "climb"] or (now == "" and str(body.vis.current) == "jump")):
+			now = "leap"                      # 落ちてくる所も、縁にぶら下がって登る所も、飛び移りの続き
+		elif now == "hang":
+			now = "climb"
+		if float(body.down) > 0.0:
+			if float(row.wait) >= 0.0 or row.on != "":
+				_note(i, ["%sが、のびてしまった" % a.label], 1.0)
+			row.wait = -1.0
+			row.on = ""
+			continue
+		if row.on != "" and now != row.on:
+			var r := _stunt_miss(b, row, body, str(a.label))
+			row.on = ""
+			if r == "":
+				row.wait = FLOW_SAFE if b.get("flow", false) else STUNT_SAFE
+			else:
+				_note(i, [r], 1.0)
+		if now in moves:
+			if row.on == "":
+				row.merge({"on": now, "all": 0.0, "seen": 0.0, "crew": 0.0, "alone": 0.0, "over": 0.0, "under": false,
+					"from": body.global_position, "last": body.global_position}, true)
+			row.all += dt
+			if crew:
+				row.crew += dt
+			elif f["actors"][a.aid]["vis"] or _shows(a.chest_pos(), [body.get_rid()]):
+				row.seen += dt
+				if not beside:
+					row.alone += dt
+			var step: Vector3 = body.global_position - (row.last as Vector3)
+			row.last = body.global_position
+			if now == "leap" and (row.from as Vector3).y - _floor_under(body) >= VOID_DEEP:
+				row.over += Vector2(step.x, step.z).length()
+			if not row.under and b.get("under", false):
+				row.under = _roof_over(body)
+		if float(row.wait) >= 0.0:
+			row.wait -= dt
+			if float(row.wait) < 0.0:
+				row.n += 1
+				_acc[i] = float(row.n)
+				if int(row.n) >= int(b.get("times", 1)):
+					_met(i)
+					return
+				_broadcast()
+	if body == null:
+		_note(i, ["スタントは、班の誰かが役に入ってやる（雇った役者・パネルには出来ない）"], dt)
+
+
+# その動きが、数えられない理由（""＝よし）
+func _stunt_miss(b: Dictionary, row: Dictionary, body: Node3D, label: String) -> String:
+	var name := str(MOVES.get(row.on, "動く"))
+	if row.on == "leap":
+		if body.global_position.y - (row.from as Vector3).y < -1.2:
+			return "向こうへ届かず、落ちてしまった"
+		if float(row.over) < 0.3:
+			return "跳んだ下が、ただの床だった（高い所から、高い所へ跳ぶ）"
+		if float(row.over) < float(b.get("gap", GAP_M)):
+			return "飛び移る幅が、足りなかった（もっと離す・走って跳ぶ）"
+	if b.get("under", false) and not row.under:
+		return "何もくぐらずに、%s（怪獣の足の間・物の下をくぐる）" % str({"slide": "滑った", "roll": "転がった"}.get(row.on, "動いた"))
+	if float(row.crew) > float(row.all) * (1.0 - STUNT_SEEN):
+		return "%sところに、スタッフが映っていた" % name
+	if float(row.seen) < float(row.all) * STUNT_SEEN:
+		return "%sが%sところが、映っていなかった" % [label, name]
+	if float(row.alone) > float(row.seen) * 0.5:
+		return "%sところに、怪獣が映っていなかった" % name
+	return ""
+
+
+# その人の真下の床の高さ（何も無ければ、ずっと下）
+func _floor_under(body: Node3D) -> float:
+	var at: Vector3 = body.global_position + Vector3(0, 0.3, 0)
+	var q := PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 8.0, 1 | 2)
+	q.exclude = [body.get_rid()]
+	var hit: Dictionary = game.get_world_3d().direct_space_state.intersect_ray(q)
+	return float(hit.position.y) if not hit.is_empty() else -INF
+
+
+# 物の下をくぐっているか（頭の上 UNDER_M までに、物がある）
+func _roof_over(body: Node3D) -> bool:
+	var at: Vector3 = body.global_position + Vector3(0, 0.5, 0)
+	var q := PhysicsRayQueryParameters3D.create(at, at + Vector3.UP * UNDER_M, 2)
+	q.exclude = [body.get_rid()]
+	return not game.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 func _rule_show(i: int, f: Dictionary, dt: float, crew: bool) -> void:

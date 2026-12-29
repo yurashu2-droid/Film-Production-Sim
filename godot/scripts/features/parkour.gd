@@ -9,6 +9,8 @@ extends Node
 ##   ・走って跳ぶ・高い所から落ちる時は、体の形も大きくなる（合図は要らない。どの画面でも、体の速さから決める）
 ##   ・物を持っていると出来ない（跳ぶのは今までどおり）。軽い物（8kg より軽い物）の縁には、つかまれない
 ## 体を動かすのは自分の画面（player.gd の物理のコマの前に、速さを決めて渡す）。姿勢は、合図（parkour）で全員の画面に出す（parkour_pose.gd）。
+## 見返し・試写会では、姿勢を録画の時刻から決める（合図から時計を進めない）。編集者が切る・戻す・遅くしても、体の場所と姿勢がずれない。
+## 付ける相手は、撮影中の動きを再現している体（試写会なら人形）で、客席の本人ではない。
 ## 確認は tests/parkour_test.gd。説明は docs/production/parkour.md
 const Pose := preload("res://scripts/parkour_pose.gd")
 const Dust := preload("res://scripts/toon_dust.gd")
@@ -59,7 +61,9 @@ var _rolled_at := -100.0         # 最後に転がり始めた時刻（秒）
 var _clock := 0.0
 var _wait := 0.0                 # 手を離した直後は、つかまり直さない
 var _shape: CollisionShape3D
-var _poses := {}                 # 番号 → {pose, vis, mode, t, len, last, vy, hs}
+var _poses := {}                 # 番号（人形は "d番号"） → {pose, vis, mode, t, len, last, vy, hs}
+var _film := {}                  # 見返し中：番号 → [動き, 割合, 手, 側, 始まった時刻, 長さ]（ホストが決めて配る）
+var _film_t := 0.0
 
 
 func setup() -> void:
@@ -403,7 +407,10 @@ func hook_rec_events() -> Array:
 
 func hook_event(_n: String, a: Array) -> void:
 	var pl := game.players.get(int(a[0])) as Node3D
-	if pl == null or (pl.is_local and not game.replaying):
+	if game.replaying:
+		_effects(a)                           # 姿勢は、録画の時刻から決める（_read_film）
+		return
+	if pl == null or pl.is_local:
 		return                                # 自分の分は、動き出した瞬間に出してある
 	_show(a)
 
@@ -411,7 +418,7 @@ func hook_event(_n: String, a: Array) -> void:
 # 姿勢と音・土ぼこりを出す（全員の画面）
 func _show(a: Array) -> void:
 	var who := int(a[0])
-	var row := _row(who)
+	var row := _row(who, game.players.get(who) as Node3D)
 	if row.is_empty():
 		return
 	var what := str(a[1])
@@ -422,8 +429,12 @@ func _show(a: Array) -> void:
 		row.pose.stop()
 		return
 	row.pose.start(what, a[3], float(a[4]))
+	_effects(a)
+
+
+func _effects(a: Array) -> void:
 	var at: Vector3 = a[5]
-	match what:
+	match str(a[1]):
 		"vault":
 			Sfx.play("whoosh_soft", at)
 			if not (a[3] as Array).is_empty():
@@ -449,9 +460,16 @@ func _dust(at: Vector3, size: float, count: int) -> void:
 		puff.burst(Vector3(sin(turn), 0.0, cos(turn)), size)
 
 
-# その人の姿勢の部品（キャラを替えたら作り直す）
-func _row(who: int) -> Dictionary:
-	var pl := game.players.get(who) as Node3D
+# その人が、いま何をしているか（"vault"・"hang"・"climb"・"slide"・"roll"・"leap"・"fall"。""＝ふつう）。採点（production_beats.gd）が見る
+func doing(who: int) -> String:
+	var row: Dictionary = _poses.get(who, {})
+	if row.is_empty() or not is_instance_valid(row.pose):
+		return ""
+	return str(row.mode) if str(row.mode) != "" else str(row.pose.mode)
+
+
+# その体の姿勢の部品（キャラを替えたら作り直す）
+func _row(who: Variant, pl: Node3D) -> Dictionary:
 	if pl == null or not is_instance_valid(pl) or pl.vis == null or pl.vis.skel == null:
 		_poses.erase(who)
 		return {}
@@ -470,8 +488,13 @@ func _row(who: int) -> Dictionary:
 func _process(delta: float) -> void:
 	if game == null or delta <= 0.0:
 		return
+	var doubles: Dictionary = game.replay_doubles
+	if game.replaying:
+		_play_film(delta, doubles)
 	for who: Variant in (game.players as Dictionary).keys():
-		var row := _row(int(who))
+		if game.replaying and not doubles.has(who):
+			continue                              # 人形がいない見返しは、本人の体で再現している
+		var row := _row(who, game.players[who] as Node3D)
 		if row.is_empty():
 			continue
 		var pl := game.players[who] as Node3D
@@ -504,3 +527,87 @@ func _process(delta: float) -> void:
 				pose.start(want)
 		if want == "leap":
 			pose.u = clampf(0.5 - float(row.vy) / pace / 11.6, 0.0, 1.0)
+
+
+# ---- 見返し・試写会 ----
+
+# 録画の、いまの時刻の姿勢を、再現している体に付ける
+func _play_film(delta: float, doubles: Dictionary) -> void:
+	if Net.is_host():
+		var was := _film
+		_film = _read_film()
+		_film_t -= delta
+		if _film_t <= 0.0 and Net.has_peers() and not (_film.is_empty() and was.is_empty()):
+			_film_t = 0.05
+			c_film.rpc(_film)
+	else:
+		for who: Variant in _film:
+			var e: Array = _film[who]
+			if float(e[5]) > 0.0:
+				e[1] = clampf(float(e[1]) + delta / float(e[5]), 0.0, 1.0)       # 次が届くまでの間
+	for who: Variant in (game.players as Dictionary).keys() + doubles.keys():
+		var stand_in := doubles.has(who)
+		var body := (doubles[who] if stand_in else game.players[who]) as Node3D
+		var row := _row("d%d" % int(who) if stand_in else who, body)
+		if row.is_empty():
+			continue
+		row.last = body.global_position
+		row.vy = 0.0
+		row.hs = 0.0
+		var pose: SkeletonModifier3D = row.pose
+		var now: Array = _film.get(who, [])
+		if now.is_empty():
+			row.mode = ""
+			row.erase("key")
+			if pose.mode != "":
+				pose.stop()
+			continue
+		var key := "%s%.2f" % [now[0], float(now[4])]
+		if pose.mode != str(now[0]) or row.get("key", "") != key:
+			pose.start(str(now[0]), now[2], float(now[3]))
+			row.key = key
+		pose.u = float(now[1])
+
+
+@rpc("authority", "call_remote", "unreliable")
+func c_film(film: Dictionary) -> void:
+	_film = film
+
+
+# ホスト：録画のコマと合図から、いまの時刻の姿勢を決める
+func _read_film() -> Dictionary:
+	var out := {}
+	var shot: Array = game._replay.get("frames", [])
+	if shot.size() < 2:
+		return out
+	var t := float(game.replay_t)
+	# 動き出しの合図
+	for e: Array in game._replay["events"]:
+		if float(e[0]) > t:
+			break
+		if str(e[1]) != "parkour":
+			continue
+		var a: Array = e[2]
+		var what := str(a[1])
+		var age := t - float(e[0])
+		var secs := float(a[2])
+		if what == "" or (what in ["vault", "climb", "roll"] and age > secs + 0.1):
+			out.erase(int(a[0]))
+			continue
+		out[int(a[0])] = [what, clampf(age / secs, 0.0, 1.0) if secs > 0.0 else 0.0, a[3], float(a[4]), float(e[0]), secs]
+	# 走って跳ぶ・落ちる形は、コマの間の速さから
+	var i := clampi(int(game._replay_i), 0, shot.size() - 2)
+	var span := maxf(float(shot[i + 1][0]) - float(shot[i][0]), 0.001)
+	for who: Variant in shot[i][1]["pl"]:
+		if out.has(who) or not (shot[i + 1][1]["pl"] as Dictionary).has(who):
+			continue
+		var a: Array = shot[i][1]["pl"][who]
+		var b: Array = shot[i + 1][1]["pl"][who]
+		if str(a[2]) != "jump" or (a.size() >= 6 and int(a[5]) != 0):
+			continue
+		var move: Vector3 = ((b[0] as Vector3) - (a[0] as Vector3)) / span
+		if move.y < -FALL_FAST:
+			out[who] = ["fall", 0.0, [], 1.0, 0.0, 0.0]
+		elif Vector2(move.x, move.z).length() > FAST:
+			out[who] = ["leap", clampf(0.5 - move.y / 11.6, 0.0, 1.0), [], 1.0, 0.0, 0.0]
+	return out

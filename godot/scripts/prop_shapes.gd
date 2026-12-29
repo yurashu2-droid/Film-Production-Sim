@@ -39,6 +39,20 @@ const TABLE := {
 		["cyl", Vector3(0, 0.194, 0), 0.062, 0.032],
 		["box", Vector3(0, 0.033, -0.18), Vector3(0.056, 0.056, 0.015)],
 	]},
+	# ==== スタントの組み物（features/stunt_sets.gd） ====
+	# ハリボテのビル：上に乗って走れる箱ひとつ（屋上の床は、高さ 1.75m で平ら）と、うしろの柵
+	"biru_a": {"com": Vector3(0, 0.55, 0), "shapes": [
+		["box", Vector3(0, 0.875, 0), Vector3(1.8, 1.75, 1.2)],
+		["box", Vector3(0, 1.975, -0.56), Vector3(1.8, 0.45, 0.08)],
+	]},
+	"biru_b": {"com": Vector3(0, 0.55, 0), "shapes": [
+		["box", Vector3(0, 0.875, 0), Vector3(1.8, 1.75, 1.2)],
+		["box", Vector3(0, 1.975, -0.56), Vector3(1.8, 0.45, 0.06), "thin"],
+	]},
+	"biru_c": {"com": Vector3(0, 0.55, 0), "shapes": [
+		["box", Vector3(0, 0.875, 0), Vector3(1.8, 1.75, 1.2)],
+		["box", Vector3(0, 1.975, -0.56), Vector3(1.8, 0.45, 0.06), "thin"],
+	]},
 	# 飴ガラスの窓の枠（features/candy_glass.gd）。開口には置かない（板の当たりは、割れるまでの間だけ別に付く）
 	"candy_window": {"com": Vector3(0, 0.55, 0), "shapes": [
 		["box", Vector3(-0.655, 1.04, 0), Vector3(0.11, 2.08, 0.18)],

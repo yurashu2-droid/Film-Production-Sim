@@ -5,6 +5,8 @@ extends RefCounted
 ## 起きる時：床に付いたまま起き上がり、少し行きすぎてから止まる。
 const FALL := 0.55
 const RISE := 0.5
+const TALL := 1.7              # 背がこれより高い物は、その分ゆっくり倒れる・起きる（大きい物ほど、時間がかかって見える。高さの平方根）
+const SLOWEST := 1.8
 const SWAY := 0.12             # 倒れる前の揺り戻しに使う割合
 const SWAY_ANGLE := 0.07
 
@@ -41,7 +43,12 @@ func start(lead: Node3D, group: Array, away: Vector3) -> void:
 					if c.y < ground + 0.1:
 						reach = maxf(reach, (c - pivot).dot(away))
 		pivot += away * maxf(reach, 0.0)
-	moves.append({"bodies": group, "boxes": boxes, "from": from, "pivot": pivot, "axis": axis.normalized(), "angle": PI * 0.5 if fall else up.angle_to(Vector3.UP),
+	# 端から端までの長さ（立っていれば、背の高さ）
+	var long := 0.0
+	for i in group.size():
+		for c: Vector3 in _corners(boxes[i], from[i]):
+			long = maxf(long, (c - pivot).length())
+	moves.append({"bodies": group, "boxes": boxes, "from": from, "slow": clampf(sqrt(long / TALL), 1.0, SLOWEST), "pivot": pivot, "axis": axis.normalized(), "angle": PI * 0.5 if fall else up.angle_to(Vector3.UP),
 		"floor": ground, "t": 0.0, "fall": fall})
 
 
@@ -52,14 +59,14 @@ func tick(delta: float) -> void:
 			continue
 		m["t"] = float(m["t"]) + delta
 		var fall: bool = m["fall"]
-		var u := clampf(float(m["t"]) / (FALL if fall else RISE), 0.0, 1.0)
+		var u := clampf(float(m["t"]) / ((FALL if fall else RISE) * float(m["slow"])), 0.0, 1.0)
 		var turn := float(m["angle"]) * _rise(u) if not fall else _fall(u, float(m["angle"]))
 		_pose(m, turn)
 		if u < 1.0:
 			continue
 		moves.erase(m)
 		# 床で小さくはねる（あとは、物の重さにまかせる）
-		var spin: Vector3 = (m["axis"] as Vector3) * (-0.9 if fall else 0.0)
+		var spin: Vector3 = (m["axis"] as Vector3) * (-0.9 / float(m["slow"]) if fall else 0.0)
 		for b: RigidBody3D in m["bodies"]:
 			b.angular_velocity = spin
 			b.linear_velocity = spin.cross(b.global_transform * b.center_of_mass - (m["pivot"] as Vector3))

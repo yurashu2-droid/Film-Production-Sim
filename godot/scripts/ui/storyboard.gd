@@ -55,6 +55,9 @@ static func svg(story: String, index: int) -> String:
 	elif story == "kaiju5":
 		# 5場面の完全版（production_flow.gd の JOBS の board）
 		body = [_kaiju5_1(), _kaiju_1(), _kaiju5_3(), _kaiju5_4(), _kaiju5_5()][clampi(index, 0, 4)]
+	elif story == "rooftop":
+		# 屋上の逃走：怪獣あらわる → よじ登る → 跳ぶ → 足の間を滑り抜ける → 倒れた怪獣の前
+		body = [_kaiju_1(), _roof_2(), _roof_3(), _roof_4(), _kaiju5_5()][clampi(index, 0, 4)]
 	elif story == "travel":
 		# 旅する二人（場所が変わる4カット）：城の門 → 月夜の丘 → 爆発 → 寄りで決め
 		body = [_castle_1(), _travel_2(), _castle_2(), _castle_3()][clampi(index, 0, 3)]
@@ -482,6 +485,54 @@ static func _trap_4() -> String:
 
 
 # ---- 名場面のパロディ（10〜16）の絵 ----
+
+# 屋上のあるビル（正面の壁と、最上階の窓）
+static func _tower(x: float, y: float, w: float) -> String:
+	var out := '<path d="M %.1f,270 L %.1f,%.1f h %.1f V 270 Z" fill="%s" stroke="%s" stroke-width="3.5"/>' % [x, x, y, w, PAPER, PENCIL]
+	out += _line([Vector2(x, y + 11), Vector2(x + w, y + 11)], SOFT, 2.0)
+	var n := maxi(int(w / 62.0), 1)
+	for k in n:
+		var cx := x + w * (float(k) + 0.5) / float(n)
+		out += '<rect x="%.1f" y="%.1f" width="32" height="44" fill="%s" stroke="%s" stroke-width="2.5"/>' % [cx - 16.0, y + 28.0, LIGHT, SOFT]
+	return out
+
+
+# 縁に飛びついて、よじ登る
+static func _roof_2() -> String:
+	var out := _tower(210, 116, 262)
+	# 縁にぶら下がる人：両手が縁に届いていて、足は宙
+	out += _line([Vector2(180, 152), Vector2(192, 132), Vector2(214, 115)], PENCIL, 4.0) + _line([Vector2(180, 152), Vector2(198, 140), Vector2(214, 117)], PENCIL, 4.0)
+	out += _line([Vector2(180, 152), Vector2(172, 184)], PENCIL, 4.5)
+	out += _line([Vector2(172, 184), Vector2(190, 200), Vector2(200, 218)], PENCIL, 4.0) + _line([Vector2(172, 184), Vector2(166, 206), Vector2(152, 222)], PENCIL, 4.0)
+	out += '<circle cx="180" cy="137" r="11" fill="%s" stroke="%s" stroke-width="4"/>' % [PAPER, PENCIL]
+	out += _swing(Vector2(120, 226), Vector2(118, 74), Vector2(232, 74))
+	return out
+
+
+# 屋上から屋上へ跳ぶ
+static func _roof_3() -> String:
+	var out := _tower(-8, 150, 168) + _tower(316, 150, 176)
+	out += _ghost(_burst_path(Vector2(74, 92), 58, 30)) + _question(Vector2(74, 92), 0.9)
+	out += _fig(Vector2(238, 126), 0.86, "run", false, -12.0)
+	out += _swing(Vector2(150, 118), Vector2(238, -20), Vector2(336, 118))
+	# 下は、抜けている
+	out += _arrow(Vector2(238, 160), Vector2(238, 250))
+	return out
+
+
+# 怪獣の足の間を、滑り抜ける
+static func _roof_4() -> String:
+	var out := _ground(238)
+	out += _ghost("M 116,238 C 104,120 128,18 240,14 C 352,18 376,120 364,238 L 312,238 C 312,164 296,134 240,134 C 184,134 168,164 168,238 Z")
+	out += _question(Vector2(240, 74), 1.5)
+	# 滑る人：体を後ろへ倒して、片足を前へ
+	out += _line([Vector2(206, 196), Vector2(226, 224)], PENCIL, 4.5)
+	out += _line([Vector2(226, 224), Vector2(256, 226), Vector2(286, 234)], PENCIL, 4.0) + _line([Vector2(226, 224), Vector2(246, 212), Vector2(256, 234)], PENCIL, 4.0)
+	out += _line([Vector2(208, 200), Vector2(190, 214), Vector2(182, 234)], PENCIL, 4.0) + _line([Vector2(208, 200), Vector2(226, 200), Vector2(242, 192)], PENCIL, 4.0)
+	out += '<circle cx="199" cy="184" r="11" fill="%s" stroke="%s" stroke-width="4"/>' % [PAPER, PENCIL]
+	out += _arrow(Vector2(120, 256), Vector2(360, 256))
+	return out
+
 
 static func _parody(name: String) -> String:
 	match name:
