@@ -185,6 +185,22 @@ func run() -> void:
 		film.cam_yaw = atan2(-to.x, -to.z))
 	check(orders.done.size() == 12, "12種類、ぜんぶ応えられる")
 	check(str(orders._pick(game.judge.frame).get("id", "")) == "round" and orders._words({"id": "round", "tag": "", "more": orders._once_more({"id": "round"})}, false).begins_with("もう1周"), "回したら、続けて「もう1周」")
+	# 「もう1周」は、言われてから回した分だけ。言われた時の回転の残りでは、応えた事にしない
+	var spin := func(ask: Dictionary, paces: Array) -> bool:
+		var turn := 0.0
+		for v: float in paces:
+			turn += v
+			film.global_position = mid + away.rotated(Vector3.UP, turn)
+			if orders._met(ask, game.judge.frame, 1.0 / 60.0):
+				return true
+		return false
+	var fading: Array = range(300).map(func(i: int) -> float: return 0.06 * pow(0.985, i))
+	var pushed: Array = range(300).map(func(_i: int) -> float: return 0.05)
+	var more := {"id": "round", "acc": 0.0, "more": true}
+	check(not spin.call(more, fading.slice(0, 200)) and absf(float(more["acc"])) < 1.0, "「もう1周」は、残りの回転では数えない（%.2f）" % absf(float(more["acc"])))
+	check(spin.call(more, pushed), "回し直せば、応えたことになる")
+	check(spin.call({"id": "round", "acc": 0.0, "more": false}, fading), "はじめの「まわって」は、回っている最中でも数える")
+	film.global_position = mid + away
 	orders.done.append((orders.done[-1] as Array).duplicate())
 	check(range(20).all(func(_i: int) -> bool: return str(orders._pick(game.judge.frame).get("id", "")) != "round"), "「もう1周」は、1回の本番に1度だけ")
 	orders.done.pop_back()

@@ -238,6 +238,7 @@ script_case roof-stunt 200 'ROOF_STUNT_TEST_OK' roof_stunt_test.gd --fixed-fps 6
 script_case monster-stand 120 'MONSTER_STAND_OK' monster_stand_test.gd --fixed-fps 60
 script_case mv 200 'MV_TEST_OK' mv_test.gd --fixed-fps 60
 script_case orbit-peg 200 'ORBIT_PEG_TEST_OK' orbit_peg_test.gd --fixed-fps 60
+script_case body-turn 120 'BODY_TURN_TEST_OK' body_turn_test.gd --fixed-fps 60
 script_case pr 420 'PR_TEST_OK' pr_test.gd --fixed-fps 60
 script_case spectacle 120 'SPECTACLE_TEST_OK' spectacle_test.gd --fixed-fps 60
 script_case travel 200 'TRAVEL_TEST_OK' travel_test.gd --fixed-fps 60

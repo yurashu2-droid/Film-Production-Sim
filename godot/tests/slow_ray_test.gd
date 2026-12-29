@@ -88,12 +88,36 @@ func run() -> void:
 	me.global_position = ground + Vector3(0.0, 0.1, 0.0)
 	await frames(10)
 	check(int(me.peer_id) in f.players_in and me.get_node_or_null("SlowAura") != null, "光線の中の人は、浴びている（光の玉が付く）")
-	check(absf(me.vis.anim.speed_scale - f.SLOW) < 0.001, "体の動きも、ゆっくりになる")
+	var pace: float = me.vis.time_scale if me.vis.get("time_scale") != null else me.vis.anim.speed_scale
+	check(absf(pace - f.SLOW) < 0.001, "体の動きも、ゆっくりになる")
 	var from: Vector3 = me.global_position
 	me.global_position = from + Vector3(0.0, 0.0, 1.0)        # 1コマで 1m 動いたことにする
 	f._slow_people()
 	var moved: float = me.global_position.distance_to(from)
 	check(moved > 0.2 and moved < 0.4, "動いた分は、0.3 倍になる（%.2f m）" % moved)
+	# 光線の中で跳ぶと、同じ高さまで、長く浮く
+	var hop: Array = []
+	for lit: bool in [true, false]:
+		f.beam_override = [ground + Vector3(-5.0, 1.6 if lit else 30.0, 0.0), Vector3(1.0, 0.0, 0.0)]
+		me.global_position = ground + Vector3(0.0, 0.1, 0.0)
+		me.velocity = Vector3.ZERO
+		await frames(20)
+		me.velocity.y = 5.0
+		var air := 0
+		var high := 0.0
+		for i in 300:
+			await physics_frame
+			air += 1
+			high = maxf(high, me.global_position.y - ground.y)
+			if i > 5 and me.is_on_floor():
+				break
+		hop.append([air / 60.0, high])
+	check(float(hop[0][0]) > float(hop[1][0]) * 2.2 and absf(float(hop[0][1]) - float(hop[1][1])) < 0.35,
+		"光線の中で跳ぶと、長く浮く（中 %.2f 秒・%.2f m／外 %.2f 秒・%.2f m）" % [hop[0][0], hop[0][1], hop[1][0], hop[1][1]])
+	f.beam_override = [ground + Vector3(-5.0, 0.9, 0.0), Vector3(1.0, 0.0, 0.0)]
+	me.velocity = Vector3.ZERO
+	me.global_position = ground + Vector3(0.0, 0.1, 0.0)
+	await frames(10)
 	# 自分が浴びている間：画面のふちの手がかりが出る。光線の中で鳴る音は低い
 	await frames(30)
 	check(f._cue.visible and f._cue_k > 0.9, "自分が浴びている間は、自分の画面に手がかりが出る（%.2f）" % f._cue_k)

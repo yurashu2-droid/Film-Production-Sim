@@ -21,6 +21,7 @@ var turned := 0.0                     # いまの場面で、カメラが回っ�
 var _best := {}                       # この本番で、いちばん良かった時 {"air", "man", "turn"}
 var _by_take := {}                    # テイクの番号 → _best
 var _was := {}                        # 物・人 → [前の場所, ならした速さ]
+var _aloft := {}                      # スロー光線の中で浮いて、まだ降りていない役
 var _scene := -1
 var _last := NAN
 
@@ -40,6 +41,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if _spec().is_empty():
 		_was.clear()
+		_aloft.clear()
 		_scene = -1
 		return
 	var beats: Node = game.beats
@@ -49,6 +51,7 @@ func _physics_process(delta: float) -> void:
 		_last = NAN
 	for a: Node3D in beats.present():
 		_track(a, a.chest_pos(), delta)
+		_float_up(a)
 	for p: Node3D in game.props.values():
 		if not p.absent and p.stored_in == 0:
 			_track(p, p.center_global(), delta)
@@ -80,7 +83,22 @@ func speed(key: Node3D) -> float:
 
 # 動いてしまった役の名前
 func moved() -> Array:
-	return (game.beats.present() as Array).filter(func(a: Node3D) -> bool: return speed(a) > MOVING).map(func(a: Node3D) -> String: return str(a.label))
+	return (game.beats.present() as Array).filter(func(a: Node3D) -> bool: return speed(a) > MOVING and not _drifting(a)).map(func(a: Node3D) -> String: return str(a.label))
+
+
+# スロー光線を浴びて、宙にいる役（跳んだ・爆風で浮いた）：止まって見えるので、動いたうちに入れない（2026-12-29）。
+# 一度浴びて浮いたら、降りるまで。光の帯は細く、いちばん高い所で少しはみ出す
+func _drifting(a: Node3D) -> bool:
+	return _aloft.has(a)
+
+
+func _float_up(a: Node3D) -> void:
+	var ray: Object = game.hooks.feature("slow_ray")
+	var body: Node3D = a.stand_in if a.stand_in != null else a
+	if not (body is CharacterBody3D) or (body as CharacterBody3D).is_on_floor():
+		_aloft.erase(a)
+	elif ray != null and (int(body.peer_id) in ray.players_in if a.stand_in != null else int(a.aid) in ray.actors_in):
+		_aloft[a] = true
 
 
 # 宙に止まって映っている物

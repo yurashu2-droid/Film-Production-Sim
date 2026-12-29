@@ -18,6 +18,7 @@ const LENGTH := 0.42                 # 懐中電灯の長さ（この長さに�
 const SLOW := 0.3                    # 浴びている間の速さの倍率
 const RANGE := 9.0                   # 光線の届く距離
 const HALF_ANGLE := 0.17             # 光線の広がり（ラジアン。約10度）
+const FALL_STEP := 1.0               # 1コマで、これより急に落ち始めた分は、重さで落ちたのではない（頭をぶつけた など）
 const JOLT := 3.0                    # 浴びている物の速さが1コマでこれより変わったら（爆風・ぶつかった）、その分もゆっくりにする
 const SlowField := preload("res://vfx/vfx_slow_field.gd")
 const SOUND_PITCH := 0.55            # 光線の中で鳴る音の高さ（低く、間延びする）
@@ -47,6 +48,7 @@ var _axis := Vector3.FORWARD         # 懐中電灯の頭の向き（物から�
 var _lens: MeshInstance3D
 var _slowed := {}                    # ゆっくりにしてある物（物のID → 前のコマの速さ）（ホスト）
 var _prev := {}                      # ゆっくりにしている人 → 前のコマの場所
+var _prev_vy := {}                   # 浴びている人 → 前のコマの、上向きの速さ
 var _anim_slow := {}                 # 体の動きをゆっくりにしてある人（見た目）
 var _fx: Node3D                      # 見た目（vfx/vfx_slow_field.gd）
 var _cue_layer: CanvasLayer          # 自分が浴びている間の、画面のふちのたわみ
@@ -363,10 +365,17 @@ func _slow_people() -> void:
 		if _prev.has(body):
 			var from: Vector3 = _prev[body]
 			body.global_position = from + (body.global_position - from) * SLOW
+			# 宙にいる間は、落ち始めるのも同じだけゆっくり：跳んだ人が、同じ高さまで、長く浮く
+			# （場所だけ 0.3 倍だと、浮いている長さは変わらず、低く跳ぶだけになっていた。2026-12-29）
+			var fell: float = float(_prev_vy[body]) - body.velocity.y
+			if fell > 0.0 and fell < FALL_STEP and not body.is_on_floor():
+				body.velocity.y += fell * (1.0 - SLOW)
 		_prev[body] = body.global_position
+		_prev_vy[body] = body.velocity.y
 	for body: Variant in _prev.keys():
 		if not live.has(body):
 			_prev.erase(body)
+			_prev_vy.erase(body)
 	# 体の動き（見た目）も、ゆっくりに（全員の画面）
 	var slow_now := {}
 	for id: Variant in players_in:

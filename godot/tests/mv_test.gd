@@ -147,6 +147,13 @@ func run() -> void:
 	check(await wait_lit(0, 6.0), "1 歌い出しが撮れた（一人の寄り）")
 	await pan(Vector3(-4.6, 1.2, 0), 2.4)
 	check(beats.scene == 0, "ゆっくり向きを変えても、進まない")
+	# 物に貼ったカメラが速く回っても、振ったことにはしない
+	cam.taped = true
+	await pan(WHO + Vector3(0, 1.3, 0), 0.3)
+	await pan(Vector3(-4.6, 1.2, 0), 0.3)
+	check(beats.scene == 0, "貼ったカメラが速く回っても、次の場面へ進まない")
+	cam.taped = false
+	await ticks(10)
 	await pan(WHO + Vector3(0, 1.3, 0), 0.3)
 	check(beats.scene == 1, "速く振ると、次の場面へ")
 

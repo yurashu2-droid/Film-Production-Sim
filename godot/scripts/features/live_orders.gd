@@ -46,6 +46,8 @@ const COIN_STEP := 10                       # 続けて応えると、1つごと
 const COIN_TOP := 60
 const SHAKE := 0.018                        # 「揺らせ」：この角度（ラジアン）より大きく振って、すぐ返す、を2秒に4回（三脚はねばるので、大きく振る）
 const ROUND := 0.7                          # 「回せ」：止まらずに、役者のまわりをこれだけ（ラジアン。約40度）
+const LAP := 4.2                            # 「もう1周」：言葉どおり、ぐるっと（約240度）
+const TAPED_AWAY := 5.5              # 物に貼ったカメラの時、役者からこれだけ離れて見る（m）
 const REACH := 22.0                         # 現場の真ん中から、この距離までの物だけを当てにする
 const SEND := 0.5
 const YELLOW := Color("f0b429")
@@ -459,10 +461,15 @@ func _met(a: Dictionary, f: Dictionary, dt: float) -> bool:
 			var eye: Vector3 = _film().global_position - game.actors_mid()
 			var ang := atan2(eye.x, eye.z)
 			var step := wrapf(ang - float(a.get("ang", ang)), -PI, PI)
+			# 「もう1周！」は、言われてから回した分だけ（前の回転の残りでは、応えた事にしない）：一度ゆるむか、また速くなってから
+			var pace := absf(step) / maxf(dt, 0.0001)
+			if a.has("ang"):          # 最初の1コマは、まだ比べられない
+				a["low"] = minf(float(a.get("low", INF)), pace)
+			a["live"] = bool(a.get("live", not bool(a.get("more", false)))) or float(a.get("low", INF)) < 0.35 or pace > float(a.get("low", INF)) + 0.5
 			a["ang"] = ang
-			if absf(step) < 0.3 and _biggest(f) > 0.0:
+			if absf(step) < 0.3 and _biggest(f) > 0.0 and bool(a["live"]):
 				a["acc"] = float(a["acc"]) + step          # 行って戻った分は、打ち消し合う
-			return absf(float(a["acc"])) >= ROUND
+			return absf(float(a["acc"])) >= (LAP if bool(a.get("more", false)) else ROUND)
 		"scared":
 			need = 0.3
 			ok = _stars().any(func(p: Node3D) -> bool: return (str(p.vis.face) in ["shock", "surprised"] or str(p.vis.current).contains("flinch")) and _star_seen(p))
@@ -492,6 +499,15 @@ func _set_point() -> Vector3:
 
 func _stand_at() -> Vector3:
 	var film: Node3D = _film()
+	if bool(film.taped):
+		# 動く物に貼ったカメラは、追いかけない。円の外で、立って見る
+		var mid: Vector3 = game.actors_mid()
+		var out: Vector3 = (film.global_position if _goal == Vector3.INF else _goal) - mid
+		out.y = 0.0
+		if _goal != Vector3.INF and out.length() > TAPED_AWAY - 0.5:
+			return _goal
+		var spot := mid + (out.normalized() if out.length() > 0.1 else Vector3.BACK) * TAPED_AWAY
+		return Vector3(spot.x, _flow().site_center().y, spot.z)
 	var dir := _ahead()
 	var side := dir.cross(Vector3.UP).normalized()
 	var base: Vector3 = film.global_position

@@ -23,6 +23,10 @@ func _physics_process(delta: float) -> void:
 	if beats == null or not beats.active() or int(game.state) != int(game.S.TAKE):
 		_yaw = NAN
 		return
+	if bool(game.program_camera().taped):
+		_yaw = NAN                      # 物に貼ったカメラが回るのは、振ったのではない（台車で回り終わって、勝手に次の場面へ進んだ）
+		_forget()
+		return
 	var dir: Vector3 = -game.program_camera().view_cam.global_basis.z
 	var now := atan2(dir.x, dir.z)
 	var step := 0.0 if is_nan(_yaw) else wrapf(now - _yaw, -PI, PI)
