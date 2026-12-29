@@ -37,6 +37,9 @@ const GUST_N := 3                # 倒れる物の数
 const GUST_FELL := 0.35          # これだけ落ちたか（m）、
 const GUST_TIP := 0.35           #   〃 これだけ傾いたら、倒れた（上向きの成分）
 const GUST_SMALL := 0.12         # これより小さい物は、数えない（半分の大きさ。m）
+const BESIDE := 1.3             # 向かい合う間、自分の視点（三人称）を、右の肩の横へずらす幅（m。まっすぐ後ろだと、相手が自分の体に隠れる）
+const WALL_OFF := 0.55           #   〃 後ろの壁から離す長さ
+const BESIDE_FAR := 3.0          #   〃 ずらし始める、相手までの近さ
 const COINS := 25
 const COINS_MOST := 100
 
@@ -54,6 +57,11 @@ var _turn := 1.0                 # 右・左・右
 var _chain := 0
 var _last := -100.0
 var _threat := {}                # 自分がなぐられる所 {by, hit}
+var _shift := 0.0                # 自分の視点を、横へずらしている幅
+var _side := 1.0                 #   〃 側（1＝右 -1＝左）
+var _side_t := 0.0
+var _tight := false
+var _short := false              # 視点の、後ろへ下がる長さを、いま変えている
 
 
 func setup() -> void:
@@ -217,6 +225,74 @@ func hook_event(_n: String, a: Array) -> void:
 
 # ---- 進み（ホスト） ----
 
+func _process(delta: float) -> void:
+	if game != null:
+		_beside(delta)
+
+
+# なぐり合いの間だけ、自分の視点を肩の横へ。視点の置き場所は、毎コマ player.gd がまん中へ戻すので、そのあとで足す
+func _beside(delta: float) -> void:
+	var me: Node3D = game.local_player()
+	if me == null or me.arm == null or me.first_person:
+		_shift = 0.0
+		return
+	var want := 0.0
+	if not game.replaying and int(me.operating) == 0 and _role_of(int(me.peer_id)) >= 0 and not _cue().is_empty():
+		for who: int in _people():
+			var gap: Vector3 = _parkour().body_of(who).global_position - me.global_position
+			gap.y = 0.0
+			if who != int(me.peer_id) and gap.length() < BESIDE_FAR and gap.length() > 0.05 and me.flat_forward().angle_to(gap) < PI * 0.35:
+				want = BESIDE
+	if want > 0.0:
+		_side_t -= delta
+		if _side_t <= 0.0:
+			_side_t = 0.3
+			var open := _open_side(me)
+			if open != 0.0 and _shift < 0.05:
+				_side = open
+			_tight = open == 0.0 or open != _side          # 空いている側が変わった：いちど、まん中へ戻ってから
+		if _tight:
+			want = 0.0
+	_shift = lerpf(_shift, want, 1.0 - exp(-delta * (5.0 if want > _shift else 4.0)))
+	if _shift < 0.01:
+		if _short:
+			_short = false
+			me.arm.spring_length = me.VIEW_BACK
+		return
+	me.arm.position.x = _shift * _side
+	# 後ろがすぐ壁なら、壁から離して置く（壁から出っぱった柱の中へ入らないように）
+	var from: Vector3 = _eye(me) + me.head.global_basis.x.normalized() * _shift * _side
+	_short = true
+	me.arm.spring_length = minf(float(me.VIEW_BACK), maxf(_room(me, from) - WALL_OFF, 0.25))          # 壁に背中が付いた時は、頭の真上まで寄る（壁に掛けた物の中へ入らない）
+
+
+func _eye(me: Node3D) -> Vector3:
+	return me.head.global_position + Vector3.UP * float(me._view_rise)
+
+
+# そこから真後ろの、壁までの長さ
+func _room(me: Node3D, from: Vector3) -> float:
+	var back: Vector3 = me.head.global_basis.z.normalized() * float(me.VIEW_BACK)
+	var hit: Dictionary = me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + back, 1))
+	return from.distance_to(hit.position) if not hit.is_empty() else float(me.VIEW_BACK) + WALL_OFF
+
+
+# 視点を置ける側：右が先。壁や柱の裏に入る側は使わない（0＝どちらも狭い。まん中のまま）
+func _open_side(me: Node3D) -> float:
+	var from := _eye(me)
+	var right: Vector3 = me.head.global_basis.x.normalized()
+	var back: Vector3 = me.head.global_basis.z.normalized() * maxf(_room(me, from) - WALL_OFF, 0.5)
+	for way: float in [1.0, -1.0]:
+		var free := true
+		for far: float in [0.0, 0.5, 1.0]:          # 肩の横・途中・視点の所。それぞれ、まん中から外へ
+			var at := from + back * far
+			var ray := PhysicsRayQueryParameters3D.create(at, at + right * way * (BESIDE + 0.35), 1)
+			free = free and me.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+		if free:
+			return way
+	return 0.0
+
+
 func _physics_process(delta: float) -> void:
 	if game == null:
 		return
@@ -265,7 +341,9 @@ func _strike(s: Dictionary) -> void:
 		if gap.length() < ARM + 0.2:
 			s.react = "blown"
 			board.sleeping = false
-			board.apply_impulse((gap.normalized() * 2.6 + Vector3.UP * 0.8) * board.mass, Vector3.UP * float(board.half.y) * 0.7)
+			# 顔を突かれて、台ごと後ろへ倒れる。押すだけでは、台の広さで立ち直る（一度かたむいて、戻っていた）
+			board.linear_velocity = gap.normalized() * 1.9 + Vector3.UP * 0.9
+			board.angular_velocity = Vector3.UP.cross(gap.normalized()) * 4.5
 			game.host_ev("fight_hit", [int(s.to), _head(to), false])
 		elif s.view == "":
 			s.view = "パネルに、届いていなかった（パネルは、本当になぐっていい）"
@@ -507,6 +585,8 @@ func judge(rule: String, i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	for k in range(_read, log.size()):
 		var one: Dictionary = log[k]
 		_read = k + 1
+		if not bool(one.film):
+			continue          # 場転の間に始めた、カメラの回っていない一発
 		if (b.has("by") and _role_of(int(one.by)) != int(b["by"])) or (b.has("hit") and _role_of(int(one.to)) != int(b["hit"])):
 			continue
 		if not bool(one.ok):

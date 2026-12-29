@@ -148,7 +148,9 @@ func _candidates() -> Array:
 		out.append("cameo")          # 「映り込み0.5秒以内」の依頼には、逆の注文は出さない
 	if not _items().is_empty():
 		out.append("show_item")
-	out.append_array(["zoom_ban", "low_angle", "top_down", "always_moving", "dolly_zoom", "tilt", "panel_actor", "float"])
+	out.append_array(["zoom_ban", "low_angle", "top_down", "always_moving", "dolly_zoom", "tilt", "float"])
+	if str(flow.job().get("script", "")) != "kungfu":
+		out.append("panel_actor")    # 燃えよ出前は、どの役も、一度はなぐる。パネルには手が無い
 	if (game.players as Dictionary).size() >= 2:
 		out.append("all_cast")       # ひとり遊びでは、言うまでもない
 	if "boom" in Cast.roles_for(str(flow.job().get("script", ""))):

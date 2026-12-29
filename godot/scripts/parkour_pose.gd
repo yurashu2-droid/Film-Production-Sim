@@ -18,6 +18,7 @@ const BLEND_IN := 0.07             # 効き始め・効き終わりにかける�
 const BLEND_OUT := 0.16
 const LOW_UNTIL := 0.7             # 滑り込み：ここまでは寝ている（この先で起き上がる）
 const TALL_ROOM := 1.5
+const SLIDE_WAIT := 0.35          # 滑り込みが終わったあと、頭が物の下から抜けるのを待つ、いちばん長い秒
 
 const KEYS := {
 	# 片手をついて、足を横から回して跳び越える
@@ -209,6 +210,8 @@ var fist := Vector3.ZERO             # 殺陣：こぶしの場所（ワール�
 
 var _was := ""
 var _low := 1.0                     # 滑り込み：見せている割合（物の下では、LOW_UNTIL で待つ）
+var _duck := 0.0                    # 滑り込み：物の下で、あごを引いて平らになっている割合（0〜1）
+var _after := 0.0                   # 滑り込みが終わってからの秒
 var _tall := 1.5                    # 立っている時の、絵のてっぺんの高さ（m）
 var _hull: Array = []               # 体の外側の点：[[骨, 骨から見た位置], ...]（床に着ける高さを測る）
 static var _hull_cache := {}        # キャラ → _hull
@@ -216,9 +219,10 @@ static var _hull_cache := {}        # キャラ → _hull
 
 func setup(vis: Node3D) -> void:
 	var s: Skeleton3D = vis.skel
-	if not _hull_cache.has(vis.tag):
-		_hull_cache[vis.tag] = _read_hull(s, vis._model)
-	_hull = _hull_cache[vis.tag]
+	var key := "%s/%d" % [vis.tag, s.get_bone_count()]          # 偽物の人形は、同じキャラでも骨の数がちがう（顔の骨が無い）
+	if not _hull_cache.has(key):
+		_hull_cache[key] = _read_hull(s, vis._model)
+	_hull = _hull_cache[key]
 	_tall = 0.0
 	for row: Array in _hull:
 		_tall = maxf(_tall, (s.get_bone_global_rest(int(row[0])) * (row[1] as Vector3)).y * UNIT)
@@ -301,7 +305,13 @@ func _process(delta: float) -> void:
 	clock += delta
 	if _was == "slide":
 		# 頭の上に物がある間は、寝たまま（起き上がると、めり込む）。抜けたら、すばやく追いつく
-		var room := LOW_UNTIL if u > LOW_UNTIL and _covered() else 1.0
+		var under := _covered()
+		var room := LOW_UNTIL if u > LOW_UNTIL and under else 1.0
+		_after = 0.0 if mode == "slide" else _after + delta
+		under = under and _after < SLIDE_WAIT
+		_duck = move_toward(_duck, 1.0 if under else 0.0, delta * (9.0 if under else 5.0))
+		if under and mode == "":          # 滑り終わっても、頭が抜けるまでは起きない（足のほうが、先に抜ける）
+			return
 		_low = u if u <= LOW_UNTIL else minf(move_toward(maxf(_low, LOW_UNTIL), u, delta * 5.0), room)
 	weight = move_toward(weight, 1.0 if mode != "" else 0.0, delta / (BLEND_IN if mode != "" else BLEND_OUT))
 	influence = weight * weight * (3.0 - 2.0 * weight)
@@ -324,14 +334,20 @@ func _process_modification() -> void:
 	_apply(s, pose)
 
 
-# 頭の上に、物があるか（床から TALL_ROOM の高さまで）
+# 頭の上に、物があるか（床から TALL_ROOM の高さまで）。頭は足より後ろ、体は前へ滑っていくので、少し後ろと、すぐ先も見る
 func _covered() -> bool:
 	var s := get_skeleton()
 	if s == null or not s.is_inside_tree():
 		return false
-	var feet := s.global_position
-	var ray := PhysicsRayQueryParameters3D.create(feet + Vector3(0.0, 0.3, 0.0), feet + Vector3(0.0, TALL_ROOM, 0.0), 1 | 2 | 4)
-	return not s.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	var ahead := s.global_basis.z.slide(Vector3.UP).normalized()
+	var far := 1.25
+	while far > -_tall * 1.05:
+		var feet := s.global_position + ahead * far
+		far -= 0.35
+		var ray := PhysicsRayQueryParameters3D.create(feet + Vector3(0.0, 0.3, 0.0), feet + Vector3(0.0, TALL_ROOM, 0.0), 1 | 2 | 4)
+		if not s.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			return true
+	return false
 
 
 # ---- 形を決める ----
@@ -353,6 +369,11 @@ func _sample(key: String) -> Dictionary:
 		var rough := smoothstep(0.1, 0.2, now) * (1.0 - smoothstep(0.4, 0.8, now))
 		out.root += Vector3(sin(clock * 71.0) * 2.4, 0.0, sin(clock * 53.0) * 3.0) * rough
 		out.head += sin(clock * 71.0 - 1.1) * 4.0 * rough
+		# 物の下：背中を床に付けて、上を見る（首の長いキャラ・頭の大きいキャラも、頭をぶつけない）
+		out.root = (out.root as Vector3).lerp(Vector3(-86.0, 0.0, 4.0), _duck)
+		out.body = lerpf(float(out.body), -4.0, _duck)
+		out.head = lerpf(float(out.head), 2.0, _duck)
+		out.tall = lerpf(float(out.tall), 1.34, _duck)          # 細く伸びて、すべり抜ける（広いスカートも、すぼまる）
 	return out
 
 

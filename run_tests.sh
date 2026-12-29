@@ -252,6 +252,8 @@ script_case monster-stand 120 'MONSTER_STAND_OK' monster_stand_test.gd --fixed-f
 script_case mv 200 'MV_TEST_OK' mv_test.gd --fixed-fps 60
 # 殺陣：自分でなぐる・なぐられる ／ 依頼「燃えよ出前」を最後まで
 script_case fight 120 'FIGHT_TEST_OK' fight_test.gd --fixed-fps 60
+script_case fight-panel 120 'FIGHT_PANEL_TEST_OK' fight_panel_test.gd --fixed-fps 60
+script_case slide-low 120 'SLIDE_LOW_TEST_OK' slide_low_test.gd --fixed-fps 60
 script_case demae 300 'DEMAE_TEST_OK' demae_test.gd --fixed-fps 60
 script_case orbit-peg 200 'ORBIT_PEG_TEST_OK' orbit_peg_test.gd --fixed-fps 60
 script_case body-turn 120 'BODY_TURN_TEST_OK' body_turn_test.gd --fixed-fps 60
