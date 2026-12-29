@@ -364,6 +364,11 @@ func _process_modification() -> void:
 	if s == null or _was == "" or influence <= 0.0:
 		return
 	var key := _was
+	if key == "slide" and is_instance_valid(_vis) and is_instance_valid(_vis._model):
+		# 走りの足合わせ（leg_stride.gd）は、加速に合わせてモデルごと傾ける。寝ている間に傾くと、頭が持ち上がって上の物へめり込む
+		var model: Node3D = _vis._model
+		model.rotation *= 1.0 - influence
+		model.position = Vector3(model.position.x * (1.0 - influence), model.position.y, model.position.z * (1.0 - influence))
 	if key == "slide" and not _tops_cache.has(_name()):
 		_read_tops(s)
 	var pose: Dictionary

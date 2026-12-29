@@ -5,13 +5,12 @@ extends RefCounted
 ## のどちらかなら、その部品の三角を抜く。下調べの道具は tools/cast_parts.py（部品の表を出す）。
 ## 段ボール頭（箱が頭）とロボットは、抜く所が無い。
 const SKIN := {
-	"01": ["dfb54a", "b38f41", "7a5a44"],      # 黄色い体・足の裏・髪
-	"02": ["a3ad60", "cea28b"],                # 緑の頭・口
+	"01": ["c58b2c", "9b6521", "3e241b"],      # 黄色い手・顔と靴・髪
+	"02": ["9aa359", "c18e7a"],                # 緑の頭・口
 	"03": ["cab9cf"],                          # 薄紫の頭
-	"04": ["d4d1c9"],                          # 白い頭
+	"04": ["cec8c0"],                          # 白い頭
 	"06": ["d2b169"],                          # からし色の腕と手
-	"09": ["151311", "573b21"],                # 口（黒い線と、そのふち）
-	"M02": ["e9902b", "e38c29"],               # おなかのランプ
+	"M02": ["733311", "5b4034"],               # おなかの電球と、その留め輪
 }
 # 肌と似た色の服がある時は、付いている骨でも絞る（04：頭と靴・えり巻きが同じ白 / 06：手と王冠が同じ黄）
 const ONLY_ON := {
@@ -26,6 +25,22 @@ const ONLY_ON := {
 const DROP_BONES := {
 	"09": ["EYE", "LID", "PUPIL"],
 }
+# 段ボール頭の口は、箱にあいた本物の切れ目なので、抜くと穴が残る。口のあった所を、紙テープで1周ぶん巻いてふさぐ（ふつうの箱に見える）
+#   右の横の面 → 前の角 → 前の面。下・まん中・上の3点ずつ（箱の面から 1.7cm 外）。TAPE_FROM：後ろの面のテープの四すみ（絵をここから借りる）
+const TAPE := [
+	Vector3(-0.866, 2.240, 0.270), Vector3(-0.870, 2.375, 0.272), Vector3(-0.874, 2.510, 0.274),
+	Vector3(-0.868, 2.240, 0.417), Vector3(-0.872, 2.375, 0.419), Vector3(-0.876, 2.510, 0.420),
+	Vector3(-0.869, 2.240, 0.519), Vector3(-0.873, 2.375, 0.520), Vector3(-0.877, 2.510, 0.522),
+	Vector3(-0.864, 2.240, 0.554), Vector3(-0.868, 2.375, 0.555), Vector3(-0.872, 2.510, 0.557),
+	Vector3(-0.853, 2.240, 0.571), Vector3(-0.857, 2.375, 0.572), Vector3(-0.861, 2.510, 0.574),
+	Vector3(-0.835, 2.239, 0.582), Vector3(-0.840, 2.374, 0.584), Vector3(-0.844, 2.509, 0.585),
+	Vector3(-0.793, 2.238, 0.588), Vector3(-0.798, 2.373, 0.589), Vector3(-0.802, 2.508, 0.591),
+	Vector3(-0.515, 2.231, 0.591), Vector3(-0.519, 2.366, 0.593), Vector3(-0.524, 2.501, 0.594),
+	Vector3(-0.178, 2.222, 0.595), Vector3(-0.182, 2.357, 0.597), Vector3(-0.187, 2.492, 0.598),
+	Vector3(0.159, 2.213, 0.600), Vector3(0.155, 2.348, 0.601), Vector3(0.150, 2.483, 0.602),
+	Vector3(0.598, 2.201, 0.606), Vector3(0.593, 2.336, 0.607), Vector3(0.589, 2.471, 0.608),
+]
+const TAPE_FROM := [Vector3(0.033, 3.157, -0.713), Vector3(0.286, 3.157, -0.716), Vector3(0.031, 2.672, -0.712), Vector3(0.271, 2.660, -0.713)]
 const KEEP := {}
 const HIDE_MESH := {"M02": ["screen", "glass"]}      # 別の絵になっている部品は、絵ごと隠す
 const KEEP_FACE := ["09", "M02"]               # 目・口の骨の決まりを使わないキャラ（ロボットの手は JAW_ という名前の骨）
@@ -179,11 +194,16 @@ static func _build(mi: MeshInstance3D, skel: Skeleton3D, tag: String) -> Mesh:
 			kept.append(index[t + 1])
 			kept.append(index[t + 2])
 	arrays[Mesh.ARRAY_INDEX] = kept
+	if tag == "09":
+		_tape(arrays, mi, skel, per)
 	var out := ArrayMesh.new()
 	var flags := 0
 	if per == 8:
 		flags = Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+	if mat.emission_enabled:                    # ロボット：中に人がいないので、灯りも消えている
+		mat = mat.duplicate() as BaseMaterial3D
+		mat.emission_enabled = false
 	out.surface_set_material(0, mat)
 	return out
 
@@ -193,3 +213,68 @@ static func _find(parent: PackedInt32Array, x: int) -> int:
 		parent[x] = parent[parent[x]]
 		x = parent[x]
 	return x
+
+
+# 口の上に、紙テープの三角を足す（FACE の骨に付ける）
+static func _tape(arrays: Array, mi: MeshInstance3D, skel: Skeleton3D, per: int) -> void:
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var face_bone := 0
+	for b in mi.skin.get_bind_count():
+		var bone_name := str(mi.skin.get_bind_name(b))
+		if bone_name == "" and mi.skin.get_bind_bone(b) >= 0:
+			bone_name = skel.get_bone_name(mi.skin.get_bind_bone(b))
+		if bone_name == "FACE":
+			face_bone = b
+	var from: Array[Vector2] = []                 # 後ろのテープの四すみの、絵の中の場所
+	for want: Vector3 in TAPE_FROM:
+		var best := 0
+		for i in verts.size():
+			if verts[i].distance_squared_to(want) < verts[best].distance_squared_to(want) and normals[i].z < -0.7:
+				best = i
+		from.append(uvs[best])
+	var rows := TAPE.size() / 3
+	var run := 0.0
+	var base := verts.size()
+	for r in rows:
+		var ahead: Vector3 = TAPE[mini(r + 1, rows - 1) * 3 + 1] - TAPE[maxi(r - 1, 0) * 3 + 1]
+		if r > 0:
+			run += (TAPE[r * 3 + 1] as Vector3).distance_to(TAPE[r * 3 - 2])
+		for c in 3:
+			var at: Vector3 = TAPE[r * 3 + c]
+			if c != 1:                            # ふちは、手でちぎって貼ったように、少しだけ波打つ
+				at.y += 0.007 * sin(run * 9.0 + c * 2.0)
+			if r == 0 or r == rows - 1:           # 端は、ななめに切れている
+				at += ahead.normalized() * (0.025 * float(c - 1))
+			verts.append(at)
+			normals.append(ahead.cross(Vector3.UP).normalized())
+			var k := pingpong(run / 0.40, 1.0)     # 絵は、折り返しながら借りる
+			var a := from[0].lerp(from[1], c * 0.5)
+			uvs.append(a.lerp(from[2].lerp(from[3], c * 0.5), k))
+			for j in per:
+				bones.append(face_bone if j == 0 else 0)
+				weights.append(1.0 if j == 0 else 0.0)
+	for r in rows - 1:
+		for c in 2:
+			var i := base + r * 3 + c
+			for k: int in [i, i + 1, i + 3, i + 3, i + 1, i + 4]:
+				index.append(k)
+	if arrays[Mesh.ARRAY_TANGENT] != null:
+		var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+		for r in rows:
+			var ahead: Vector3 = (TAPE[mini(r + 1, rows - 1) * 3 + 1] - TAPE[maxi(r - 1, 0) * 3 + 1]).normalized()
+			for c in 3:
+				tangents.append_array(PackedFloat32Array([ahead.x, ahead.y, ahead.z, 1.0]))
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+	for extra: int in [Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV2]:
+		arrays[extra] = null
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	arrays[Mesh.ARRAY_INDEX] = index

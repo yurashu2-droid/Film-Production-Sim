@@ -1478,6 +1478,7 @@ func _show_lamp(vis: Node3D, on: bool) -> void:
 	var base := glass.get_active_material(0) as StandardMaterial3D
 	if base != null:
 		glow = base.duplicate() as StandardMaterial3D
+	glow.albedo_color.a = maxf(glow.albedo_color.a, 0.38)      # ふだんのガラスは薄い（中の電球が見える）。点けた時は、面が光って見える濃さに
 	glow.emission_enabled = true
 	glow.emission = Color(1.0, 0.82, 0.48)
 	glow.emission_energy_multiplier = 3.0
