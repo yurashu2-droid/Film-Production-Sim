@@ -22,7 +22,7 @@ const WORDS := {"城": ["castle", "ベニヤ板"], "怪獣": ["monster", "ただ
 	# 17〜28 の依頼の役（2026-10-27）
 	"商店街": ["street", "段ボール"], "特賞": ["relic", "何か光る物"], "ケーキ": ["cake", "箱"], "おばけ": ["ghost", "白い何か"],
 	"屋敷": ["manor", "ベニヤ板"], "酒場": ["saloon", "ベニヤ板"], "回転草": ["tumble", "丸い何か"], "料理": ["dish", "何か"],
-	"ミラーボール": ["moon", "丸い何か"], "カツ丼": ["katsudon", "丸い何か"], "夕日": ["moon", "丸い何か"], "宇宙船": ["rocket", "箱"], "隕石": ["meteor", "丸い何か"]}
+	"ミラーボール": ["moon", "丸い何か"], "カツ丼": ["katsudon", "丸い何か"], "夕日": ["moon", "丸い何か"], "中華屋": ["saloon", "ベニヤ板"], "宇宙船": ["rocket", "箱"], "隕石": ["meteor", "丸い何か"]}
 const SCRIPTS := [
 	# 0 月下の城と大爆発（結婚式の再現ビデオ）
 	{"scenes": [
@@ -765,6 +765,35 @@ const SCRIPTS := [
 			{"rule": "show", "role": "moon", "close": true, "from": 2, "to": 2, "gait": "run", "pose": "hips", "look": "camera", "face": ["happy", "happy"], "meet": true, "more": [
 				{"rule": "pull", "face": ["happy", "sad"], "name": "一人に、なる", "say": "引いて。……もっと、引いて",
 					"dir": "歌い終わった歌手が、広い所に、ぽつんと残る。", "lines": [["歌手", "…………"], ["モップ王", "（カメラの後ろで）ズビッ"]]}]}]},
+	# 32 燃えよ出前（カンフー映画のパロディ）：なぐり合い（features/fight.gd）。"by" なぐる役 ／ "hit" なぐられる役 ／ "apart" 二人の間の空き
+	{"cuts": true, "cast": ["出前持ち", "食い逃げ"], "scenes": [
+		{"dir": "【中華屋の前】食べ終わった男が、歩き出す。出前持ちが、前に立つ。",
+			"lines": [["食い逃げ", "ごちそうさん"], ["出前持ち", "お代を、いただいておりません"], ["食い逃げ", "この{中華屋}、つぶれるぜ"]],
+			"memo": "中華屋役の物の前で、にらみ合う二人を、明るく映す"},
+		{"dir": "【場転】出前持ちのこぶしが、うなる。",
+			"lines": [["出前持ち", "ラーメン！　八百円！"], ["食い逃げ", "ぐはっ"]],
+			"memo": "なぐるふり。こぶしは、顔の手前で止める。なぐる人の肩ごしから撮ると、当たって見える"},
+		{"dir": "【場転】食い逃げの反撃。出前持ちが吹っ飛んで、物の山に突っ込む。",
+			"lines": [["食い逃げ", "高い！"], ["出前持ち", "適正価格ですー！"]],
+			"memo": "吹っ飛ぶところを映す。後ろに物を積んでおき、2つ以上はね飛ばす"},
+		{"dir": "【場転】出前持ちの、渾身の一撃。……空振り。そのうしろで、店の物が、つぎつぎ倒れる。",
+			"lines": [["食い逃げ", "……外したな？"], ["（うしろで）", "ガラガラガラ"], ["食い逃げ", "払います"]],
+			"memo": "こぶしを振ったすぐあとに、映っている物が3つ倒れる。倒す人は映さない。引く・つないで倒す・風・爆弾。やり方は、何でもいい"},
+		{"dir": "【場転】寄りで、仲直り。",
+			"lines": [["食い逃げ", "カードで"], ["出前持ち", "毎度あり！"]],
+			"memo": "二人を、寄りで大きく映す"}],
+		"beats": [
+			{"rule": "show", "role": "saloon", "from": 0, "to": 0, "gait": "walk", "pose": "hips", "look": "partner", "face": ["neutral", "angry"], "meet": true, "apart": 1.8, "music": "music_tension"},
+			{"rule": "punch", "by": 0, "hit": 1, "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "angry"], "meet": true, "apart": 1.6, "more": [
+				{"rule": "punch", "by": 0, "hit": 1, "times": 2, "face": ["angry", "shock"], "name": "おかわり", "say": "まだ食べてた！ 餃子とライス！",
+					"dir": "食べた分だけ、こぶしが飛ぶ。", "lines": [["出前持ち", "餃子！　四百円！"], ["出前持ち", "ライス！　二百円！"], ["食い逃げ", "ライスは、無料だろ！"]]}]},
+			{"rule": "blown", "by": 1, "hit": 0, "into": 2, "from": 1, "to": 1, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "angry"], "meet": true, "apart": 1.6, "more": [
+				{"rule": "drop", "face": ["shock", "surprised"], "name": "最後の一枚", "say": "静かになった。……上から、何か落として！",
+					"dir": "静まり返った店に、最後の一枚が落ちてくる。", "lines": [["（どんぶり）", "カラン"], ["食い逃げ", "……それは、俺じゃない"]]}]},
+			{"rule": "gust", "by": 0, "n": 3, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "angry"], "meet": true, "apart": 1.9, "music": ""},
+			{"rule": "show", "close": true, "from": 2, "to": 2, "gait": "walk", "pose": "wave", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "blown", "by": 0, "hit": 1, "apart": 1.6, "look": "partner", "pose": "idle", "face": ["angry", "shock"], "music": "music_tension", "name": "現金のみ", "say": "この店、カードは使えない！ もう一発！",
+					"dir": "カードの使えない店だった。", "lines": [["出前持ち", "現金のみです！"], ["食い逃げ", "先に言えー！"]]}]}]},
 ]
 
 

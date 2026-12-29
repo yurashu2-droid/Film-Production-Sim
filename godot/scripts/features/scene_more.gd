@@ -174,6 +174,8 @@ func can(b: Dictionary) -> bool:
 			return l.any(func(p: Node3D) -> bool: return _up(p) < game.beats.UPRIGHT)
 		"stunt":
 			return _humans(b) and (not bool(b.get("ablaze", false)) or _fire().burning.any(func(k: Array) -> bool: return int(k[0]) != 0))          # もう燃えていないのに「消して」とは言わない
+		"punch", "blown", "gust":
+			return game.hooks.feature("fight").can(b)
 		"blast":
 			return bool(b.get("own_boom", false)) or game._pick_boom() != null or bool(game.bomb_armed())
 	return true

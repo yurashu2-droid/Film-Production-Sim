@@ -28,7 +28,7 @@ const LOW_SEC := 15.0             # 残りがこれより少ないと、リー�
 const DIRECT_REACH := 2.5         # 置いた台本から、この距離までなら場面を進められる
 const STEP_GAP := 0.35            # 続けて押したときに、場面を飛ばさないための間（秒）
 const BOOM_DELAY := 0.9           # 場面に入ってから、爆発役の物（爆弾を除く）に合図が出るまで
-const MEET_GAP := 1.0             # 「近づく」場面で、二人が向かい合って立つ間隔
+const MEET_GAP := 1.0             # 「近づく」場面で、二人が向かい合って立つ間隔（場面の "apart" で変える）
 const CUT_TAIL := 1.2             # カット割りの依頼：場面が撮れてから、録画を止める（カット）までの間
 # ---- 採点の数字 ----
 const NEED_STROLL := 1.0          # 街を歩く：歩いている二人と街が、映っている秒数（決まった立ち位置 ①→② は 2.8m＝約1.47秒しか歩かない）
@@ -121,6 +121,9 @@ const NO_REASON := {
 	"climb": "上りきった二人が映らなかった",
 	"pass": "大きな物が、画面の中を走り抜けなかった",
 	"stunt": "スタントが、映っている所で決まらなかった",
+	"punch": "なぐるふりが、当たって見えなかった",
+	"blown": "吹っ飛ぶところが、映らなかった",
+	"gust": "こぶしを振っても、後ろの物が倒れなかった",
 }
 
 var game: Node
@@ -731,7 +734,8 @@ func _targets(b: Dictionary) -> Array:
 			var first: Vector3 = out[here[0]]
 			var last: Vector3 = out[here[here.size() - 1]]
 			var apart := Vector3(first.x - last.x, 0.0, first.z - last.z)
-			if apart.length() > MEET_GAP * float(here.size() - 1):
+			var gap := float(b.get("apart", MEET_GAP))
+			if apart.length() > gap * float(here.size() - 1):
 				var mid := Vector3.ZERO
 				for k: int in here:
 					mid += out[k]
@@ -739,7 +743,7 @@ func _targets(b: Dictionary) -> Array:
 				var dir := apart.normalized()
 				for n in here.size():
 					var k: int = here[n]
-					var off := dir * MEET_GAP * (float(here.size() - 1) * 0.5 - float(n))
+					var off := dir * gap * (float(here.size() - 1) * 0.5 - float(n))
 					out[k] = Vector3(mid.x + off.x, (out[k] as Vector3).y, mid.z + off.z)
 	return out
 
@@ -1171,6 +1175,8 @@ func judge_tick(dt: float, f: Dictionary) -> void:
 			_rule_pass(scene, f, dt, crew)
 		"stunt":
 			_rule_stunt(scene, f, dt, crew)
+		"punch", "blown", "gust":
+			game.hooks.feature("fight").judge(rule, scene, f, dt, crew)          # 殺陣（features/fight.gd）
 		"sign":
 			_rule_sign(scene, f, dt, crew)
 		"roll":

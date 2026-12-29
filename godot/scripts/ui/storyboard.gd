@@ -61,6 +61,9 @@ static func svg(story: String, index: int) -> String:
 	elif story == "mv":
 		# ミュージックビデオ：歌い出し → 風 → 時間が止まる → 跳ぶ → 決め。振ると次へ進むので、右のはしに、振る向きの線
 		body = [_mv_1(), _mv_2(), _mv_3(), _mv_4(), _mv_5()][clampi(index, 0, 4)]
+	elif story == "kungfu":
+		# 燃えよ出前：にらみ合い → 肩ごしのパンチ → 吹っ飛ぶ → 空振りで、うしろが倒れる → 仲直り
+		body = [_fight_1(), _fight_2(), _fight_3(), _fight_4(), _fight_5()][clampi(index, 0, 4)]
 	elif story == "travel":
 		# 旅する二人（場所が変わる4カット）：城の門 → 月夜の丘 → 爆発 → 寄りで決め
 		body = [_castle_1(), _travel_2(), _castle_2(), _castle_3()][clampi(index, 0, 3)]
@@ -527,6 +530,44 @@ static func _mv_4() -> String:
 static func _mv_5() -> String:
 	var out := _ghost("M 292,84 a 50,50 0 1,0 100,0 a 50,50 0 1,0 -100,0 Z") + _question(Vector2(342, 84), 1.0) + _line([Vector2(342, 6), Vector2(342, 34)], SOFT, 3.0)
 	return out + _fig(Vector2(186, 316), 2.4, "cheer")
+
+
+# ---- 燃えよ出前の絵 ----
+
+static func _fight_1() -> String:
+	var out := _ground(238) + _ghost("M 128,238 V 84 H 352 V 238 Z") + _question(Vector2(240, 128), 1.2)
+	out += _fig(Vector2(150, 246), 1.15, "hips") + _fig(Vector2(330, 246), 1.15, "hips", true)
+	return out + _line([Vector2(180, 154), Vector2(222, 154)], RED, 3.0, "8 7") + _line([Vector2(300, 154), Vector2(258, 154)], RED, 3.0, "8 7")
+
+
+# なぐる人の肩ごし：手前に大きな後ろ頭と肩。こぶしが、奥の人の顔に重なる
+static func _fight_2() -> String:
+	var out := _ground(222) + _fig(Vector2(330, 262), 2.0, "scared", true, 16.0) + _startle(Vector2(290, 62), 1.6)
+	out += '<path d="M -10,270 C 0,196 44,168 100,170 C 160,172 196,204 204,270 Z" fill="%s" stroke="%s" stroke-width="5"/>' % [PAPER, PENCIL]
+	out += '<circle cx="96" cy="112" r="56" fill="%s" stroke="%s" stroke-width="5"/>' % [PAPER, PENCIL]
+	out += '<path d="M 160,190 C 190,176 218,150 252,122 L 268,142 C 236,176 206,204 182,222 Z" fill="%s" stroke="%s" stroke-width="5" stroke-linejoin="round"/>' % [PAPER, PENCIL]
+	return out + '<circle cx="272" cy="122" r="25" fill="%s" stroke="%s" stroke-width="5"/>' % [PAPER, PENCIL] + _line([Vector2(262, 112), Vector2(286, 108)], PENCIL, 3.5) + _line([Vector2(262, 124), Vector2(288, 121)], PENCIL, 3.5)
+
+
+static func _fight_3() -> String:
+	var out := _ground(238) + _fig(Vector2(96, 242), 1.1, "point", false, 12.0)
+	for at: Vector2 in [Vector2(356, 194), Vector2(404, 194), Vector2(380, 150)]:
+		out += _ghost("M %.0f,%.0f h 44 v 44 h -44 Z" % [at.x, at.y])
+	out += _question(Vector2(402, 172), 0.8)
+	return out + _fig(Vector2(300, 196), 1.05, "scared", true, 58.0) + _swing(Vector2(150, 150), Vector2(220, 70), Vector2(326, 120))
+
+
+static func _fight_4() -> String:
+	var out := _ground(238) + _fig(Vector2(104, 246), 1.25, "point", false, 12.0) + _fig(Vector2(238, 246), 1.15, "hips", true)
+	for k in 3:
+		out += _line([Vector2(262, 120 + k * 22), Vector2(300 + k * 6, 118 + k * 22)], RED, 3.0, "10 7")
+	out += _tipped_box(Vector2(334, 196), 34, 78, 24.0) + _tipped_box(Vector2(386, 200), 34, 70, 42.0) + _tipped_box(Vector2(440, 214), 34, 64, 66.0)
+	return out + _ban(Vector2(434, 60), 20.0)
+
+
+static func _fight_5() -> String:
+	var out := _ground(250) + _fig(Vector2(186, 306), 2.1, "reach") + _fig(Vector2(300, 306), 2.1, "reach", true)
+	return out + '<rect x="228" y="160" width="32" height="21" rx="3" fill="%s" stroke="%s" stroke-width="3.5"/>' % [SHADE, PENCIL]
 
 
 # ---- 名場面のパロディ（10〜16）の絵 ----

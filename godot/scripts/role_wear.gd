@@ -48,6 +48,7 @@ const COSTUMES := [
 	["shades bowtie", "helmet"],                            # 29 ハリウッド監督の新作
 	["bandana", "helmet"],                                  # 30 屋上の逃走
 	["shades star", "party"],                               # 31 ミュージックビデオ（歌手・ダンサー）
+	["nejiri", "shades necktie_red"],                       # 32 燃えよ出前（出前持ち・食い逃げ）
 ]
 const NO_NAME := "kabuto"               # 表に無い役：新聞紙のかぶと
 

@@ -238,7 +238,7 @@ script_case roof-stunt 200 'ROOF_STUNT_TEST_OK' roof_stunt_test.gd --fixed-fps 6
 script_case ochi 25 'OCHI_TEST_OK' ochi_test.gd
 script_case scene-more 200 'SCENEMORE_TEST_OK' scene_more_test.gd --fixed-fps 60
 # 全部の台本の、場面のつづきが、本当に起こせるか（1冊ずつ。番号は production_flow.gd の JOBS の並び）
-for job in 5 6 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31; do
+for job in 5 6 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32; do
   MORE_JOB=$job script_case "scene-more-$job" 170 'MORESCRIPTS_TEST_OK' more_scripts_test.gd --fixed-fps 60
 done
 # つづきを全部無視しても、最後まで撮れるか（つづきの一番多い台本）
@@ -250,6 +250,9 @@ for job in 5 29; do
 done
 script_case monster-stand 120 'MONSTER_STAND_OK' monster_stand_test.gd --fixed-fps 60
 script_case mv 200 'MV_TEST_OK' mv_test.gd --fixed-fps 60
+# 殺陣：自分でなぐる・なぐられる ／ 依頼「燃えよ出前」を最後まで
+script_case fight 120 'FIGHT_TEST_OK' fight_test.gd --fixed-fps 60
+script_case demae 300 'DEMAE_TEST_OK' demae_test.gd --fixed-fps 60
 script_case orbit-peg 200 'ORBIT_PEG_TEST_OK' orbit_peg_test.gd --fixed-fps 60
 script_case body-turn 120 'BODY_TURN_TEST_OK' body_turn_test.gd --fixed-fps 60
 script_case pr 420 'PR_TEST_OK' pr_test.gd --fixed-fps 60
@@ -317,6 +320,9 @@ script_case career 40 'CAREER_TEST_OK' career_test.gd
 PAIR_HOST=(res://tests/cuts_net_test.tscn -- --cuts-net-test-host)
 PAIR_CLIENT=(res://tests/cuts_net_test.tscn -- --cuts-net-test-client)
 run_pair cuts-net 160 'CUTS_NET_TEST_OK' 'CUTS_NET_TEST_OK'
+PAIR_HOST=(res://tests/fight_net_test.tscn -- --fight-net-test-host)
+PAIR_CLIENT=(res://tests/fight_net_test.tscn -- --fight-net-test-client)
+run_pair fight-net 100 'FIGHT_NET_TEST_OK' 'FIGHT_NET_TEST_OK'
 PAIR_HOST=(res://tests/onlookers_net_test.tscn -- --onlookers-net-test-host)
 PAIR_CLIENT=(res://tests/onlookers_net_test.tscn -- --onlookers-net-test-client)
 run_pair onlookers-net 100 'ONLOOKERS_NET_TEST_OK' 'ONLOOKERS_NET_TEST_OK'

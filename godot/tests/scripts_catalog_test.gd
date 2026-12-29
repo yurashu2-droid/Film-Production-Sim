@@ -12,7 +12,7 @@ const Slides := preload("res://scripts/production_slides.gd")
 
 # production_beats.gd の judge_tick が受ける決まり
 const RULES := ["stroll", "appear", "attack", "topple", "cheer", "show", "blast", "track", "drop", "chase", "pit",
-	"ring", "cross", "hit", "scorch", "high", "wind", "orbit", "climb", "pass", "sign", "roll", "stunt"]
+	"ring", "cross", "hit", "scorch", "high", "wind", "orbit", "climb", "pass", "sign", "roll", "stunt", "punch", "blown", "gust"]
 # 怪獣と街の映り方（judge.gd の _look_kaiju）は、台本 "kaiju" のときだけ数える
 const KAIJU_RULES := ["stroll", "appear", "attack", "topple", "cheer"]
 const MOVES := ["vault", "climb", "slide", "leap", "roll"]          # スタント（stunt）の動き（features/parkour.gd）
@@ -20,7 +20,7 @@ const POSES := ["idle", "freeze", "cheer", "bow", "hips", "wave", "point", "duck
 const FACES := ["neutral", "happy", "sad", "angry", "surprised", "shock"]
 const LOOKS := ["", "monster", "camera", "partner"]
 # storyboard.gd の svg が、PARODY を通らずに描く組 → 枚数
-const FIXED_BOARDS := {"pr": 4, "kaiju5": 5, "rooftop": 5, "mv": 5, "travel": 4, "trap": 4, "kaiju": 3, "castle": 3}
+const FIXED_BOARDS := {"pr": 4, "kaiju5": 5, "rooftop": 5, "mv": 5, "kungfu": 5, "travel": 4, "trap": 4, "kaiju": 3, "castle": 3}
 
 var failed := false
 var checks := 0
@@ -99,6 +99,8 @@ func _run() -> void:
 				if rule == "stunt":
 					var moves: Array = b.get("moves", [])
 					check(not moves.is_empty() and moves.all(func(m: Variant) -> bool: return str(m) in MOVES), "%s: stunt moves %s" % [title, moves])
+				if rule in ["punch", "blown", "gust"]:
+					check(int(b.get("by", -1)) >= 0 and int(b["by"]) < cast.size() and (rule == "gust" or (int(b.get("hit", -1)) >= 0 and int(b["hit"]) < cast.size() and int(b["hit"]) != int(b["by"]))), "%s: %s names who hits whom" % [title, rule])
 				if rule == "pit":
 					check("pit" in roles, "%s: pit needs a pit role" % title)
 				if rule == "roll":

@@ -471,6 +471,23 @@ func act(b: Dictionary, i: int) -> void:
 			wall.restore([game.film.global_position + Vector3(0, 0.75, -1.3), Quaternion.IDENTITY, true])
 			await frames(130)
 			wall.restore([C + Vector3(12.0, 0.8, 8.0), Quaternion.IDENTITY, false])
+		"punch", "blown":
+			# なぐる人の肩ごしから（features/fight.gd）。雇った役者が、自分で間を詰めて振る
+			await arrived()
+			moved = true
+			var stood: Vector3 = me.global_position
+			for j in 400:
+				if more.step == 0 or more.resting():
+					break
+				if j % 40 == 0:
+					var by: Node3D = game.actors[int(b.get("by", 0))]
+					var to: Node3D = game.actors[int(b.get("hit", 1))]
+					var way := ((to.global_position - by.global_position) * Vector3(1, 0, 1)).normalized()
+					var at := by.global_position.lerp(to.global_position, 0.7) - way.rotated(Vector3.UP, 0.55) * 3.2
+					look_at_now(Vector3(at.x, FLOOR, at.z), to.head_pos(), 52.0)
+					me.global_position = Vector3(at.x, 0.1, at.z) + (at - to.global_position).slide(Vector3.UP).normalized() * 1.2          # 撮る人は、カメラの後ろ
+				await physics_frame
+			me.global_position = stood          # 台本のそばへ戻る（場面を進めるのは、台本を読める人）
 		"dark":
 			await arrived()
 			await frames(10)

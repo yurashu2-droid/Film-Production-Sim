@@ -11,6 +11,7 @@ extends Node
 ## 体を動かすのは自分の画面（player.gd の物理のコマの前に、速さを決めて渡す）。姿勢は、合図（parkour）で全員の画面に出す（parkour_pose.gd）。
 ## 見返し・試写会では、姿勢を録画の時刻から決める（合図から時計を進めない）。編集者が切る・戻す・遅くしても、体の場所と姿勢がずれない。
 ## 付ける相手は、撮影中の動きを再現している体（試写会なら人形）で、客席の本人ではない。
+## 殺陣（なぐるふり・のけぞる・吹っ飛ぶ。features/fight.gd が決める）の姿勢も、ここで出す。雇った役者は、番号が負（-(役の番号+1)）。
 ## 確認は tests/parkour_test.gd。説明は docs/production/parkour.md
 const Pose := preload("res://scripts/parkour_pose.gd")
 const Dust := preload("res://scripts/toon_dust.gd")
@@ -45,6 +46,11 @@ const ROLL_SEC := 0.62
 const ROLL_READY := 0.9          # 着地の前、この秒数のうちにしゃがむを押していれば（押したままでも）転がる
 const ROLL_FALL := 4.5           # これより速く落ちてきた時だけ
 const FALL_FAST := 7.0           # これより速く落ちていると、腕を回す
+# 殺陣で吹っ飛ぶ：後ろへ・上へ（m/秒）、床に落ちてからの滑りの止まり方
+const BLOWN_BACK := 4.7
+const BLOWN_UP := 3.5
+const BLOWN_DRAG := 4.0
+const TIMED := ["vault", "climb", "roll", "punch", "upper", "reel", "blown"]          # 長さの決まっている動き
 
 var game: Node
 var mode := ""                   # 自分の、いまの動き（""＝無し）
@@ -67,6 +73,7 @@ var _tall := {}                  # 番号 → いまの、体の当たりの高�
 var _poses := {}                 # 番号（人形は "d番号"） → {pose, vis, mode, t, len, last, vy, hs}
 var _film := {}                  # 見返し中：番号 → [動き, 割合, 手, 側, 始まった時刻, 長さ]（ホストが決めて配る）
 var _film_t := 0.0
+var _face: Variant = null        # 殺陣の間の、自分の体の向き（ラジアン。歩く向きに引っぱられない）
 
 
 func setup() -> void:
@@ -84,6 +91,8 @@ func _physics_process(delta: float) -> void:
 	var me := game.local_player() as CharacterBody3D
 	if me == null or not me.is_local:
 		return
+	if _face != null and mode == "":
+		_face = null
 	if me.vehicle_riding() or int(me.operating) != 0 or game.replaying or float(me.down) > 0.0:
 		if mode != "":
 			_finish(me)
@@ -311,11 +320,11 @@ func _heights() -> void:
 
 # ---- 毎コマ ----
 
-func _enter(me: Node, what: String, secs: float, hands: Array, from_side: float) -> void:
+func _enter(me: Node, what: String, secs: float, hands: Array, from_side: float, more: Array = []) -> void:
 	mode = what
 	_t = 0.0
 	_len = secs
-	var a := [int(me.peer_id), what, secs, hands, from_side, me.global_position]
+	var a := [int(me.peer_id), what, secs, hands, from_side, me.global_position] + more
 	_show(a)
 	h_move.rpc_id(1, a)
 
@@ -397,6 +406,68 @@ func _run(me: CharacterBody3D, delta: float, way: Vector3, blocked: bool) -> voi
 			_drive(me, want, delta, way, false)
 			if k >= 1.0:
 				_finish(me)
+		"punch", "upper":
+			_drive(me, Vector3(0.0, me.velocity.y, 0.0), delta, way, false)
+			if k >= 1.0:
+				_finish(me)
+		"reel":
+			var want := _way * 1.5 * (1.0 - k) * (1.0 - k)
+			want.y = me.velocity.y
+			_drive(me, want, delta, way, false)
+			if k >= 1.0:
+				_finish(me)
+		"blown":
+			# 後ろへ飛んで、背中から落ちて、少し滑る。跳ぶ・歩くの操作は効かない
+			var want := _way * blown_speed(_t)
+			var landed: bool = me.is_on_floor() and _t > 0.12
+			want.y = 0.0 if landed else BLOWN_UP - GRAVITY * _t
+			_drive(me, want, delta, way, not landed)
+			if k >= 1.0:
+				_finish(me)
+
+
+# 吹っ飛んでから t 秒の、後ろへの速さ（床に落ちると、すぐ遅くなる）
+static func blown_speed(t: float) -> float:
+	var land := 2.0 * BLOWN_UP / GRAVITY
+	return BLOWN_BACK if t < land else BLOWN_BACK * exp(-(t - land) * BLOWN_DRAG)
+
+
+# 殺陣の動きを始める（自分の体。features/fight.gd）。way＝体が動く向き、yaw＝体の向き、partner＝相手の番号
+func act(me: CharacterBody3D, what: String, hands: Array, from_side: float, way: Vector3, yaw: float, partner: int, secs := 0.0) -> bool:
+	if mode != "" and not (what in ["reel", "blown"] and mode in ["punch", "upper", "reel"]):
+		return false
+	if me.vehicle_riding() or int(me.operating) != 0 or game.replaying or float(me.down) > 0.0:
+		return false
+	_way = Vector3(way.x, 0.0, way.z).normalized() if way.length() > 0.01 else Vector3.BACK
+	_face = yaw
+	_enter(me, what, secs if secs > 0.0 else float(Pose.FIGHT[what][0]), hands, from_side, [partner])
+	return true
+
+
+# 雇った役者に、殺陣の動きをさせる（ホスト。体を動かすのは、呼ぶ側）
+func host_play(who: int, what: String, hands: Array, from_side: float, partner: int, secs := 0.0) -> void:
+	var body := body_of(who)
+	if body != null:
+		game.host_ev("parkour", [who, what, secs if secs > 0.0 else float(Pose.FIGHT[what][0]), hands, from_side, body.global_position, partner])
+
+
+# 番号から体へ（参加者は、その番号。雇った役者は、負の番号）
+func body_of(who: int) -> Node3D:
+	if who < 0:
+		return game.actors[-who - 1] as Node3D if -who - 1 < (game.actors as Array).size() else null
+	return game.players.get(who) as Node3D
+
+
+# いまの動き [名前, 割合]。無ければ空
+func now(who: int) -> Array:
+	var row: Dictionary = _poses.get(who, {})
+	return [] if row.is_empty() or str(row.mode) == "" or not is_instance_valid(row.pose) else [str(row.mode), float(row.pose.u)]
+
+
+# こぶしの場所（ワールド。骨に書いた、いちばん新しい形から）
+func fist(who: int) -> Vector3:
+	var row: Dictionary = _poses.get(who, {})
+	return row.pose.fist if not row.is_empty() and is_instance_valid(row.pose) else Vector3.ZERO
 
 
 # player.gd が、このあとで掛ける「床の効き」と「重さ」の分を先に引いて、狙った速さで動くようにする
@@ -416,7 +487,7 @@ func h_move(a: Array) -> void:
 	if not Net.is_host() or a.size() < 6 or game.replaying:
 		return
 	var who := Net.sender()
-	if not game.players.has(who) or int(a[0]) != who or not str(a[1]) in ["", "vault", "hang", "climb", "slide", "roll"]:
+	if not game.players.has(who) or int(a[0]) != who or not (str(a[1]) in ["", "vault", "hang", "climb", "slide", "roll"] or Pose.FIGHT.has(str(a[1]))):
 		return
 	game.host_ev("parkour", a)
 
@@ -430,19 +501,24 @@ func hook_rec_events() -> Array:
 
 
 func hook_event(_n: String, a: Array) -> void:
-	var pl := game.players.get(int(a[0])) as Node3D
+	var who := int(a[0])
+	var pl := body_of(who)
 	if game.replaying:
 		_effects(a)                           # 姿勢は、録画の時刻から決める（_read_film）
 		return
-	if pl == null or pl.is_local:
-		return                                # 自分の分は、動き出した瞬間に出してある
-	_show(a)
+	if pl == null:
+		return
+	if who < 0 or not pl.is_local:            # 自分の分は、動き出した瞬間に出してある
+		_show(a)
+	var fight: Node = game.hooks.feature("fight")
+	if fight != null and Pose.FIGHT.has(str(a[1])):
+		fight.began(a)
 
 
 # 姿勢と音・土ぼこりを出す（全員の画面）
 func _show(a: Array) -> void:
 	var who := int(a[0])
-	var row := _row(who, game.players.get(who) as Node3D)
+	var row := _row(who, body_of(who))
 	if row.is_empty():
 		return
 	var what := str(a[1])
@@ -515,6 +591,14 @@ func _process(delta: float) -> void:
 	var doubles: Dictionary = game.replay_doubles
 	if game.replaying:
 		_play_film(delta, doubles)
+	if _face != null and mode != "" and not game.replaying:
+		var me := game.local_player() as Node3D
+		if me != null:
+			me.vis.rotation.y = lerp_angle(me.vis.rotation.y, float(_face), 1.0 - exp(-delta * 26.0))
+	if not game.replaying:
+		for who: Variant in _poses.keys():
+			if who is int and int(who) < 0:
+				_actor_tick(int(who), delta)
 	for who: Variant in (game.players as Dictionary).keys():
 		if game.replaying and not doubles.has(who):
 			continue                              # 人形がいない見返しは、本人の体で再現している
@@ -532,8 +616,8 @@ func _process(delta: float) -> void:
 		if row.mode != "":
 			row.t += delta
 			if row.mode != "hang":
-				pose.u = clampf(float(row.t) / maxf(float(row.len), 0.01), 0.0, 1.0)
-			if row.mode in ["vault", "climb", "roll"] and float(row.t) > float(row.len) + 0.5:
+				_step(pose, clampf(float(row.t) / maxf(float(row.len), 0.01), 0.0, 1.0), pl)
+			if row.mode in TIMED and float(row.t) > float(row.len) + 0.5:
 				row.mode = ""                 # 終わりの合図が届かなかった
 				pose.stop()
 			continue
@@ -553,6 +637,38 @@ func _process(delta: float) -> void:
 			pose.u = clampf(0.5 - float(row.vy) / pace / 11.6, 0.0, 1.0)
 
 
+# 雇った役者の、殺陣の姿勢を進める
+func _actor_tick(who: int, delta: float) -> void:
+	var body := body_of(who)
+	var row := _row(who, body)
+	if row.is_empty() or str(row.mode) == "":
+		return
+	row.t += delta
+	_step(row.pose, clampf(float(row.t) / maxf(float(row.len), 0.01), 0.0, 1.0), body)
+	if float(row.t) >= float(row.len) or bool(body.is_flat()):
+		row.mode = ""
+		row.pose.stop()
+
+
+# 姿勢を at まで進める。こぶしが風を切る・背中が床に着く所を通ったら、音と土ぼこり（ゆっくり見返しても、体と合う）
+func _step(pose: SkeletonModifier3D, at: float, body: Node3D) -> void:
+	var was: float = pose.u
+	pose.u = at
+	var what: String = pose.mode
+	if at <= was or body == null:
+		return
+	if what in ["punch", "upper"]:
+		var swing := float(Pose.FIGHT[what][1]) - 0.1
+		if was < swing and at >= swing:
+			Sfx.play("whoosh", body.global_position + Vector3.UP)
+	elif what == "blown" and was < Pose.BLOWN_LAND and at >= Pose.BLOWN_LAND:
+		Sfx.play("thump", body.global_position)
+		Sfx.play("land", body.global_position)
+		_dust(body.global_position, 1.0, 5)
+	elif what == "reel" and was < 0.3 and at >= 0.3:
+		Sfx.play("step", body.global_position)
+
+
 # ---- 見返し・試写会 ----
 
 # 録画の、いまの時刻の姿勢を、再現している体に付ける
@@ -569,9 +685,10 @@ func _play_film(delta: float, doubles: Dictionary) -> void:
 			var e: Array = _film[who]
 			if float(e[5]) > 0.0:
 				e[1] = clampf(float(e[1]) + delta / float(e[5]), 0.0, 1.0)       # 次が届くまでの間
-	for who: Variant in (game.players as Dictionary).keys() + doubles.keys():
+	var hired := range(-1, -(game.actors as Array).size() - 1, -1).filter(func(who: int) -> bool: return _film.has(who) or _poses.has(who))
+	for who: Variant in (game.players as Dictionary).keys() + doubles.keys() + hired:
 		var stand_in := doubles.has(who)
-		var body := (doubles[who] if stand_in else game.players[who]) as Node3D
+		var body := (doubles[who] if stand_in else body_of(int(who))) as Node3D
 		var row := _row("d%d" % int(who) if stand_in else who, body)
 		if row.is_empty():
 			continue
@@ -590,7 +707,8 @@ func _play_film(delta: float, doubles: Dictionary) -> void:
 		if pose.mode != str(now[0]) or row.get("key", "") != key:
 			pose.start(str(now[0]), now[2], float(now[3]))
 			row.key = key
-		pose.u = float(now[1])
+			pose.u = float(now[1])
+		_step(pose, float(now[1]), body)
 
 
 @rpc("authority", "call_remote", "unreliable")
@@ -615,7 +733,7 @@ func _read_film() -> Dictionary:
 		var what := str(a[1])
 		var age := t - float(e[0])
 		var secs := float(a[2])
-		if what == "" or (what in ["vault", "climb", "roll"] and age > secs + 0.1):
+		if what == "" or (what in TIMED and age > secs + (0.0 if Pose.FIGHT.has(what) else 0.1)):
 			out.erase(int(a[0]))
 			continue
 		out[int(a[0])] = [what, clampf(age / secs, 0.0, 1.0) if secs > 0.0 else 0.0, a[3], float(a[4]), float(e[0]), secs]

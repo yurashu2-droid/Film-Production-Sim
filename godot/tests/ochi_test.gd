@@ -5,7 +5,7 @@ const Scripts := preload("res://scripts/production_script.gd")
 const FINALE := 29          # 最後の一本だけは、それまでに覚えた撮り方の総まとめなので、数に入れない
 const MOST := 5             # 同じ事が起きるのは、全部の台本を合わせて、この数まで
 const KNOWN := ["fall", "raise", "dodge", "dash", "push", "approach", "pull", "depart", "away", "exit", "tilt", "shake", "gone", "dark", "loom", "stir", "thud", "crew",
-	"hit", "drop", "chase", "pass", "ring", "orbit", "cross", "blast", "stunt"]
+	"hit", "drop", "chase", "pass", "ring", "orbit", "cross", "blast", "stunt", "punch", "blown"]
 var failed := false
 
 
