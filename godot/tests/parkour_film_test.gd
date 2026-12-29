@@ -58,6 +58,7 @@ func watch(label: String, body: Callable, seated: Node3D) -> void:
 	var on_seat := false
 	var off := 0.0
 	var shot := {}
+	var dust := false
 	for i in 60 * 45:
 		await process_frame
 		if game.state != game.S.REPLAY:
@@ -68,6 +69,7 @@ func watch(label: String, body: Callable, seated: Node3D) -> void:
 		var pose: Node = who.vis.skel.get_node_or_null("ParkourPose")
 		var mode: String = pose.mode if pose != null else ""
 		var t := float(game.replay_t)
+		dust = dust or (mode == "slide" and game.hooks.feature("parkour").get_children().any(func(n: Node) -> bool: return n.is_in_group("dash_dust")))
 		if seated != null:
 			var mine: Node = seated.vis.skel.get_node_or_null("ParkourPose")
 			on_seat = on_seat or (mine != null and mine.mode in ["slide", "hang", "climb", "vault", "roll"])
@@ -87,6 +89,7 @@ func watch(label: String, body: Callable, seated: Node3D) -> void:
 	print("  ", label, " 出た姿勢 ", got, " 違ったコマ ", wrong, " 割合のずれ ", snappedf(off, 0.01))
 	for name: String in ["slide", "climb"]:
 		check(got.has(name), "%s：映画の中の体に「%s」の姿勢が出る" % [label, name])
+	check(dust, "%s：滑り込みの土煙も、映画の中に出る" % label)
 	check(wrong <= 4 and off < 0.12, "%s：撮った時と同じ時刻に、同じ形になる" % label)
 	if seated != null:
 		check(not on_seat, "%s：客席の本人は、つられて動かない" % label)

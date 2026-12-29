@@ -14,6 +14,8 @@ var hidden := false           # いま、自分の視点から消しているか
 var excluded_arm: SpringArm3D
 var rise := -1.0              # カメラの付け根の、ふだんの高さ（キャラごとに player.gd が決める）
 var given := -1.0             # ここで最後に渡した高さ（player.gd が決め直したら、違う値になっている）
+var sink := 0.0               # 視点を下げる量（m）。滑り込みの間だけ、features/parkour.gd が入れる
+var _sunk := false            # 滑り込みで下げた分を、まだ戻しきっていない（低い天井の時より、すばやく戻す）
 var solid_rid := RID()        # 正面の壁の当たり判定（Solid）。見つけるまでは空
 
 
@@ -62,7 +64,12 @@ func _duck(me: Node3D, delta: float) -> void:
 	var want := rise
 	if not hit.is_empty():
 		want = minf(rise, hit.position.y - me.global_position.y - CEIL_GAP - me.HEAD_Y)
-	given = move_toward(me._view_rise, want, delta * (8.0 if want < me._view_rise else 1.5))
+	want = minf(want, rise - sink)
+	_sunk = sink > 0.0 or (_sunk and me._view_rise < want - 0.02)
+	if _sunk:
+		given = lerpf(me._view_rise, want, 1.0 - exp(-delta * (13.0 if want < me._view_rise else 7.0)))
+	else:
+		given = move_toward(me._view_rise, want, delta * (8.0 if want < me._view_rise else 1.5))
 	if given != me._view_rise:
 		me._view_rise = given
 		me.arm.position = Vector3(0, given, 0)

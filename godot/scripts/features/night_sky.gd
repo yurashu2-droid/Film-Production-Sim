@@ -14,6 +14,9 @@ extends Node
 ## 舞台（stage.gd）の日の光と、拠点の空（production_flow.gd・production_look.gd）は書き換えず、元の値を覚えておいて掛け合わせる
 ## 全員の画面で、そろって届いている依頼・日にち・場面から決める（合図は要らない。少しのずれは、ゆっくり追うのでならす）
 const BLEND_SEC := 2.0                # 夜の依頼で、昼 → 夜にかける秒数（急いで暮れる時も）
+const Dust := preload("res://scripts/toon_dust.gd")
+const DUST_DUSK := Color(0.72, 0.53, 0.47)      # 足もとの土煙の色（光を受けない絵なので、空に合わせて暗くする）
+const DUST_NIGHT := Color(0.34, 0.37, 0.5)
 const DUSK_SCENE := 2                 # 1日目：この番号の場面（3カット目）の用意に入ると、暮れ始める
 const DUSK_SEC := 22.0                # 1日目：暮れ始めてから、夜になりきるまでの秒数
 const NOTE_STEP := 0.04               # 暗さがこれだけ変わるたびに、本番の記録に残す
@@ -92,6 +95,10 @@ func _first_day() -> bool:
 func _debug() -> bool:
 	var start: Node = game.hooks.feature("start_day")
 	return start != null and start.has_method("keeps_everything") and bool(start.keeps_everything())
+
+
+func _exit_tree() -> void:
+	Dust.shade(Color.WHITE)          # 土煙の色は、次に始めたゲームへも残る値なので、昼に戻しておく
 
 
 func _process(delta: float) -> void:
@@ -215,6 +222,7 @@ func _apply(k: float) -> void:
 	var amb: float = _base["ambient"]
 	env.ambient_light_energy = _f3(amb, amb * DUSK_AMBIENT, amb * AMBIENT, k)
 	env.ambient_light_color = _c3(_base["ambient_color"], DUSK_AMBIENT_COLOR, AMBIENT_COLOR, k)
+	Dust.shade(_c3(Color.WHITE, DUST_DUSK, DUST_NIGHT, k))
 	env.fog_light_color = _c3(_base["fog"], DUSK_FOG, FOG_COLOR, k)
 	env.fog_light_energy = _f3(_base["fog_energy"], _base["fog_energy"], float(_base["fog_energy"]) * 0.5, k)
 	if _base.has("sky"):

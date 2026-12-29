@@ -7,6 +7,7 @@ const DIAMETERS: Array[float] = [0.36, 0.39, 0.48, 0.45, 0.50, 0.47, 0.32, 0.31,
 static var puff_mesh: SphereMesh
 static var puff_material: ShaderMaterial
 static var ink_material: ShaderMaterial
+static var tint := Color.WHITE          # 空の暗さに合わせた色（夕方・夜は暗くする。光を受けない絵なので、そのままだと夜に光って見える）
 var age := 0.0
 var _size := 1.0
 var _body: MultiMesh
@@ -32,11 +33,13 @@ func burst(direction: Vector3, size: float = 1.0) -> void:
 		var shader := Shader.new()
 		shader.code = """shader_type spatial;
 render_mode unshaded;
+uniform vec3 tint = vec3(1.0);
 varying vec3 puff_normal;
 void vertex() { puff_normal = NORMAL; }
 void fragment() {
  float n = dot(normalize(puff_normal), normalize(vec3(-0.5, 0.9, 0.4)));
  ALBEDO = n > 0.45 ? vec3(0.98, 0.91, 0.75) : (n > -0.25 ? vec3(0.83, 0.70, 0.50) : vec3(0.58, 0.44, 0.29));
+ ALBEDO *= tint;
 }
 """
 		puff_material.shader = shader
@@ -44,13 +47,22 @@ void fragment() {
 		var ink_shader := Shader.new()
 		ink_shader.code = """shader_type spatial;
 render_mode unshaded, cull_front;
+uniform vec3 tint = vec3(1.0);
 void vertex() { VERTEX *= 1.055; }
-void fragment() { ALBEDO = vec3(0.27, 0.22, 0.18); }
+void fragment() { ALBEDO = vec3(0.27, 0.22, 0.18) * tint; }
 """
 		ink_material.shader = ink_shader
+		shade(tint)
 	_body = _make_cloud(puff_material)
 	_ink = _make_cloud(ink_material)
 	_update_puffs()
+
+# 空の暗さが変わった（features/night_sky.gd）。出ている分も、これから出る分も
+static func shade(to: Color) -> void:
+	tint = to
+	for m: ShaderMaterial in [puff_material, ink_material]:
+		if m != null:
+			m.set_shader_parameter("tint", Vector3(to.r, to.g, to.b))
 
 func _make_cloud(material: Material) -> MultiMesh:
 	var mm := MultiMesh.new()

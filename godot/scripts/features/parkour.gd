@@ -35,6 +35,8 @@ const CLIMB_SEC := 0.6
 const LIGHT := 8.0               # これより軽い物の縁には、つかまれない（kg）
 # 滑り込む
 const SLIDE_SEC := 0.75
+const LOW_VIEW := 0.9           # 滑り込みの間の、自分の視点の高さ（床から m。ふだんは 2.3 くらい）。くぐる物の下を、視点も一緒にくぐる
+const SCRAPE_STEP := 0.34        # 滑り込みの土煙を、何 m 進むごとに出すか
 const SLIDE_FAST := 7.4
 const SLIDE_SLOW := 3.2
 const SLIDE_TALL := 0.8          # 滑っている間の、体の当たりの高さ（m。ふだんは 1.5）
@@ -91,6 +93,7 @@ func _physics_process(delta: float) -> void:
 	var me := game.local_player() as CharacterBody3D
 	if me == null or not me.is_local:
 		return
+	_low_view(me)
 	if _face != null and mode == "":
 		_face = null
 	if me.vehicle_riding() or int(me.operating) != 0 or game.replaying or float(me.down) > 0.0:
@@ -544,8 +547,7 @@ func _effects(a: Array) -> void:
 		"climb":
 			Sfx.play("whoosh_soft", at)
 		"slide":
-			Sfx.play("whoosh", at)
-			_dust(at, 0.8, 3)
+			Sfx.play("whoosh", at)            # 土煙は、かかとの場所から出す（_scrape）
 		"roll":
 			Sfx.play("land", at)
 			_dust(at, 0.9, 4)
@@ -584,10 +586,91 @@ func _row(who: Variant, pl: Node3D) -> Dictionary:
 	return row
 
 
+# 滑っている間、かかとから両わきへ、引きずる手から後ろへ、低い土煙が出る（全員の画面・見返しの人形も）。進んだ道のりで出すので、遅くなると、まばらになる
+func _scrape() -> void:
+	for row: Dictionary in _poses.values():
+		var pose: Variant = row.pose
+		if not is_instance_valid(pose) or not is_instance_valid(row.vis) or float(pose.scrape) <= 0.0 or not (row.vis as Node3D).is_visible_in_tree():
+			row.erase("heel")
+			continue
+		var heel: Vector3 = pose.heel
+		if not row.has("heel"):
+			row.heel = heel
+			row.puffs = 0
+			var way: Vector3 = (row.vis as Node3D).global_basis.z.slide(Vector3.UP).normalized()
+			for turn: float in [1.0, -1.0]:          # 腰が床に着いた瞬間は、大きく両わきへ
+				var aside := Vector3(-way.z, 0.0, way.x) * turn
+				_puff(Vector3(heel.x, (row.vis as Node3D).global_position.y, heel.z) + aside * 0.22, way * 0.3 - aside, 0.9)
+			continue
+		var gone := (heel - (row.heel as Vector3)).slide(Vector3.UP)
+		if gone.length() < SCRAPE_STEP or gone.length() > 3.0:
+			if gone.length() > 3.0:
+				row.heel = heel
+			continue
+		row.heel = heel
+		row.puffs = int(row.puffs) + 1
+		var ahead := gone.normalized()
+		var out := Vector3(-ahead.z, 0.0, ahead.x) * (1.0 if int(row.puffs) % 2 == 0 else -1.0)
+		var ground := (row.vis as Node3D).global_position.y
+		_puff(Vector3(heel.x, ground, heel.z) + out * 0.16, ahead * 0.55 - out, 0.7 * float(pose.scrape))
+		if int(row.puffs) % 2 == 0:
+			var hand: Vector3 = pose.drag
+			_puff(Vector3(hand.x, ground, hand.z), ahead, 0.6 * float(pose.scrape))
+
+
+# 低く平たい土煙を1つ。toward の反対側へ、尾を引く
+func _puff(at: Vector3, toward: Vector3, size: float) -> void:
+	var puff: Node3D = Dust.new()
+	add_child(puff)
+	puff.global_position = at
+	puff.scale = Vector3(1.0, 0.7, 1.0)
+	puff.burst(toward, size)
+
+
+# 自分の視点（三人称）：滑り込みの間は床の近くまで下げて、くぐる物の下を一緒にくぐる。抜けたあとも、頭の上に物がある間は上げない（物の中を通り抜けて見えるので）
+# 実際に下げるのは、視点の高さを決めている features/office_facade.gd（低い天井の下で下げるのと、同じ所）
+func _low_view(me: CharacterBody3D) -> void:
+	var view: Node = game.hooks.feature("office_facade")
+	if view == null:
+		return
+	view.sink = 0.0
+	if me.arm == null or me.first_person or game.replaying:
+		return
+	var back: Vector3 = me.head.global_basis.z * float(me.arm.get_hit_length())
+	var axis := clampf(LOW_VIEW - back.y, 0.25, LOW_VIEW)          # 見下ろしている分、視点は後ろの高い所にある。その分も下げる
+	if back.y < 0.0:
+		axis = minf(maxf(LOW_VIEW, 0.35 - back.y), me.head.position.y)          # 見上げている時は、床にもぐらない高さ
+	var full: float = me.head.position.y + float(view.rise) - axis
+	var lowered: float = float(view.rise) - float(me._view_rise)
+	if (mode == "slide" or (lowered > full * 0.5 and _roofed(me, full))) and _clear_behind(me, back, axis):
+		view.sink = maxf(full, 0.0)
+
+
+# 下げた視点が、後ろに置いてある物の中へ入らないか（ふだんの高さの視点は、物の上を越えている）
+func _clear_behind(me: Node3D, back: Vector3, axis: float) -> bool:
+	var from := me.global_position + Vector3(0.0, 0.6, 0.0)
+	var to := me.global_position + Vector3(back.x * 1.05, maxf(axis + back.y, 0.35), back.z * 1.05)
+	return me.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, SOLID, [me.get_rid()])).is_empty()
+
+
+# 視点から体までの間の、低い所の真上に、物があるか。カメラは体より少し遅れて付いてくるので、いま居る所から、その少し後ろまで見る
+func _roofed(me: Node3D, up: float) -> bool:
+	var space := me.get_world_3d().direct_space_state
+	var back: Vector3 = me.cam.global_position - me.global_position
+	back.y = 0.0
+	back += back.normalized() * 0.15
+	for k in 6:
+		var at := me.global_position + back * (float(k) / 5.0) + Vector3(0.0, LOW_VIEW, 0.0)
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3(0.0, up + 0.2, 0.0), SOLID, [me.get_rid()])).is_empty():
+			return true
+	return false
+
+
 # 全員の姿勢を進める。走って跳ぶ・落ちる形は、体の速さから決める
 func _process(delta: float) -> void:
 	if game == null or delta <= 0.0:
 		return
+	_scrape()
 	var doubles: Dictionary = game.replay_doubles
 	if game.replaying:
 		_play_film(delta, doubles)
