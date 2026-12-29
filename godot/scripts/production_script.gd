@@ -213,9 +213,9 @@ const SCRIPTS := [
 				{"rule": "dodge", "name": "三つ目は、よける", "say": "もう一回！ こんどは、しゃがんで！", "pose": "duck", "face": ["shock", "happy"],
 					"dir": "三つ目。こんどは、しゃがんでよける。罠は、頭の上を通りすぎる。", "lines": [["A", "三回目は、くらわん！"], ["（罠）", "スカッ"]]}]},
 			{"rule": "scorch", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["shock", "shock"], "more": [
-				{"rule": "dash", "name": "走り回る", "say": "火がついた！ 走って！ 追って！", "face": ["shock", "shock"], "music": "music_tension",
-					"dir": "お尻に火がついたまま、部屋じゅうを走り回る。カメラが追いかける。", "lines": [["B", "あちちちちち！"], ["A", "こっちに来るな！"]]},
-				{"rule": "stunt", "moves": ["roll", "slide"], "name": "転がって消す", "say": "転がって！ 消して！", "face": ["shock", "shock"],
+				{"rule": "dash", "ablaze": true, "name": "走り回る", "say": "火がついた！ 走って！ 追って！", "face": ["shock", "shock"], "music": "music_tension",
+					"dir": "お尻に火がついたまま、部屋じゅうを走り回る。カメラが追いかける。", "lines": [["B", "あちちちちち！"], ["A", "おい、こっちもだ！"]]},
+				{"rule": "stunt", "moves": ["roll", "slide"], "ablaze": true, "name": "転がって消す", "say": "転がって！ 消して！", "face": ["shock", "shock"],
 					"dir": "床に飛び込み、転がって火を消す。", "lines": [["B", "とう！"], ["A", "それ、買ったばかりのじゅうたんだ"]]}]},
 			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["sad", "sad"], "meet": true, "music": "music_reunion", "more": [
 				{"rule": "hit", "name": "最後に、もう一発", "say": "まだだ！ 最後に、もう一発！", "look": "camera", "face": ["happy", "shock"], "music": "",

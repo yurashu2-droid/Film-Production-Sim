@@ -117,6 +117,21 @@ func run() -> void:
 	check(not film.view_cam.is_position_in_frustum(orders.guest.global_position + Vector3.UP), "カメラのうしろに立つ（%s）" % orders.guest.global_position)
 	check(orders.guest.global_position.distance_to(film.global_position) < 3.2, "カメラのそばに立つ")
 	check(orders.asks.is_empty(), "場面が始まるまでは、何も言わない")
+	# 裏方の人が同じ所に居続けたら、場所をゆずる（目の前でメガホンを構えられると、画面がふさがる）
+	var role: Node3D = game.actors[0].stand_in
+	var was: Vector3 = me.global_position
+	var there: Vector3 = orders.guest.global_position
+	game.actors[0].stand_in = null
+	me.global_position = there + Vector3(0.2, 0.1, 0.1)
+	await frames(200)
+	var gap := Vector2(orders.guest.global_position.x - me.global_position.x, orders.guest.global_position.z - me.global_position.z).length()
+	check(gap >= orders.ELBOW, "裏方の人が来たら、場所をゆずる（%.1fm 離れた）" % gap)
+	check(orders.guest.global_position.distance_to(film.global_position) < 3.4 and not film.view_cam.is_position_in_frustum(orders.guest.global_position + Vector3.UP), "ゆずった先も、カメラのうしろ")
+	me.global_position = was
+	there = orders.guest.global_position
+	await frames(120)
+	check(orders.guest.global_position.distance_to(there) < 0.3, "人がいなくなっても、行ったり来たりしない")
+	game.actors[0].stand_in = role
 	beats.host_step(1, 1) if beats.may_direct(1) else beats._enter(0, false)
 	check(await until(func() -> bool: return not orders.asks.is_empty(), 200), "場面が始まると、注文が来る（%s）" % [orders.asks.map(func(a: Dictionary) -> String: return a["id"])])
 	await frames(120)

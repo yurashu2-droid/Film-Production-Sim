@@ -76,6 +76,7 @@ func during(t: int) -> void:
 	elif t == 2:
 		place(torch, game.actors[0].global_position + Vector3(0.45, 0.05, 0.15))
 		await frames(20)
+		check((game.hooks.feature("pants_fire").burning as Array).is_empty(), "撮れるまでは、お尻に火は付いていない")
 		rig.host_flame(torch)
 
 
@@ -143,10 +144,28 @@ func after(t: int) -> void:
 			await bag(head + Vector3(0, 0.55, 1.6), Vector3(0, 0.9, -7.0))
 			check(await shot(2.0), "しゃがんだ頭の上を通ると、撮れる（%s）" % beats._top_reason(scene))
 		2:
+			var fire: Node = game.hooks.feature("pants_fire")
 			check(await opened(1), "火がついて、走り回る、が始まる")
+			check(fire.burning.size() == 2 and fire._fx.size() == 2, "役者のお尻に、火が付く（%s）" % str(fire.burning))
+			var worst := 0.0
+			var ahead := 0
+			for i in 60:
+				await physics_frame
+				for key: Array in fire._fx:
+					var vis: Node3D = fire._body(key)
+					var off: Vector3 = (fire._fx[key].at as Vector3) - vis.global_position
+					worst = maxf(worst, off.length())
+					ahead += int(off.dot(vis.global_basis.z) > 0.1)
+			check(worst < 1.3 and ahead < 20, "火は、体の後ろに付いて来る（いちばん離れて %.2f m・前に出たのは %d 回）" % [worst, ahead])
 			check(await shot(10.0), "走り回る二人を映すと、撮れる（%s）" % beats._top_reason(scene))
 			await frames(80)
 			check(not more.open(), "スタントは、役に入った人がいないので、言わない")
+			for i in 200:
+				if beats.holding:
+					break
+				await physics_frame
+			await frames(4)
+			check(beats.holding and fire.burning.is_empty() and fire._fx.is_empty(), "カットがかかると、火は消える")
 		3:
 			check(await opened(1), "最後の場面にも、つづきがある")
 			await frames(240)

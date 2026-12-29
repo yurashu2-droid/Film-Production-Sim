@@ -25,6 +25,9 @@ static func _read(d: Dictionary) -> Dictionary:
 		if p >= 0.0:
 			passes.append([p, i])
 	passes.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	# 場面のつづき（features/scene_more.gd）：[撮れた時刻, -1, 名前]。場面と同じ形で、番号のかわりに名前を持つ
+	var extra: Array = (d.get("extra", []) as Array).map(func(e: Array) -> Array: return [float(e[0]), -1, str(e[1])])
+	extra.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
 	var faces: Array = (d.get("faces", []) as Array).duplicate(true)
 	faces.sort_custom(func(a: Array, b: Array) -> bool: return float(a[1]) < float(b[1]))
 	var bursts: Array = d.get("bursts", [])
@@ -47,7 +50,7 @@ static func _read(d: Dictionary) -> Dictionary:
 	if has_burst and not info.is_empty():
 		at = info[0][0]
 		burst_kind = str(info[0][1])
-	return {"dur": dur, "top": dur - 0.05, "passes": passes, "faces": faces, "has_burst": has_burst, "peak": peak, "final": final, "final_i": final_i,
+	return {"dur": dur, "top": dur - 0.05, "passes": passes, "extra": extra, "faces": faces, "has_burst": has_burst, "peak": peak, "final": final, "final_i": final_i,
 		"burst_at": at, "burst_kind": burst_kind, "titles": d.get("titles", []), "net": bool(d.get("net", false)),
 		"things": d.get("things", {}), "scene_roles": d.get("scene_roles", []),
 		"cameo": d.get("cameo", []), "dead": d.get("dead", []), "falls": d.get("falls", []), "job": str(d.get("job", "")), "company": str(d.get("company", "")), "still": bool(d.get("still", false))}
@@ -56,6 +59,19 @@ static func _read(d: Dictionary) -> Dictionary:
 static func _title(r: Dictionary, i: int) -> String:
 	var titles: Array = r["titles"]
 	return str(titles[i]).split("（")[0] if i >= 0 and i < titles.size() else ""
+
+
+# 場面か、つづきの名前
+static func _name(r: Dictionary, p: Array) -> String:
+	return str(p[2]) if p.size() > 2 else _title(r, int(p[1]))
+
+
+# 最後の場面の「つづき」で起きた、最後の一発（決めたあとに、もう一度当たる など）。無ければ -1
+static func _tail(r: Dictionary) -> float:
+	if float(r["final"]) < 0.0 or (r["extra"] as Array).is_empty():
+		return -1.0
+	var t := float(r["extra"][-1][0])
+	return t if t > float(r["final"]) and t < float(r["final"]) + 8.0 else -1.0
 
 
 # 1 行足す。素材の時刻は、テイクの中に収める（終わりに届くと、見返しが終わってしまう）
@@ -187,14 +203,17 @@ static func pro(d: Dictionary) -> Dictionary:
 	# 17.6〜24：黒い帯が開いて、明るい色に。山場と最後の場面の間に撮れた場面があれば、先に見せる（飛ばすと、体を張った所が消える）
 	var final: float = r["final"]
 	var last_from := 17.6
-	for p: Array in _between(r):
-		cursor = _seg(reel, top, last_from, last_from + BETWEEN, maxf(float(p[0]) - 1.45, 0.0), 0.8)
-		fx.append([last_from + 0.2, last_from + BETWEEN - 0.1, "t_lower", _title(r, int(p[1])), 0])
-		last_from += BETWEEN
+	var betweens := _between(r)
+	var each_len := BETWEEN if betweens.size() < 2 else BETWEEN * 0.76
+	for p: Array in betweens:
+		cursor = _seg(reel, top, last_from, last_from + each_len, maxf(float(p[0]) - each_len * 0.58, 0.0), 0.8)
+		fx.append([last_from + 0.2, last_from + each_len - 0.1, "t_lower", _name(r, p), 0])
+		last_from += each_len
 		shown += 1
 	# 最後の場面を、そのままの速さで。物が倒れたなら、倒れ始めから（決めポーズの後ろで倒れる所が、いちばんの絵）
 	var room := 24.0 - last_from
-	var end := minf((final + 2.0) if final >= 0.0 else cursor + room, top)
+	var tail := _tail(r)
+	var end := minf((maxf(final + 2.0, tail + 1.0)) if final >= 0.0 else cursor + room, top)
 	var from := _clean_from(r, clampf(end - room, minf(cursor, end), end), end)
 	var fall := _fall_before(r, final)
 	if fall >= 0.0:
@@ -256,7 +275,13 @@ static func _between(r: Dictionary) -> Array:
 	for p: Array in r["passes"]:
 		if int(r["final_i"]) >= 0 and int(p[1]) != int(r["final_i"]) and int(p[1]) != _peak_title(r) and float(p[0]) > float(r["peak"]) + 2.0:
 			out.append(p)
-	return out.slice(-1)
+	out = out.slice(-1)
+	# つづきで起きた事も見せる。最後の一発を見せる時は、合わせて 1 つまで（最後の場面が短くなりすぎる）
+	var more: Array = (r["extra"] as Array).filter(func(e: Array) -> bool:
+		return float(e[0]) > float(r["peak"]) + 1.6 and (float(r["final"]) < 0.0 or float(e[0]) < float(r["final"]) - 1.0) and (out.is_empty() or absf(float(e[0]) - float(out[0][0])) > 2.0))
+	out.append_array(more.slice(-1 if not out.is_empty() else -2))
+	out.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	return out.slice(-1) if _tail(r) >= 0.0 else out
 
 
 # 最後の場面が撮れる前の 6 秒の間に、物が倒れ始めた時刻（無ければ -1）
@@ -330,6 +355,8 @@ static func hype(d: Dictionary) -> Dictionary:
 	var build_from := maxf(peak - 1.5, 0.0)
 	var peak_i := _peak_title(r) if bool(r["has_burst"]) else -1
 	var highs: Array = (r["passes"] as Array).filter(func(p: Array) -> bool: return int(p[1]) != int(r["final_i"]) and float(p[0]) < peak and int(p[1]) != peak_i)
+	highs.append_array((r["extra"] as Array).filter(func(e: Array) -> bool: return float(e[0]) < peak - 0.5))
+	highs.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
 	highs = highs.slice(maxi(highs.size() - 2, 0))
 	for k in 2:
 		var o := bar * float(6 + k)
@@ -342,7 +369,7 @@ static func hype(d: Dictionary) -> Dictionary:
 			wide = _thing(r, int(highs[k][1]), 1.0, 1.15, 0.0, wide)
 			dive = _thing(r, int(highs[k][1]), 1.15, ZOOM_MAX, 0.0, dive)
 			from = _clean_from(r, clampf(float(highs[k][0]) - 1.3, 0.0, maxf(build_from - bar, 0.0)), float(highs[k][0]) + 0.5)
-			words = _title(r, int(highs[k][1]))
+			words = _name(r, highs[k])
 			hits += 1
 		else:
 			misses += 1

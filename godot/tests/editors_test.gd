@@ -169,6 +169,22 @@ func run() -> void:
 	check(reel_ok(pro_stunt, 31.0) and seen_at.call(pro_stunt, 18.0) and seen_at.call(pro_stunt, 18.7), "名匠：山場と最後の間に撮れた場面も、出来上がりに入る（%s）" % str(pro_stunt["reel"].slice(-6)))
 	check(seen_at.call(pro_stunt, 24.1) and seen_at.call(pro_stunt, 25.6), "名匠：映り込みがあっても、物が倒れる所は、倒れ始めから見せる")
 	check(texts(pro_stunt, "t_lower") == ["屋上へよじ登る", "足の間を滑り抜ける"] and texts(pro_stunt, "t_end") == ["倒れた怪獣の前で勝利"], "名匠：その場面の名前も出る（%s）" % str(texts(pro_stunt, "t_lower")))
+	# 場面のつづき（features/scene_more.gd）で起きた事も、出来上がりに入る。最後の一発は、締めの中で見せる
+	var more := rich.duplicate(true)
+	more["dur"] = 36.7
+	more["passes"] = [1.5, 10.6, 21.9, 30.9]
+	more["bursts"] = []
+	more["burst_info"] = []
+	more["dead"] = []
+	more["cameo"] = []
+	more["titles"] = ["玄関の前の泥棒", "振り子が当たる", "炎がお尻に", "寄りでぐったり"]
+	more["extra"] = [[5.8, "立て直す"], [13.8, "戻ってきて、Bにも"], [18.7, "三つ目は、よける"], [24.5, "走り回る"], [27.2, "転がって消す"], [33.7, "最後に、もう一発"]]
+	var pro_more: Dictionary = Editors.build_edit("pro", more, 1)
+	check(reel_ok(pro_more, 36.7) and "転がって消す" in texts(pro_more, "t_lower") and seen_at.call(pro_more, 27.2), "名匠：山場のあとの、つづきの出来事を見せる（%s）" % str(texts(pro_more, "t_lower")))
+	check(seen_at.call(pro_more, 30.9) and seen_at.call(pro_more, 33.7), "名匠：決めたあとの、最後の一発まで見せる（%s）" % str(pro_more["reel"].slice(-4)))
+	var hype_more: Dictionary = Editors.build_edit("hype", more, 1)
+	check(reel_ok(hype_more, 36.7) and texts(hype_more, "k_wall") == ["戻ってきて、Bにも", "三つ目は、よける"], "ド派手：見せ場に、つづきの出来事を使う（%s）" % str(texts(hype_more, "k_wall")))
+	check(texts(Editors.build_edit("cm", more, 1), "telop").size() == 10, "CM向き：つづきにも、テロップが付く")
 	# 役が 1 人で、時間が止まる台本（ミュージックビデオ）
 	var solo := rich.duplicate(true)
 	solo["dur"] = 32.0

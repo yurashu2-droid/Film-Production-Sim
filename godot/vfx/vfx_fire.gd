@@ -2,6 +2,7 @@ extends "res://vfx/vfx_base.gd"
 # 様式化した炎。揺れる炎の板 ＋ 立ちのぼる煙 ＋ 火の粉（チュートリアル「Stylized Fire」の構成）。
 # duration が 0 以下なら extinguish() を呼ぶまで燃え続ける。
 
+var glow := 1.0       # 根元の丸い光の大きさ（小さい炎を寄りで撮る時は、下げる。大きいと、赤い玉に見える）
 var _size := 1.0
 var _flames: Array[MeshInstance3D] = []
 var _light: OmniLight3D
@@ -104,5 +105,5 @@ func _tick(_delta: float) -> void:
 		var s := maxf(_size * _burn * (1.0 if i == 0 else 0.62), 0.001)
 		_flames[i].scale = Vector3(s * (1.0 + 0.05 * sin(age * 17.0 + i)), s * (1.0 + 0.08 * sin(age * 23.0 + i * 2.0)), s)
 		_flames[i].visible = _burn > 0.01
-	_base.scale = Vector3.ONE * maxf(_size * 1.5 * _burn, 0.001)
+	_base.scale = Vector3.ONE * maxf(_size * 1.5 * _burn * glow, 0.001)
 	_light.light_energy = 2.5 * _size * _burn * (0.85 + 0.15 * sin(age * 31.0) * sin(age * 13.0))

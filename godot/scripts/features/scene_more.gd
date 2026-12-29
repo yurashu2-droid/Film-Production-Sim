@@ -10,8 +10,9 @@ extends Node
 ## つづき1つの書き方：beats の1場面と同じ（rule・who・gait・pose・look・face・music…）に、足して
 ##   name＝短い名前 / say＝現場で飛ぶ声 / dir＝ト書き / lines＝せりふ。to を書かなければ、いまいる所で演じる（当てられてずれた所から、歩いて戻らない）
 ## つづきだけで使える決まり：
-##   fall＝役の物（"role"）が、映っている所で倒れる / raise＝倒れた役の物を、立て直す（この2つの番の間だけ、その物を見て F で、倒す・起こす）
+##   fall＝役の物（"role"）が、映っている所で倒れる（吊った物・台の上の物は、落ちてもいい） / raise＝倒れた役の物を、立て直す（この2つの番の間だけ、その物を見て F で、倒す・起こす）
 ##   dodge＝飛んで来た物の下で、しゃがんでよける / dash＝走り回る役者を、カメラが追う
+## "ablaze"：そのつづきの間、役者のお尻に火が付いている（features/pants_fire.gd）
 const WAIT := 15.0            # この秒数、待つ
 const AGAIN := 6.5            # これだけ待たされると、もう一度、大きな声で言う
 const GAP := 0.7              # 撮れてから、次のつづきが始まるまで（いま起きた事を、見せる間）
@@ -20,10 +21,11 @@ const PAPER := Color("fffaf0")  # 台本の紙（依頼主の思いつきは、�
 const NEED_DASH := 1.6        # 走り回る：走っている役者が映っている秒数
 const DASH := 2.3             # これより速ければ、走っている（m/秒）
 const STOOD := 0.8            # 立っている（上向きの傾き）
+const SINK := 0.6             # 吊った月・台の上の皿は、これだけ落ちれば「倒れた」
 const NEED_STOOD := 0.5       # 立て直した物が、立ったままでいる秒数
 const DODGE_NEAR := 0.85      # よける：飛んで来た物が、しゃがんだ頭の上の、これだけ近くを通る（m。横）
 const DODGE_SPEED := 1.2
-const DODGE_PAST := 0.35      # 頭の真上から、これだけ向こうへ抜けたら、よけた
+const DODGE_PAST := 0.2       # 頭の真上から、これだけ向こうへ抜けたら、よけた
 
 var game: Node
 var step := 0                 # いまのつづき（0＝場面そのもの。1 から数える）。全員の画面で同じ
@@ -33,7 +35,8 @@ var _t := 0.0
 var _loud := false
 var _ran := false             # この場面で、つづきを1つでも始めたか
 var _next_in := -1.0          # 次のつづきが始まるまで（いま起きた事を見せる間）
-var _was_up := false
+var _was_up := {}             # 立っている所を見た物（倒れる。pid → true）
+var _top := {}                # いちばん高かった所（pid → 高さ）
 var _was_down := false
 var _over := {}
 var _leg := {}
@@ -71,12 +74,12 @@ func beat(i: int) -> Dictionary:
 func can(b: Dictionary) -> bool:
 	match str(b.get("rule", "")):
 		"fall":
-			return _role_props(str(b.get("role", ""))).any(func(p: Node3D) -> bool: return _up(p) >= STOOD)
+			return _role_props(str(b.get("role", ""))).any(func(p: Node3D) -> bool: return _up(p) >= STOOD or p.center_global().y >= SINK * 2.0)
 		"raise":
 			var l := _role_props(str(b.get("role", "")))
 			return not l.is_empty() and l.all(func(p: Node3D) -> bool: return _up(p) < STOOD)
 		"stunt":
-			return _humans(b)
+			return _humans(b) and (not bool(b.get("ablaze", false)) or _fire().burning.any(func(k: Array) -> bool: return int(k[0]) != 0))          # もう燃えていないのに「消して」とは言わない
 		"blast":
 			return game._pick_boom() != null or bool(game.bomb_armed())
 	return true
@@ -114,6 +117,10 @@ func took(i: int) -> bool:
 	var k := step
 	got.append([float(game.take_t), i, k, int(COINS[mini(k, COINS.size()) - 1])])
 	game.host_ev("scene_more", ["done", k])
+	if str(beat(i).get("rule", "")) == "stunt":
+		_fire().host_set(_fire().burning.filter(func(key: Array) -> bool: return int(key[0]) == 0))          # 転がった人の火は消える（雇った役者は、カットまで燃えている）
+		_go(i, k + 1, false)
+		return true
 	_go(i, k + 1)
 	return true
 
@@ -126,10 +133,12 @@ func begin(i: int) -> bool:
 
 
 # k 番目から、出来る事を探して始める。無ければ、場面を終える
-func _go(i: int, k: int) -> bool:
+func _go(i: int, k: int, light := true) -> bool:
 	while k <= steps(i).size():
 		step = k
 		if can(beat(i)):
+			if light:
+				_fire().host_set(_cast() if bool(beat(i).get("ablaze", false)) else [])
 			_next_in = GAP
 			_ran = true
 			game._auto_cut = INF          # 最後の場面でも、つづきの間は、テイクが終わらない（main.gd）
@@ -142,12 +151,23 @@ func _go(i: int, k: int) -> bool:
 	return false
 
 
+func _fire() -> Node:
+	return game.hooks.feature("pants_fire")
+
+
+# いま舞台にいる役者 [[役に入った人の番号 か 0, 役者の番号], ...]
+func _cast() -> Array:
+	return (game.beats.present() as Array).map(func(a: Node3D) -> Array:
+		return [int(a.stand_in.peer_id) if a.stand_in != null and a.stand_in.get("peer_id") != null else 0, int(a.aid)])
+
+
 # いまのつづきを始める（役者が動き、声が飛ぶ）
 func _open() -> void:
 	var i: int = game.beats.scene
 	_t = 0.0
 	_loud = false
-	_was_up = false
+	_was_up = {}
+	_top = {}
 	_was_down = false
 	_over = {}
 	_leg = {}
@@ -185,6 +205,11 @@ func _physics_process(delta: float) -> void:
 			_open()
 		return
 	_t += delta
+	var b := beat(game.beats.scene)
+	if bool(b.get("ablaze", false)) or str(b.get("rule", "")) == "dash":
+		for a: Node3D in game.beats.present():
+			if a.stand_in == null and (a.beat_arrived() or a.beat_stuck()):
+				_run_on(a)          # 雇った役者は、立ち位置のあいだを、行ったり来たり
 	if _t >= AGAIN and not _loud:
 		_loud = true
 		game.host_ev("scene_more", ["again", step, str(beat(game.beats.scene).get("say", ""))])
@@ -243,9 +268,14 @@ func _rule_fall(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	if beats._reacts(i, f, dt, crew):
 		return
 	for p: Node3D in _role_props(str(beat(i).get("role", ""))):
+		var y: float = p.center_global().y
+		if p.holder != 0:
+			_top.erase(p.pid)          # 持っている間は、数えない（放して落ちてから）
+			continue
+		_top[p.pid] = maxf(float(_top.get(p.pid, y)), y)
 		if _up(p) >= STOOD:
-			_was_up = true
-		elif _was_up and _up(p) < beats.UPRIGHT:
+			_was_up[p.pid] = true
+		if (_was_up.has(p.pid) and _up(p) < beats.UPRIGHT) or float(_top[p.pid]) - y >= SINK:
 			var others := _others(crew)
 			if not beats._covers(p):
 				others.append("倒れるところが、映っていなかった")
@@ -320,8 +350,6 @@ func _rule_dash(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		_pace[a.aid] = [at, lerpf(float(was[1]), went / maxf(dt, 0.0001) if went < 0.6 else 0.0, 0.25)]
 		if float(_pace[a.aid][1]) >= DASH and bool(f["actors"][int(a.aid)]["vis"]):
 			fast = true
-		if a.stand_in == null and (a.beat_arrived() or a.beat_stuck()):
-			_run_on(a)          # 雇った役者は、立ち位置のあいだを、行ったり来たり
 	if not fast:
 		return
 	beats._count(i, _others(crew), dt, NEED_DASH)
@@ -366,6 +394,13 @@ func hook_sync(who: int) -> void:
 
 func times(index: int) -> Array:
 	return (_by_take.get(index, []) as Array).duplicate(true)
+
+
+# 編集者へ渡す形：[[撮れた時刻, 名前], ...]（features/editors.gd）
+func named(index: int) -> Array:
+	return times(index).map(func(row: Array) -> Array:
+		var l := steps(int(row[1]))
+		return [float(row[0]), str((l[int(row[2]) - 1] as Dictionary).get("name", "")) if int(row[2]) <= l.size() else ""])
 
 
 func hook_fee_lines(index: int) -> Array:

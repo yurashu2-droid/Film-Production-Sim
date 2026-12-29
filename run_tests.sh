@@ -235,6 +235,7 @@ script_case parkour 120 'PARKOUR_OK' parkour_test.gd --fixed-fps 60
 script_case parkour-film 120 'PARKOUR_FILM_OK' parkour_film_test.gd --fixed-fps 60
 script_case parkour-film-pro 120 'PARKOUR_FILM_OK' parkour_film_pro_test.gd --fixed-fps 60
 script_case roof-stunt 200 'ROOF_STUNT_TEST_OK' roof_stunt_test.gd --fixed-fps 60
+script_case scene-more 200 'SCENEMORE_TEST_OK' scene_more_test.gd --fixed-fps 60
 script_case monster-stand 120 'MONSTER_STAND_OK' monster_stand_test.gd --fixed-fps 60
 script_case mv 200 'MV_TEST_OK' mv_test.gd --fixed-fps 60
 script_case orbit-peg 200 'ORBIT_PEG_TEST_OK' orbit_peg_test.gd --fixed-fps 60

@@ -48,6 +48,8 @@ const SHAKE := 0.018                        # 「揺らせ」：この角度（�
 const ROUND := 0.7                          # 「回せ」：止まらずに、役者のまわりをこれだけ（ラジアン。約40度）
 const LAP := 4.2                            # 「もう1周」：言葉どおり、ぐるっと（約240度）
 const TAPED_AWAY := 5.5              # 物に貼ったカメラの時、役者からこれだけ離れて見る（m）
+const ELBOW := 1.1                          # 裏方の人と、これより近くには立たない（m）
+const CRAMPED := 1.0                        # 近くに居続けられたら、この秒数で場所をゆずる
 const REACH := 22.0                         # 現場の真ん中から、この距離までの物だけを当てにする
 const SEND := 0.5
 const YELLOW := Color("f0b429")
@@ -79,6 +81,7 @@ var _arm: SkeletonModifier3D
 var _arm_len := 0.0
 var _raise := 0.0                           # メガホンを構えている度合い
 var _goal := Vector3.INF
+var _cramped := 0.0            # 立っている所に、裏方の人が居続けている秒数
 var _watch := Vector3.INF
 var _leaving := false
 var _hop_t := -1.0
@@ -179,6 +182,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_clock += delta
 	if game.state == game.S.COUNTDOWN and guest == null and _may_come():
+		_goal = Vector3.INF
+		_cramped = 0.0
 		var at := _stand_at()
 		game.host_ev("live_order", ["in", _door(), _set_point(), _tag()])
 		game.host_ev("live_order", ["go", at, _set_point()])
@@ -187,6 +192,7 @@ func _physics_process(delta: float) -> void:
 	_send_t -= delta
 	if _send_t <= 0.0:
 		_send_t = SEND
+		_cramped = _cramped + SEND if _goal != Vector3.INF and _in_way(_goal) else 0.0
 		var at := _stand_at()
 		if _goal == Vector3.INF or at.distance_to(_goal) > 1.6 or _set_point().distance_to(_watch) > 1.0:
 			game.host_ev("live_order", ["go", at if at.distance_to(_goal) > 1.6 else _goal, _set_point()])
@@ -514,6 +520,7 @@ func _stand_at() -> Vector3:
 	var base: Vector3 = film.global_position
 	var space := film.get_world_3d().direct_space_state
 	var book: Node3D = _flow().script_prop
+	var free: Array[Vector3] = []
 	for row: Array in [[-1.7, 0.5], [1.7, 0.5], [-1.9, 1.6], [1.9, 1.6], [0.0, 2.6]]:
 		var at: Vector3 = base + side * float(row[0]) - dir * float(row[1])
 		if book != null and not book.absent and Vector2(at.x - book.global_position.x, at.z - book.global_position.z).length() < 0.8:
@@ -522,8 +529,24 @@ func _stand_at() -> Vector3:
 		var hit := space.intersect_ray(floor_ray)
 		if hit.is_empty() or absf((hit.position as Vector3).y - _flow().site_center().y) > 0.35:
 			continue
-		return hit.position
+		free.append(hit.position)
+	# いまの所で用が足りるなら、動かない。裏方の人の目の前に立ち続けない（メガホンの腕で、画面の半分がふさがる）
+	if _goal != Vector3.INF and _cramped < CRAMPED:
+		for at: Vector3 in free:
+			if at.distance_to(_goal) <= 1.6:
+				return at
+	for at: Vector3 in free:
+		if not _in_way(at):
+			return at
+	if not free.is_empty():
+		return free[0]
 	return Vector3(base.x, _flow().site_center().y, base.z) - dir * 2.0
+
+
+# そこに、裏方の人（役に入っていない班の人）がいるか
+func _in_way(at: Vector3) -> bool:
+	return (game.players as Dictionary).values().any(func(p: Node3D) -> bool:
+		return Vector2(p.global_position.x - at.x, p.global_position.z - at.z).length() < ELBOW and not (game.actors as Array).any(func(a: Node3D) -> bool: return a.stand_in == p))
 
 
 func _door() -> Vector3:

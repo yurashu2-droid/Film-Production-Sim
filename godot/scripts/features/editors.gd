@@ -283,6 +283,9 @@ static func build_edit(id: String, d: Dictionary, seed_value: int) -> Dictionary
 			keys.append(p)
 	for b: float in bursts:
 		keys.append(b)
+	var extra: Array = d.get("extra", [])          # 場面のつづきで起きた事 [[時刻, 名前], ...]（features/scene_more.gd）
+	for e: Array in extra:
+		keys.append(float(e[0]))
 	var who: Dictionary = EDITORS[id]
 	var lines: Array = [["編集代（%s）" % str(who["name"]), -int(who["fee"])]]
 	var cues: Array = []
@@ -309,6 +312,8 @@ static func build_edit(id: String, d: Dictionary, seed_value: int) -> Dictionary
 				var title := str(titles[int(p[1])]).split("（")[0] if int(p[1]) < titles.size() else "場面%d" % (int(p[1]) + 1)
 				out["fx"].append([maxf(float(p[0]) - 2.4, 0.0), float(p[0]) + 0.3, "telop", title + "！"])
 				out["fx"].append([maxf(float(p[0]) - 2.4, 0.0), maxf(float(p[0]) - 2.15, 0.25), "punch", ""])
+			for e: Array in extra:
+				out["fx"].append([maxf(float(e[0]) - 0.9, 0.0), float(e[0]) + 0.6, "telop", str(e[1]) + "！"])
 			if not passes.is_empty():
 				out["fx"].append([maxf(dur - 3.2, 0.0), dur + 1.0, "sticker", "格安！"])
 			if genre == "cm":
@@ -663,11 +668,13 @@ func hook_premiere_cues(index: int) -> Array:
 		game.host_ev("edit_on", [index, {}])
 		return []
 	var premiere: Node = game.hooks.feature("premiere")
+	var more: Node = game.hooks.feature("scene_more")
 	var m: Dictionary = _measured.get(index, {})
 	var job: Dictionary = game.production.job()
 	var d := {
 		"dur": float(game.takes[index].get("dur", 0.0)),
 		"passes": (premiere._times.get(index, []) as Array).duplicate() if premiere != null else [],
+		"extra": more.named(index) if more != null else [],
 		"dead": m.get("dead", []), "cameo": m.get("cameo", []), "bursts": m.get("bursts", []),
 		"faces": m.get("faces", []), "burst_info": m.get("burst_info", []),
 		"things": m.get("things", {}), "scene_roles": m.get("scene_roles", []), "falls": m.get("falls", []),
