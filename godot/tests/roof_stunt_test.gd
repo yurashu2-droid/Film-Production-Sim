@@ -182,6 +182,7 @@ func run() -> void:
 	check((game.players.values() as Array).size() == 1 and beats.missing_cast().is_empty(), "主役に、班の人が入っている（相棒は、いなくてもいい）")
 
 	# ---- 本番 ----
+	flow.day = 2                                    # 配達の人（3日目から、ときどき来て主役を追う）に、締めをふさがれない
 	game.h_take()
 	for i in 400:
 		if game.state == S.TAKE:
