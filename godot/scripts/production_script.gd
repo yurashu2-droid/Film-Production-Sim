@@ -357,7 +357,7 @@ const SCRIPTS := [
 				{"rule": "orbit", "face": ["happy", "happy"], "name": "車を、ぐるっと", "say": "車のまわりを、ぐるっと回って！",
 					"dir": "カメラが、車と二人のまわりを回りこむ。", "lines": [["B", "裏は、塗ってないですよ"], ["A", "速く回れば、わからない"]]}]},
 			{"rule": "pass", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "music": "", "more": [
-				{"rule": "loom", "face": ["surprised", "shock"], "name": "カメラに、走ってくる", "say": "こっちだ！ カメラに向かって、走らせて！",
+				{"rule": "loom", "big": true, "big_role": "car", "face": ["surprised", "shock"], "name": "カメラに、走ってくる", "say": "こっちだ！ カメラに向かって、走らせて！",
 					"dir": "走り抜けた車が、こんどはカメラに向かってくる。", "lines": [["（{車}）", "ブォォォーン"], ["B", "止まるところ、決めてます？"]]}]},
 			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
 				{"rule": "pass", "look": "camera", "face": ["happy", "surprised"], "name": "車だけ、行く", "say": "車が、勝手に！ 行っちゃうよ！ 押して！",
@@ -678,7 +678,7 @@ const SCRIPTS := [
 				{"rule": "drop", "face": ["shock", "shock"], "name": "破片が、降る", "say": "破片が降ってくる！ 上から、落として！",
 					"dir": "吹き飛んだ隕石の破片が、うしろに降ってくる。", "lines": [["A", "おわっ"], ["B", "地球より、ぼくらが危ない"]]}]},
 			{"rule": "show", "close": true, "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
-				{"rule": "loom", "face": ["happy", "shock"], "music": "music_tension", "name": "もう一個、来る", "say": "もう一個！ カメラに、転がして！",
+				{"rule": "loom", "big": true, "big_role": "meteor", "face": ["happy", "shock"], "music": "music_tension", "name": "もう一個、来る", "say": "もう一個！ カメラに、転がして！",
 					"dir": "しめの言葉の横から、大きな隕石がカメラに向かってくる。", "lines": [["二人", "この夏、地球が"], ["（隕石）", "ゴゴゴゴゴ"], ["B", "続編が、もう来ました！"]]}]}]},
 	# 29 ハリウッド監督の新作・大怪獣（最後の一本。JOBS の finale）：完全版と同じ5場面を、カード1枚で止めずに撮る
 	{"scenes": [

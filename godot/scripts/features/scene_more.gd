@@ -64,6 +64,8 @@ const NEED_GONE := 0.6        #   〃 隠していた物がどいて、だれも
 const NEED_DARK := 0.8
 const LOOM_M := 1.2           # カメラへ来る：これだけ近づいて、
 const LOOM_NEAR := 3.2        #   〃 この距離まで来る（m）
+const LOOM_BIG := 0.25        #   〃 "big"：大きな物が来るはずの時は、画面の高さのこれだけまで、大きくなる
+const BIG_HALF := 0.29        #   〃 "big" の物の、2番目に長い辺の半分（m）。手に持つ小物は 0.28 まで。依頼の役に選んだ物なら、大きさは問わない
 const LOOM_KEEP := 1.5        #   〃 役者は、この秒数のうちに映っていればいい（来た物で隠れる）
 const STIR_REST := 0.4        # ひとりでに動く：これだけ止まっていてから、
 const STIR_M := 0.12          #   〃 これだけ動くか（m）、
@@ -861,6 +863,7 @@ func _rule_loom(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		_shown_t = _t
 	var at := _cam().global_position
 	var ok := false
+	var tiny := false
 	for p: Node3D in game.props.values():
 		if not _plain(p):
 			continue
@@ -869,8 +872,16 @@ func _rule_loom(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 			_reach.erase(p.pid)
 			continue
 		_reach[p.pid] = maxf(float(_reach.get(p.pid, gap)), gap)
-		ok = ok or (float(_reach[p.pid]) - gap >= LOOM_M and gap <= LOOM_NEAR and (p.linear_velocity as Vector3).length() > 0.5)
+		if float(_reach[p.pid]) - gap < LOOM_M or gap > LOOM_NEAR or (p.linear_velocity as Vector3).length() <= 0.5:
+			continue
+		if bool(beat(i).get("big", false)) and (_size(p) < LOOM_BIG or not _hefty(p, str(beat(i)["big_role"]))):
+			tiny = true
+		else:
+			ok = true
 	var r := _others(crew)
+	if not ok and tiny:
+		game.beats._note(i, ["来た物が、小さい（もっと大きな物で）"], 6.0)
+		return
 	if not ok:
 		r.append("カメラへ来る物が、映っていない")
 	elif _t - _shown_t > LOOM_KEEP:
@@ -881,6 +892,19 @@ func _rule_loom(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		game.beats._note(i, r, dt)
 
 
+# 大きな物か（小物は、レンズの目の前まで来ても、隕石や車には見えない）。その役に選んだ物なら、いい
+func _hefty(p: Node3D, role: String) -> bool:
+	var h := [p.half.x, p.half.y, p.half.z]
+	h.sort()
+	return float(h[1]) >= BIG_HALF or p in _role_props(role)
+
+
+# その物が、画面の高さの、どれだけの大きさで映るか（だいたい）
+func _size(p: Node3D) -> float:
+	var cam := _cam()
+	return maxf(p.half.x, maxf(p.half.y, p.half.z)) / maxf(p.center_global().distance_to(cam.global_position), 0.1) / tan(deg_to_rad(cam.fov) * 0.5)
+
+
 # ひとりでに動く：止まっていた物が、だれもさわっていないように、動く
 func _rule_stir(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	var beats: Node = game.beats
@@ -888,7 +912,6 @@ func _rule_stir(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		return
 	var role := str(beat(i).get("role", ""))
 	var mid: Vector3 = game.actors_mid()
-	var cam := _cam()
 	var hidden := false
 	var tiny := false
 	for p: Node3D in game.props.values():
@@ -907,7 +930,7 @@ func _rule_stir(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		if not beats._covers(p):
 			hidden = true
 			continue
-		if maxf(p.half.x, maxf(p.half.y, p.half.z)) / maxf(c.distance_to(cam.global_position), 0.1) / tan(deg_to_rad(cam.fov) * 0.5) < STIR_TALL:
+		if _size(p) < STIR_TALL:
 			tiny = true
 			continue
 		beats._happened(i, f, dt, _others(crew), false)

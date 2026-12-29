@@ -468,7 +468,15 @@ func act(b: Dictionary, i: int) -> void:
 		"loom":
 			await arrived()
 			await frames(10)
+			var n: int = (more.got as Array).size()
 			await bag(C + Vector3(0.5, 1.1, 0.6), Vector3(0, 2.2, 5.0))
+			if bool(b.get("big", false)):
+				await frames(70)
+				check((more.got as Array).size() == n, "大きな物が来るはずの所へ、小さな物を投げても、撮れない（%s）" % beats._top_reason(int(beats.scene)))
+				var rock: RigidBody3D = game.hooks.feature("boulder").rock
+				rock.set_absent(false)
+				await frames(1)
+				rock.launch(C + Vector3(-2.3, 0.05, -0.4), Vector3(1.5, 0, 4.0), Vector3(4.2, 0, -1.5))
 		"stir":
 			await arrived()
 			var p := role_prop(str(b["role"])) if b.has("role") else await bag(C + Vector3(1.3, 0.3, -0.6), Vector3.ZERO)
