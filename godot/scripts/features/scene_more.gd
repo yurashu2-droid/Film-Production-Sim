@@ -10,7 +10,7 @@ extends Node
 ## つづき1つの書き方：beats の1場面と同じ（rule・who・gait・pose・look・face・music…）に、足して
 ##   name＝短い名前 / say＝現場で飛ぶ声 / dir＝ト書き / lines＝せりふ。to を書かなければ、いまいる所で演じる（当てられてずれた所から、歩いて戻らない）
 ## つづきだけで使える決まり：
-##   fall＝役の物（"role"）が、映っている所で倒れる / raise＝倒れた役の物を、立て直す
+##   fall＝役の物（"role"）が、映っている所で倒れる / raise＝倒れた役の物を、立て直す（この2つの番の間だけ、その物を見て F で、倒す・起こす）
 ##   dodge＝飛んで来た物の下で、しゃがんでよける / dash＝走り回る役者を、カメラが追う
 const WAIT := 15.0            # この秒数、待つ
 const AGAIN := 6.5            # これだけ待たされると、もう一度、大きな声で言う
@@ -23,6 +23,7 @@ const STOOD := 0.8            # 立っている（上向きの傾き）
 const NEED_STOOD := 0.5       # 立て直した物が、立ったままでいる秒数
 const DODGE_NEAR := 0.85      # よける：飛んで来た物が、しゃがんだ頭の上の、これだけ近くを通る（m。横）
 const DODGE_SPEED := 1.2
+const DODGE_PAST := 0.35      # 頭の真上から、これだけ向こうへ抜けたら、よけた
 
 var game: Node
 var step := 0                 # いまのつづき（0＝場面そのもの。1 から数える）。全員の画面で同じ
@@ -86,6 +87,14 @@ func _humans(b: Dictionary) -> bool:
 	var who: Array = b.get("who", [])
 	return (game.actors as Array).any(func(a: Node3D) -> bool:
 		return (who.is_empty() or int(a.aid) in who) and a.stand_in != null and a.stand_in.get("peer_id") != null)
+
+
+# その物を、F で倒す・起こす番か（production_main.gd。動きは怪獣と同じ topple.gd）
+func tips(p: Node) -> bool:
+	if step <= 0 or _next_in >= 0.0 or game.state != game.S.TAKE:
+		return false
+	var b := beat(int(game.beats.scene))
+	return str(b.get("rule", "")) in ["fall", "raise"] and str(game.production.role_of(p)) == str(b.get("role", ""))
 
 
 func _role_props(role: String) -> Array:
@@ -265,7 +274,8 @@ func _rule_dodge(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	var beats: Node = game.beats
 	for a: Node3D in beats.present():
 		var low := _ducks(a)
-		var head: Vector3 = a.head_pos()
+		var body: Node3D = a.stand_in if a.stand_in != null and a.stand_in.get("vis") != null else a
+		var head: Vector3 = body.vis.head_pos()
 		for p: Node3D in game.props.values():
 			if p.absent or p.holder != 0 or p.kind in ["mark", "truck"]:
 				continue
@@ -281,14 +291,15 @@ func _rule_dodge(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 			if not low or c.y <= head.y - 0.1:
 				_over.erase(key)          # 立ってしまった・当たって落ちた
 				continue
+			if flat.dot((row[0] as Vector2).normalized()) < -DODGE_PAST:          # 来た側と反対へ、通り越した（振り子は、そのまま頭の上へ戻って来る）
+				_over.erase(key)
+				var others := _others(crew)
+				if not bool(row[1]):
+					others.append("よけた物が、映っていなかった")
+				beats._happened(i, f, dt, others, false)
+				return
 			if flat.length() > DODGE_NEAR:
 				_over.erase(key)
-				if flat.dot(row[0]) < 0.0:          # 来た側と、反対へ抜けた
-					var others := _others(crew)
-					if not bool(row[1]):
-						others.append("よけた物が、映っていなかった")
-					beats._happened(i, f, dt, others, false)
-					return
 
 
 func _ducks(a: Node3D) -> bool:

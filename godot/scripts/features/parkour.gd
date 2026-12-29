@@ -37,6 +37,9 @@ const SLIDE_SEC := 0.75
 const SLIDE_FAST := 7.4
 const SLIDE_SLOW := 3.2
 const SLIDE_TALL := 0.8          # 滑っている間の、体の当たりの高さ（m。ふだんは 1.5）
+const ROLL_TALL := 1.0
+const CROUCH_TALL := 1.05        # しゃがんでいる間（飛んで来た物が、頭の上を抜ける）
+const STAND_TALL := 1.5
 # 転がる
 const ROLL_SEC := 0.62
 const ROLL_READY := 0.9          # 着地の前、この秒数のうちにしゃがむを押していれば（押したままでも）転がる
@@ -60,7 +63,7 @@ var _air := false
 var _rolled_at := -100.0         # 最後に転がり始めた時刻（秒）
 var _clock := 0.0
 var _wait := 0.0                 # 手を離した直後は、つかまり直さない
-var _shape: CollisionShape3D
+var _tall := {}                  # 番号 → いまの、体の当たりの高さ
 var _poses := {}                 # 番号（人形は "d番号"） → {pose, vis, mode, t, len, last, vy, hs}
 var _film := {}                  # 見返し中：番号 → [動き, 割合, 手, 側, 始まった時刻, 長さ]（ホストが決めて配る）
 var _film_t := 0.0
@@ -77,6 +80,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_clock += delta
 	_wait = maxf(_wait - delta, 0.0)
+	_heights()
 	var me := game.local_player() as CharacterBody3D
 	if me == null or not me.is_local:
 		return
@@ -261,7 +265,7 @@ func _begin_slide(me: CharacterBody3D, way: Vector3) -> void:
 func _begin_roll(me: CharacterBody3D, way: Vector3) -> void:
 	_way = way.normalized()
 	_rolled_at = _clock
-	_shrink(me, 1.0)
+	_shrink(me, ROLL_TALL)
 	_enter(me, "roll", ROLL_SEC, [], 1.0)
 
 
@@ -274,15 +278,35 @@ func rolling_in(me: Node) -> bool:
 
 # 体の当たりの高さを変える（足元はそのまま）
 func _shrink(me: Node, tall: float) -> void:
-	if _shape == null or not is_instance_valid(_shape) or _shape.get_parent() != me:
-		_shape = null
-		for child: Node in me.get_children():
-			if child is CollisionShape3D:
-				_shape = child
-				break
-	if _shape != null:
-		(_shape.shape as CapsuleShape3D).height = tall
-		_shape.position.y = tall * 0.5
+	_tall[int(me.peer_id)] = tall
+	for child: Node in me.get_children():
+		if child is CollisionShape3D:
+			((child as CollisionShape3D).shape as CapsuleShape3D).height = tall
+			(child as CollisionShape3D).position.y = tall * 0.5
+			return
+
+
+# しゃがむ・滑る・転がる人の、体の当たりを低くする。ほかの人の体も（物に当たったかどうかは、ホストの画面で決まるので）
+func _heights() -> void:
+	if game.replaying:
+		return
+	for who: int in game.players:
+		var pl := game.players[who] as CharacterBody3D
+		var row: Dictionary = _poses.get(who, {})
+		var doing: String = mode if pl.is_local else str(row.get("mode", ""))
+		var tall := STAND_TALL
+		if doing == "slide":
+			tall = SLIDE_TALL
+		elif doing == "roll":
+			tall = ROLL_TALL
+		elif doing == "" and str(pl.vis.current).contains("crouch"):
+			tall = CROUCH_TALL
+		var now := float(_tall.get(who, STAND_TALL))
+		if is_equal_approx(tall, now):
+			continue
+		if tall > now and pl.is_local and not _fits(pl, pl.global_position, [], tall):
+			continue          # 頭の上に物がある：抜けるまで、体の当たりは低いまま（めり込んで、はじき飛ばされない）
+		_shrink(pl, tall)
 
 
 # ---- 毎コマ ----
@@ -305,7 +329,7 @@ func _finish(me: CharacterBody3D) -> void:
 			me.remove_collision_exception_with(body as Node)
 	_skip = []
 	if was in ["slide", "roll"]:
-		_shrink(me, 1.5)
+		_shrink(me, STAND_TALL)
 	if was in ["hang", "climb"]:
 		_wait = 0.35
 	var a := [int(me.peer_id), "", 0.0, [], 1.0, me.global_position]

@@ -508,8 +508,10 @@ func is_action_prop(prop: Node) -> bool:
 
 
 # 怪獣役の物は F で倒したり起こしたりできる（口が動く竜の頭は口の開閉を優先）。組んだ怪獣なら、どの部品を押しても同じ
+# 台本の「倒れる」「立て直す」の番が来ている役の物も、同じ（場面のつづき。features/scene_more.gd）
 func _topples(prop: Node) -> bool:
-	if judge.role_of(production.lead_of(prop)) != "monster":
+	var more: Node = hooks.feature("scene_more")
+	if judge.role_of(production.lead_of(prop)) != "monster" and not (more != null and more.tips(prop)):
 		return false
 	return not (prop.has_method("can_activate") and prop.can_activate())
 

@@ -47,6 +47,19 @@ func block(size: Vector3, at: Vector3) -> StaticBody3D:
 	return body
 
 
+func tall_of(me: Node3D) -> float:
+	for c: Node in me.get_children():
+		if c is CollisionShape3D:
+			return ((c as CollisionShape3D).shape as CapsuleShape3D).height
+	return 0.0
+
+
+# 頭の骨の高さ
+func top_of(me: Node3D) -> float:
+	var sk: Skeleton3D = me.vis.skel
+	return (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("HEAD")).origin).y - me.global_position.y
+
+
 # 何も無い所から、-Z へ向いて始める
 func reset(me: Node3D, at: Vector3 = Vector3.ZERO) -> void:
 	press(["move_forward", "run", "jump", "crouch"], false)
@@ -175,7 +188,32 @@ func run() -> void:
 			break
 	check(used and me.global_position.z < -8.5, "滑り込んで、1.05m のすき間を抜ける（%.2f）" % me.global_position.z)
 	await frames(60)
-	check(is_equal_approx((f._shape.shape as CapsuleShape3D).height, 1.5), "立ち上がると、体の当たりの高さは元に戻る")
+	check(is_equal_approx(tall_of(me), 1.5), "立ち上がると、体の当たりの高さは元に戻る")
+
+	# しゃがむと、飛んで来た物が頭の上を抜ける。立っていれば当たる
+	for low: bool in [false, true]:
+		await reset(me)
+		press(["crouch"], low)
+		await frames(40)
+		var bag: RigidBody3D = game.stage.spawn("sandbag", base + Vector3(0, 1.28, -1.6), 0.0)
+		await frames(1)
+		bag.launch(base + Vector3(0, 1.28, -1.6), Vector3(0, 0.75, 9.0), Vector3.ZERO)
+		var past := false
+		for i in 30:
+			await physics_frame
+			past = past or bag.global_position.z > base.z + 1.0 and bag.global_position.y > base.y + 0.9
+		check(past == low, "%s、飛んで来た袋%s" % ["しゃがむと" if low else "立っていると", "は、頭の上を抜ける" if low else "に当たる"])
+		if low:
+			check(top_of(me) < 1.35, "しゃがんだ頭は低い（%.2f）" % top_of(me))
+			block(Vector3(3, 0.6, 3), Vector3(0, 1.5, 0))         # 床から 1.2m の天井
+			press(["crouch"], false)
+			await frames(30)
+			check(is_equal_approx(tall_of(me), f.CROUCH_TALL) and me.global_position.distance_to(base) < 0.6, "天井の下では、体の当たりは低いまま")
+			for b: Node in made: b.queue_free()
+			made = []
+			await frames(20)
+			check(is_equal_approx(tall_of(me), 1.5), "天井が無くなると、元の高さに戻る")
+		press(["crouch"], false)
 
 	# 転がって受け身
 	for row: Array in [[4.4, true, false], [4.4, false, true], [6.5, true, true]]:
