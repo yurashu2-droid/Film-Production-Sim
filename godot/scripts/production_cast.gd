@@ -98,10 +98,11 @@ const SCRIPT_ROLES := {
 	"rocket": ["rocket", "boom", "moon"],
 	"ninja": ["manor", "roof"],
 	"meteor": ["meteor", "boom", "street"],
+	"mv": ["moon", "street"],
 }
 const SCRIPT_NAMES := {"kaiju": {"boom": "怪獣の技"},
 	# 同じ役を、台本の中では別の名前で呼ぶ（月の役の物を夕日に見立てる など）
-	"lottery": {"street": "商店街", "relic": "特賞"}, "wedding": {"boom": "クラッカー"}, "sunset": {"moon": "夕日"}}
+	"lottery": {"street": "商店街", "relic": "特賞"}, "wedding": {"boom": "クラッカー"}, "sunset": {"moon": "夕日"}, "mv": {"moon": "ミラーボール", "street": "背景"}}
 # 無くても撮れる役（配役表で「まだ」と急かさない）
 const OPTIONAL := ["moon", "ruins", "woods", "sea", "agent", "summit", "kettle", "street", "tumble", "stove"]
 

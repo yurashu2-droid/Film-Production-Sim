@@ -20,7 +20,7 @@ const POSES := ["idle", "freeze", "cheer", "bow", "hips", "wave", "point", "duck
 const FACES := ["neutral", "happy", "sad", "angry", "surprised", "shock"]
 const LOOKS := ["", "monster", "camera", "partner"]
 # storyboard.gd の svg が、PARODY を通らずに描く組 → 枚数
-const FIXED_BOARDS := {"pr": 4, "kaiju5": 5, "rooftop": 5, "travel": 4, "trap": 4, "kaiju": 3, "castle": 3}
+const FIXED_BOARDS := {"pr": 4, "kaiju5": 5, "rooftop": 5, "mv": 5, "travel": 4, "trap": 4, "kaiju": 3, "castle": 3}
 
 var failed := false
 var checks := 0

@@ -6,6 +6,7 @@ extends Node
 ##     昼の間は、日の光で顔が明るい（sunlit。judge.gd がライトを問わない）。だから、暗くなって初めてライトが要る。
 ##     暗くなると、講師がライトを教える（features/day1_guide.gd）。用意が先に全部済んだら、急いで暮れる（hurry）
 ##   ・そのほかの夜の依頼は、受けている間ずっと夜（2 秒かけて替える）
+##   ・夕方から始まる依頼（"dusk"。屋上の逃走）：現場に着くと夕焼けで、役がそろうと日が暮れて、夜に撮る。暮れたら、昼には戻らない
 ##   ・昼 → 夕方（日が傾いて影が長くなり、空が橙）→ 夜（青い月明かり、空は紺）。目で見る現場も、撮影カメラの映像も同じ
 ##   ・顔の明るさの判定は、もとから光の当たり方（judge.gd の brightness）で決めている。夜はライトが要る、が見て分かる
 ##   ・見返し・上映では、撮った時の空に戻す（カットの間に日が暮れるので、昼のカットが夜に映っていた。2026-12-24）。
@@ -16,6 +17,7 @@ const BLEND_SEC := 2.0                # 夜の依頼で、昼 → 夜にかけ�
 const DUSK_SCENE := 2                 # 1日目：この番号の場面（3カット目）の用意に入ると、暮れ始める
 const DUSK_SEC := 22.0                # 1日目：暮れ始めてから、夜になりきるまでの秒数
 const NOTE_STEP := 0.04               # 暗さがこれだけ変わるたびに、本番の記録に残す
+const DUSK_START := 0.4               # 夕方から始まる依頼："dusk" で着いた時の暗さ
 const DARK := 0.8                     # これより暗ければ「暗くなった」（講師がライトを教える）
 # 夕方（night = 0.5）
 const DUSK_SUN := 0.75
@@ -35,6 +37,7 @@ const AMBIENT_COLOR := Color(0.42, 0.5, 0.78)
 const NIGHT_SKY := [Color("0b1326"), Color("27304a"), Color("1c2130"), Color("0d1018")]
 const SKY_ENERGY := 0.35
 const FOG_COLOR := Color("1d2438")
+const EYE := 2.4                      # 夜の現場で、裏方の目が慣れる：自分の目で見る時だけ、環境光をこの倍にする（撮影カメラの映像は暗いまま）
 
 var game: Node
 var force := false                    # 自動確認でも、1日目に日を暮れさせる
@@ -46,6 +49,7 @@ var _noted := -1.0                    # 本番の記録に残した、最後の�
 var _drawn := 0.0                     # いま画面に出している暗さ
 var _base := {}                       # 元の値（はじめて暮れる時に覚える）
 var _suns: Array = []
+var _eye: Environment                 # 目が慣れた分だけ明るい、自分の目の空気
 
 
 # いまの暗さの目当て（0 昼 〜 1 夜）
@@ -60,6 +64,8 @@ func goal() -> float:
 		return 1.0 if int(flow.phase) == 4 and (_dusk or hurry) else 0.0
 	if bool(flow.job().get("night", false)) and int(flow.phase) >= 4:
 		return 1.0
+	if bool(flow.job().get("dusk", false)) and int(flow.phase) >= 4:
+		return 1.0 if _dusk or int(flow.phase) >= 5 else DUSK_START
 	return 0.0
 
 
@@ -87,7 +93,9 @@ func _process(delta: float) -> void:
 	if game == null or game.get("production") == null:
 		return
 	var flow: Node = game.production
-	if int(flow.day) > 1 or int(flow.phase) < 4:
+	if int(flow.phase) == 4 and bool(flow.job().get("dusk", false)) and int(flow.day) > 1:
+		_dusk = _dusk or int(game.state) == int(game.S.TAKE) or _cast_ready()
+	elif int(flow.day) > 1 or int(flow.phase) < 4:
 		hurry = false
 		_dusk = false
 	elif not _dusk and int(flow.phase) == 4 and _first_day():
@@ -101,6 +109,36 @@ func _process(delta: float) -> void:
 	if _shown >= 0.0 and int(game.state) != int(game.S.REPLAY):
 		_shown = -1.0
 	_draw(_shown if _shown >= 0.0 else night)
+	_adapt()
+
+
+# 夕方から始まる依頼：主役と怪獣の役が決まった（＝もう撮れる）
+func _cast_ready() -> bool:
+	var beats: Node = game.get("beats")
+	return beats != null and bool(beats.active()) and (beats.missing_cast() as Array).is_empty() and "monster" in (game.production.casting as Dictionary).values()
+
+
+# 目が慣れる：2日目からの夜の現場は、足元と道具が見えるように、自分の目だけ少し明るくする。
+# 1日目は、暗くて困る事がライトの練習なので、そのまま
+func _adapt() -> void:
+	var me: Node = game.local_player()
+	if me == null or me.get("cam") == null or _base.is_empty():
+		return
+	var k := 0.0 if int(game.production.day) <= 1 else clampf((_drawn - 0.5) * 2.0, 0.0, 1.0)
+	var cam: Camera3D = me.cam
+	if k <= 0.0:
+		if _eye != null and cam.environment == _eye:
+			cam.environment = null
+		return
+	var env: Environment = _base["env"]
+	if _eye == null:
+		_eye = env.duplicate()
+	_eye.ambient_light_color = env.ambient_light_color
+	_eye.ambient_light_energy = env.ambient_light_energy * lerpf(1.0, EYE, k)
+	_eye.fog_light_color = env.fog_light_color
+	_eye.fog_light_energy = env.fog_light_energy
+	if cam.environment == null:
+		cam.environment = _eye
 
 
 func _draw(k: float) -> void:

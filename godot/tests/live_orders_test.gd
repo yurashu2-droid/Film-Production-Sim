@@ -170,7 +170,20 @@ func run() -> void:
 	await one("smoke", func(i: int) -> void:
 		if i == 0: smoke.host_light(flare, true), 500)
 	smoke.host_light(flare, false)
-	check(orders.done.size() == 10, "10種類、ぜんぶ応えられる")
+	check(not orders.can("freeze", game.judge.frame), "止まっている人に「止まれ」とは言わない")
+	for i in 40:                                    # 走っている所へ「止まれ」
+		me.global_position = mid + Vector3(sin(i * 0.05) * 1.6, 0, 0)
+		await physics_frame
+	await one("freeze", func(_i: int) -> void: me.velocity = Vector3.ZERO)
+	me.global_position = mid
+	await frames(30)
+	var away: Vector3 = film.global_position - mid
+	await one("round", func(i: int) -> void:
+		film.global_position = mid + away.rotated(Vector3.UP, 0.012 * i)
+		var to: Vector3 = mid - film.global_position
+		film.global_rotation = Vector3.ZERO
+		film.cam_yaw = atan2(-to.x, -to.z))
+	check(orders.done.size() == 12, "12種類、ぜんぶ応えられる")
 	var coins: Array = orders.done.map(func(r: Array) -> int: return int(r[2]))
 	check(coins[0] == orders.COINS and coins[1] == orders.COINS + orders.COIN_STEP and coins.max() == orders.COIN_TOP, "続けるほど高く、上限がある %s" % str(coins))
 
@@ -181,7 +194,7 @@ func run() -> void:
 	check(orders.asks.size() == 1 and bool(orders.asks[0]["again"]), "待たされると、もう一度言う")
 	await frames(int((orders.WINDOW - orders.AGAIN) * 60.0) + 10)
 	check(orders.asks.is_empty() and orders.streak == 0, "あきらめる（続きは切れる）")
-	check(orders.done.size() == 10, "応えた分は、減らない")
+	check(orders.done.size() == 12, "応えた分は、減らない")
 	check(orders.guest != null, "まだいる")
 	game._cut()
 	await frames(10)

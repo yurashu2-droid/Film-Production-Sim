@@ -4,20 +4,26 @@ extends Node
 ##   ・段が進むたびに、試し運転と同じ高くなっていく音が鳴り、右下の電球が1つずつ点く
 ##   ・仕掛けが何もしていない間（時計を待っている間など）は、早送り
 ##   ・映画をとばした時・ひとりでに続いたのが2段より短い時は、流さない。Enter・Esc でとばせる
+## 体を張ったテイク（登る・跳び越える・滑り抜けるを、台本の場面でやった時。production_script.gd の "stunt"）でも流す：
+##   段は、登った・乗り越えた・滑った・転がった所と、爆発。映画では街に見えていた物が、横から見ると背の高さしかない、と分かる
 ## 流し方：そのテイクの録画から、いちばん長い連鎖の所だけを切り出して、いつもの見返し（main.gd の h_replay）で流す。
 ## 始めるのは premiere.gd の hook_playback（映画の終わり）、終わりも同じ所へ戻り、そのまま「終」と納品へ進む
 const UI := preload("res://scripts/ui/ui_theme.gd")
 const LEAST := 2                 # これより短い連鎖では、流さない
 const LEAD := 0.9                # 1段目の前に見せる長さ（秒）
 const TAIL := 1.9                # 最後の段のあと
+const TAIL_STUNT := 4.6          # 体を張ったテイク：最後の段のあと（怪獣が倒れる所・押している人まで見せる）
+const STUNT_GAP := 1.0           # 体を張ったテイク：これより近い段は、1つに数える（秒）
 const CARD_SEC := 1.1            # 「メイキング」の札
 const GAP_WAIT := 1.3            # 次の段まで、これより長く空く所は早送り（秒）
 const FAST := 4.0                # 早送りの速さ（倍）
 # 一瞬の合図（音・火花・人のしぐさ）。切り出した所より前の分は、流さない。それ以外（箱の中身・ロープの張り方など）は、まとめて先に当てる
 const MOMENTS := ["sfx", "music", "burst", "fuse", "pop", "dash_dust", "stage_fx", "perform", "halt", "rig_ring", "rig_punch", "rig_hit", "rig_wind",
-	"slow_dust", "stunt_down", "stunt_soft"]
+	"slow_dust", "stunt_down", "stunt_soft", "parkour"]
 const SAY_START := ["え、裏側も撮ってたの？", "ほう、裏はこうなってたのか"]
 const SAY_END := {2: "なるほど、そういう仕掛けか", 3: "手、誰も触ってないじゃない！", 5: "これを組んだの！？ 映画より面白いよ！"}
+const SAY_SET := "ビル、背の高さしかないじゃない！"      # 体を張ったテイク：登った後、セットと人が並んで見えている間に
+const SAY_STUNT := "全部、本人がやってたの！？"             # 最後の段で（3段から）
 
 var game: Node
 var on := false                  # いま流しているか（全員の画面）
@@ -30,6 +36,7 @@ var _next := 0
 var _shot := false               # 精算のフィルムに足す1コマを、写したか
 var _bulbs: Control
 var _dots: Array = []
+var _stunt := false              # ホスト：いま流しているのは、体を張ったテイク
 
 
 func setup() -> void:
@@ -58,8 +65,37 @@ func _premiere() -> Node:
 
 # そのテイクの裏側を流すか（ホスト）
 func wants(index: int) -> bool:
+	return index < (game._take_data as Array).size() and (_chained(index) or stunts(index).size() >= LEAST)
+
+
+func _chained(index: int) -> bool:
 	var got: Dictionary = _run().by_take.get(index, {}) if _run() != null else {}
-	return int(got.get("best", 0)) >= LEAST and not (got["steps"] as Array).is_empty() and index < (game._take_data as Array).size()
+	return int(got.get("best", 0)) >= LEAST and not (got["steps"] as Array).is_empty()
+
+
+# 体を張ったテイクの、段の列（録画の合図から拾う）。スタントの場面が無い台本では、いつも空
+func stunts(index: int) -> Array:
+	var out: Array = []
+	if game.get("beats") == null or not (game.beats.list() as Array).any(func(b: Dictionary) -> bool: return str(b.get("rule", "")) == "stunt"):
+		return out
+	var cast: Array = []             # 役に入っている班の人の番号
+	for e: Array in game._take_data[index]["events"]:
+		var at: Vector3
+		match str(e[1]):
+			"film_wear":
+				cast = (e[2][0] as Array).filter(func(h: Array) -> bool: return str(h[0]) == "player").map(func(h: Array) -> int: return int(h[1]))
+				continue
+			"parkour":
+				if not int(e[2][0]) in cast or not str(e[2][1]) in ["hang", "vault", "slide", "roll"]:
+					continue
+				at = e[2][5]
+			"burst":
+				at = e[2][0]
+			_:
+				continue
+		if out.size() < 6 and (out.is_empty() or float(e[0]) - float(out[-1][0]) >= STUNT_GAP):
+			out.append([float(e[0]), out.size() + 1, at])
+	return out
 
 
 # いちばん長かった連鎖の、段の列
@@ -78,9 +114,9 @@ static func longest(all: Array, best: int) -> Array:
 
 
 # 録画から、連鎖の所だけを切り出す：{"data": 録画, "steps": 段の列（新しい時計）}
-static func cut_out(data: Dictionary, chain: Array) -> Dictionary:
+static func cut_out(data: Dictionary, chain: Array, tail := TAIL) -> Dictionary:
 	var from := float(chain[0][0]) - LEAD
-	var to := minf(float(chain[-1][0]) + TAIL, float(data["dur"]))
+	var to := minf(float(chain[-1][0]) + tail, float(data["dur"]))
 	var frames: Array = []
 	var before: Array = []
 	for f: Array in data["frames"]:
@@ -103,8 +139,14 @@ static func cut_out(data: Dictionary, chain: Array) -> Dictionary:
 
 # 映画が終わった（ホスト。premiere.gd から）
 func host_start(index: int) -> void:
-	var got: Dictionary = _run().by_take[index]
-	var cut := cut_out(game._take_data[index], longest(got["steps"], int(got["best"])))
+	_stunt = not _chained(index)
+	var chain: Array
+	if _stunt:
+		chain = stunts(index)
+	else:
+		var got: Dictionary = _run().by_take[index]
+		chain = longest(got["steps"], int(got["best"]))
+	var cut := cut_out(game._take_data[index], chain, TAIL_STUNT if _stunt else TAIL)
 	var list: Array = cut["steps"]
 	if (cut["data"]["frames"] as Array).size() < 2:
 		_premiere().making_over()
@@ -126,11 +168,17 @@ func host_start(index: int) -> void:
 
 # 依頼主のひとこと（premiere.gd が、時刻になったら出す）
 func cues() -> Array:
+	var start: Array = [0.2, SAY_START[int(game.production.chosen_job) % SAY_START.size()], "neutral"]
+	if _stunt:
+		var out: Array = [start, [float(steps[0][0]) + 1.7, SAY_SET, "wow"]]
+		if steps.size() >= 3:
+			out.append([maxf(float(steps[-1][0]) + 0.6, float(out[1][0]) + 2.2), SAY_STUNT, "wow"])
+		return out
 	var say := ""
 	for depth: int in SAY_END:
 		if int(steps[-1][1]) >= depth:
 			say = SAY_END[depth]
-	return [[0.2, SAY_START[int(game.production.chosen_job) % SAY_START.size()], "neutral"], [float(steps[-1][0]) + 0.5, say, "wow"]]
+	return [start, [float(steps[-1][0]) + 0.5, say, "wow"]]
 
 
 # カメラの場所 [場所, 縦の画角]：仕掛けの列の横で、なるべく全部の段が見えて、撮影カメラとは違う向き

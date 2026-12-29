@@ -26,6 +26,8 @@ const CALLS := {
 	"run": {"job": "act", "say": "走って！ 走って！", "rough": "走れ！ 止まるな！", "again": "走れーっ！"},
 	"jump": {"job": "act", "say": "跳んで！", "rough": "そこで跳べ！", "again": "跳べーっ！"},
 	"scared": {"job": "act", "say": "もっと、こわがって！", "rough": "もっとこわがれ！", "again": "こわい顔ーっ！"},
+	"freeze": {"job": "act", "say": "止まって！ 時間よ、止まれ！", "rough": "止まれ！ 時間を止めろ！", "again": "動くなーっ！"},
+	"round": {"job": "cam", "say": "まわって！ 役者のまわりを、ぐるっと！", "rough": "回せ！ カメラを、ぐるっと回せ！", "again": "回れーっ！"},
 }
 # 依頼主の好み（briefs の likes）→ 叫ぶ時の言い方
 const LIKE_WORDS := {"食べ物": "食い物", "生き物": "生き物", "光る": "光る物", "火": "火", "石": "石", "お宝": "お宝", "街角": "街角の物", "こわい": "こわい物",
@@ -42,6 +44,7 @@ const COINS := 20
 const COIN_STEP := 10                       # 続けて応えると、1つごとにこれだけ高くなる
 const COIN_TOP := 60
 const SHAKE := 0.018                        # 「揺らせ」：この角度（ラジアン）より大きく振って、すぐ返す、を2秒に4回（三脚はねばるので、大きく振る）
+const ROUND := 0.7                          # 「回せ」：止まらずに、役者のまわりをこれだけ（ラジアン。約40度）
 const REACH := 22.0                         # 現場の真ん中から、この距離までの物だけを当てにする
 const SEND := 0.5
 const YELLOW := Color("f0b429")
@@ -301,6 +304,10 @@ func can(id: String, f: Dictionary, tag := "") -> bool:
 			return not bool(f["taped"]) and _biggest(f) < 0.36
 		"run", "jump", "scared":
 			return not _stars().is_empty()
+		"freeze":
+			return _stars().any(func(p: Node3D) -> bool: return float(_pace.get(p.peer_id, [null, 0.0])[1]) > 0.8)      # 動いている時だけ言う
+		"round":
+			return not _film().fixed and _biggest(f) > 0.0
 	return false
 
 
@@ -434,6 +441,19 @@ func _met(a: Dictionary, f: Dictionary, dt: float) -> bool:
 		"jump":
 			need = 0.05
 			ok = _stars().any(func(p: Node3D) -> bool: return _off_floor(p) and _star_seen(p))
+		"freeze":
+			need = 1.4
+			ok = _stars().any(func(p: Node3D) -> bool: return float(_pace.get(p.peer_id, [null, 0.0])[1]) < 0.25 and _star_seen(p))
+			if not ok:
+				a["acc"] = 0.0          # 動いたら、数え直し
+		"round":
+			var eye: Vector3 = _film().global_position - game.actors_mid()
+			var ang := atan2(eye.x, eye.z)
+			var step := wrapf(ang - float(a.get("ang", ang)), -PI, PI)
+			a["ang"] = ang
+			if absf(step) < 0.3 and _biggest(f) > 0.0:
+				a["acc"] = float(a["acc"]) + step          # 行って戻った分は、打ち消し合う
+			return absf(float(a["acc"])) >= ROUND
 		"scared":
 			need = 0.3
 			ok = _stars().any(func(p: Node3D) -> bool: return (str(p.vis.face) in ["shock", "surprised"] or str(p.vis.current).contains("flinch")) and _star_seen(p))

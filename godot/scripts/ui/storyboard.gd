@@ -58,6 +58,9 @@ static func svg(story: String, index: int) -> String:
 	elif story == "rooftop":
 		# 屋上の逃走：怪獣あらわる → よじ登る → 跳ぶ → 足の間を滑り抜ける → 倒れた怪獣の前
 		body = [_kaiju_1(), _roof_2(), _roof_3(), _roof_4(), _kaiju5_5()][clampi(index, 0, 4)]
+	elif story == "mv":
+		# ミュージックビデオ：歌い出し → 風 → 時間が止まる → 跳ぶ → 決め。振ると次へ進むので、右のはしに、振る向きの線
+		body = [_mv_1(), _mv_2(), _mv_3(), _mv_4(), _mv_5()][clampi(index, 0, 4)]
 	elif story == "travel":
 		# 旅する二人（場所が変わる4カット）：城の門 → 月夜の丘 → 爆発 → 寄りで決め
 		body = [_castle_1(), _travel_2(), _castle_2(), _castle_3()][clampi(index, 0, 3)]
@@ -482,6 +485,48 @@ static func _trap_4() -> String:
 		out += _line([Vector2(214 - k * 6, 62 + k * 30), Vector2(186 - k * 6, 62 + k * 30)], SOFT, 3.0)
 	out += _arrow(Vector2(358, 60), Vector2(440, 60))
 	return out
+
+
+# ---- ミュージックビデオの絵 ----
+
+# カメラを速く振る線（右のはしへ流れる）
+static func _whip() -> String:
+	var out := ""
+	for k in 5:
+		out += _line([Vector2(372 + (k % 2) * 18, 70 + k * 34), Vector2(468, 70 + k * 34)], RED, 3.0)
+	return out
+
+
+static func _mv_1() -> String:
+	# マイクを持った寄りの一人
+	return _fig(Vector2(196, 316), 2.4, "reach") + '<circle cx="272" cy="172" r="13" fill="%s" stroke="%s" stroke-width="5"/>' % [SHADE, PENCIL] + _whip()
+
+
+static func _mv_2() -> String:
+	var out := _ground(238) + _ghost("M 24,120 a 48,48 0 1,0 96,0 a 48,48 0 1,0 -96,0 Z") + _question(Vector2(72, 122), 1.0)
+	for k in 4:
+		out += _line([Vector2(132, 92 + k * 20), Vector2(206 + k * 8, 88 + k * 22)], SOFT, 2.5, "10 8")
+	return out + _fig(Vector2(268, 242), 1.2, "cheer", true, 8.0) + _whip()
+
+
+static func _mv_3() -> String:
+	var out := _ground(238) + _fig(Vector2(240, 242), 1.1, "run", false, -10.0)
+	# 宙に止まった物
+	for at: Vector2 in [Vector2(128, 120), Vector2(176, 62), Vector2(318, 70), Vector2(352, 138)]:
+		out += _ghost("M %.0f,%.0f l 26,-8 l 10,24 l -28,10 Z" % [at.x, at.y])
+	out += '<ellipse cx="240" cy="214" rx="196" ry="42" fill="none" stroke="%s" stroke-width="3" stroke-dasharray="9 7"/>' % RED
+	out += _arrow(Vector2(404, 238), Vector2(330, 254))
+	return out + '<rect x="414" y="206" width="40" height="26" rx="3" fill="%s" stroke="%s" stroke-width="3"/>' % [PAPER, PENCIL]
+
+
+static func _mv_4() -> String:
+	var out := _ground(238) + _ghost("M 170,238 V 176 H 268 V 238 Z") + _question(Vector2(219, 206), 0.7)
+	return out + _fig(Vector2(222, 150), 1.1, "run", false, -12.0) + _swing(Vector2(96, 214), Vector2(218, -6), Vector2(330, 214)) + _whip()
+
+
+static func _mv_5() -> String:
+	var out := _ghost("M 292,84 a 50,50 0 1,0 100,0 a 50,50 0 1,0 -100,0 Z") + _question(Vector2(342, 84), 1.0) + _line([Vector2(342, 6), Vector2(342, 34)], SOFT, 3.0)
+	return out + _fig(Vector2(186, 316), 2.4, "cheer")
 
 
 # ---- 名場面のパロディ（10〜16）の絵 ----

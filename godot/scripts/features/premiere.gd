@@ -88,6 +88,11 @@ const SCREEN_W := 5.2                           # 試写用スクリーン（16:
 const SCREEN_H := 2.925
 const SCREEN_TOP := Vector3(72.0, 3.75, -7.45)  # スクリーンの上の端の真ん中（事務所の奥の壁の前）
 const VIEW_AT := Vector3(72.0, 2.6, -1.15)     # 試写会の固定カメラ（受付の掲示板の裏＝奥の部屋の側、少し高い所から）
+const FAR_FOV := 50.0                           # 引き：部屋・客席・依頼主の貼り紙まで
+const NEAR_FOV := 32.0                          # 寄り：映画が画面の8割。手前に、見ている人の頭だけ残る
+const FAR_LOOK := 0.62                          # どこを向くか（スクリーンの上から、高さの何割）
+const NEAR_LOOK := 0.575
+const PUSH_SEC := 1.5                           # 寄る・引くのにかける秒数
 const SEATS := Vector3(70.8, 0.1, -4.3)        # 試写会の立ち位置（ここから東へ並ぶ）
 const ROLL_SEC := 0.9                           # スクリーンを下ろす・巻き上げる秒数
 const DOUBLE_SEND := 0.1                        # 人形の動きを送る間隔（ホスト → 全員）
@@ -117,6 +122,7 @@ var _room: Node3D              # スクリーンと固定カメラ（事務所�
 var _blind: Node3D             # スクリーンの布（上の端を軸に、縦に伸び縮みする）
 var _cam: Camera3D
 var _prev_cam: Camera3D
+var _near := 0.0               # スクリーンへの寄り（0 引き 〜 1 寄り）
 var _layers := {}              # 試写会の間に入れ替えた、プレイヤーの見た目の層（あとで元に戻す）
 var _hidden_ui: Array = []     # 試写会の間に隠した、いつもの画面の層（あとで元に戻す）
 var _doubles := {}             # 人形（プレイヤーの番号 → Double）
@@ -739,6 +745,7 @@ func _process(delta: float) -> void:
 		_card_box.modulate.a = clampf(_card_t / 0.35, 0.0, 1.0)
 		if _card_t <= 0.0:
 			_card_box.visible = false
+	_push(delta)
 	_sync_chapter()
 	if _end_t > 0.0:
 		_end_t -= delta
@@ -1292,10 +1299,24 @@ func _build_room() -> void:
 	_blind.add_child(weight)
 	_cam = Camera3D.new()
 	_cam.name = "PremiereCamera"
-	_cam.fov = 50.0
 	_room.add_child(_cam)
 	_cam.global_position = VIEW_AT
-	_cam.look_at(SCREEN_TOP + Vector3(0, -SCREEN_H * 0.62, 0))
+	_frame_up()
+
+
+# 題の札が消えるころ、スクリーンへ寄る。「終」が出たら、引いて、客席と依頼主の反応を見せる
+func _push(delta: float) -> void:
+	var on: bool = screening >= 0 and game.state == game.S.REPLAY and (making or _card_t < 0.8)
+	var was := _near
+	_near = move_toward(_near, 1.0 if on else 0.0, delta / PUSH_SEC)
+	if _cam != null and _near != was:
+		_frame_up()
+
+
+func _frame_up() -> void:
+	var k := smoothstep(0.0, 1.0, _near)
+	_cam.fov = lerpf(FAR_FOV, NEAR_FOV, k)
+	_cam.look_at(SCREEN_TOP + Vector3(0, -SCREEN_H * lerpf(FAR_LOOK, NEAR_LOOK, k), 0))
 
 
 # スクリーンを下ろす（down）・巻き上げる
@@ -1312,6 +1333,9 @@ func _enter_audience() -> void:
 	if _room == null and game.production != null and game.production.get("_office_root") != null:
 		_build_room()
 	game.audience = true
+	_near = 0.0
+	if _cam != null:
+		_frame_up()
 	_roll_screen(true)
 	_prev_cam = get_viewport().get_camera_3d()
 	if _cam != null:

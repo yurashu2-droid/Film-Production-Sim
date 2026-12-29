@@ -848,6 +848,12 @@ func _physics_process(delta: float) -> void:
 		host_reset()
 
 
+# 撮れた場面から、止めずに次の場面へ（features/whip_turn.gd。カメラを振った）
+func host_flow(next: int) -> void:
+	if game.state == game.S.TAKE and scene == next - 1 and next < list().size():
+		_flow_to = next
+
+
 func _asked() -> bool:
 	var orders: Node = game.hooks.feature("live_orders") if game.get("hooks") != null else null
 	return orders != null and orders.pending()
@@ -1744,7 +1750,8 @@ func _rule_wind(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	_count(i, r, dt, NEED_WIND)
 
 
-# 回り込む：止まった二人を映したまま、カメラが二人のまわりを回る（向きが ORBIT_RAD 変わる）
+# 回り込む：止まった二人を映したまま、カメラが二人のまわりを回る（向きが ORBIT_RAD 変わる）。
+# "still"：映っている役が動いたら、角度を数え直す ／ "air"：宙に止まった物が、これだけ映っている
 func _rule_orbit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	var mid: Vector3 = game.actors_mid()
 	var cam: Vector3 = game.program_camera().global_position
@@ -1756,6 +1763,15 @@ func _rule_orbit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	var r: Array = game.judge.problems(f)
 	if crew:
 		r.append("スタッフが映っていた（カメラを押す人は映さない）")
+	# 時間が止まって見えるか（features/frozen_time.gd）
+	var b: Dictionary = list()[i]
+	var frozen: Node = game.hooks.feature("frozen_time")
+	if frozen != null and bool(b.get("still", false)):
+		for who: String in frozen.moved():
+			r.append("%sが動いて、時間が止まって見えなかった" % who)
+			_orbit_sum = 0.0
+	if frozen != null and int(b.get("air", 0)) > 0 and frozen.floating().size() < int(b["air"]):
+		r.append("宙に止まった物が、足りなかった（つるす・スロー光線で受ける・カメラの陰で持つ）")
 	if not r.is_empty():
 		_note(i, r, dt)
 		return
@@ -2000,7 +2016,7 @@ func _rule_show(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 				r.append("前の場面の城が映っていた（場所が変わったように見えない。片づけるか、隠す）")
 	if b.get("close", false):
 		var acts: Array = f["actors"]
-		if not f["close"]:
+		if not f["close"] and present().size() >= 2:
 			r.append("二人が近づいていなかった")
 		elif r.is_empty() and game.judge.min_h(f) < CLOSE_MIN:
 			r.append("寄りが足りない（カメラを二人へ寄せる）")

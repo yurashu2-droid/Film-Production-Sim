@@ -169,10 +169,15 @@ const JOBS := [
 		"scenes":["街を歩いてくる", "怪獣あらわる", "怪獣の技で街がこわれる", "怪獣がひとりでに倒れる", "倒れた怪獣の前で勝利"],
 		"description":"ハリウッドの監督から FAX。『あなたたちの怪獣映画を見た。私の新作の怪獣の場面を、あなたたちのやり方で撮ってほしい』。5場面を、カード1枚で止めずに撮る。これが撮れれば、ハリウッドだ。"},
 	# スタントの台本（最後の一本の前の、腕試し）。"sets"：依頼主が、現場へ直接届ける組み物（features/stunt_sets.gd）
-	{"title":"大怪獣・屋上の逃走", "rank":4, "budget":850, "location":"野外", "site":2, "script":"kaiju", "board":"rooftop", "sets":"roof",
+	{"title":"大怪獣・屋上の逃走", "rank":4, "budget":850, "location":"野外", "site":2, "script":"kaiju", "board":"rooftop", "sets":"roof", "dusk":true,
 		"bonus":"no_crew", "bonus_title":"スタッフ映り込み0.5秒以内", "fee_all":900, "cast_at":[0, 2],
 		"scenes":["怪獣あらわる", "屋上へよじ登る", "屋上から屋上へ跳ぶ", "怪獣の足の間を滑り抜ける", "倒れた怪獣の前で勝利"],
 		"description":"ハリウッドの監督から FAX。『本編の前に、屋上の場面だけ先に撮ってくれ。体を張れるか見たい』。屋上へよじ登り、となりの屋上へ跳び、怪獣の足の間を滑り抜ける。カード1枚で、止めずに撮る。ビルは3棟、監督が現場に届けてくれる。"},
+	# ミュージックビデオ（2026-12-29 ユーザーの案）：カメラを速く振るたびに、次の場面へ進む（features/whip_turn.gd）。まん中の場面は、時間が止まる（features/frozen_time.gd）
+	{"title":"モップ王のミュージックビデオ", "rank":3, "budget":620, "location":"倉庫", "site":0, "script":"mv", "board":"mv", "props":["scrap_fan"],
+		"bonus":"no_crew", "bonus_title":"スタッフ映り込み0.5秒以内", "fee_all":600, "cast_at":[0, 2],
+		"scenes":["歌い出し", "風の中で歌う", "時間が止まる", "サビで跳ぶ", "決めポーズ"],
+		"description":"おとといバンドを組んだ王様の、最初のミュージックビデオ。歌う人は一人。撮れたら、カメラを速く振ると、そのまま次の場面になる。まん中の場面では、時間を止める。送風機は、王様が貸してくれる。"},
 ]
 const HOME_TRUCK := Vector3(80, 0, 18)
 const SITE_TRUCK := Vector3(16.3, 0, 6.5)

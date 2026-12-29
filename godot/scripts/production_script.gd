@@ -21,7 +21,7 @@ const WORDS := {"城": ["castle", "ベニヤ板"], "怪獣": ["monster", "ただ
 	# 17〜28 の依頼の役（2026-10-27）
 	"商店街": ["street", "段ボール"], "特賞": ["relic", "何か光る物"], "ケーキ": ["cake", "箱"], "おばけ": ["ghost", "白い何か"],
 	"屋敷": ["manor", "ベニヤ板"], "酒場": ["saloon", "ベニヤ板"], "回転草": ["tumble", "丸い何か"], "料理": ["dish", "何か"],
-	"カツ丼": ["katsudon", "丸い何か"], "夕日": ["moon", "丸い何か"], "宇宙船": ["rocket", "箱"], "隕石": ["meteor", "丸い何か"]}
+	"ミラーボール": ["moon", "丸い何か"], "カツ丼": ["katsudon", "丸い何か"], "夕日": ["moon", "丸い何か"], "宇宙船": ["rocket", "箱"], "隕石": ["meteor", "丸い何か"]}
 const SCRIPTS := [
 	# 0 月下の城と大爆発（結婚式の再現ビデオ）
 	{"scenes": [
@@ -575,6 +575,29 @@ const SCRIPTS := [
 			{"rule": "stunt", "moves": ["leap"], "gap": 1.6, "flow": true, "from": 1, "to": 1, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"], "boom": true},
 			{"rule": "stunt", "moves": ["slide"], "with": "monster", "under": true, "flow": true, "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "monster", "face": ["shock", "surprised"], "roar": true},
 			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+	# 31 モップ王のミュージックビデオ：カメラを振るたびに、場所が変わる。まん中の場面は、カメラだけが動いている（止め方は、問わない）
+	{"cast": ["歌手", "ダンサー"], "cast_need": 1, "scenes": [
+		{"dir": "【歌い出し】歌手が、カメラを見て歌い出す。",
+			"lines": [["歌手", "おととい　バンドを組んだ"], ["ダンサー", "イエイ"]],
+			"memo": "歌手を、寄りで大きく映す。撮れたら、カメラを速く振って、次の場所へ"},
+		{"dir": "【振ると】強い風。歌手は、風に向かって歌う。",
+			"lines": [["歌手", "きのう　解散した"], ["ダンサー", "イエイ……"]],
+			"memo": "送風機の風を、歌手の正面から当てる。スタッフは映さない"},
+		{"dir": "【振ると】時間が止まる。歌手も、飛び散った物も、宙で止まる。カメラだけが、まわりを回る。",
+			"lines": [["（音楽が止まる）", ""], ["歌手", "…………"]],
+			"memo": "動かない歌手と、宙に止まった物を一緒に映したまま、カメラを歌手のまわりで回す。止め方は、何でもいい"},
+		{"dir": "【振ると】動き出す。サビ。歌手が、思い切り跳ぶ。",
+			"lines": [["歌手", "きょう　再結成ー！"], ["ダンサー", "イエーイ！"]],
+			"memo": "跳び越える・よじ登る・滑り込む。体を張った動きを、ひとつ映す"},
+		{"dir": "【振ると】{ミラーボール}の前で、決めポーズ。",
+			"lines": [["歌手", "あした　解散"], ["モップ王", "（カメラの後ろで）泣ける……"]],
+			"memo": "ミラーボール役の物と、寄りの歌手を、明るく映す"}],
+		"beats": [
+			{"rule": "show", "close": true, "turn": "whip", "from": 0, "to": 0, "gait": "walk", "pose": "wave", "look": "camera", "face": ["happy", "happy"], "music": "music_reunion"},
+			{"rule": "wind", "turn": "whip", "from": 0, "to": 1, "gait": "run", "pose": "cheer", "look": "", "face": ["sad", "sad"]},
+			{"rule": "orbit", "still": true, "air": 1, "turn": "whip", "from": 1, "to": 1, "gait": "run", "pose": "freeze", "look": "", "face": ["shock", "shock"], "music": ""},
+			{"rule": "stunt", "moves": ["vault", "climb", "slide", "leap", "roll"], "turn": "whip", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["happy", "happy"], "music": "music_reunion"},
+			{"rule": "show", "role": "moon", "close": true, "from": 2, "to": 2, "gait": "run", "pose": "hips", "look": "camera", "face": ["happy", "happy"], "meet": true}]},
 ]
 
 
