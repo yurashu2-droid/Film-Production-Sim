@@ -438,7 +438,7 @@ const SCRIPTS := [
 				{"rule": "dash", "face": ["shock", "shock"], "music": "music_tension", "name": "おばけから、逃げる", "say": "逃げて！ カメラも追って！",
 					"dir": "二人は悲鳴を上げて逃げ回る。カメラが追いかける。", "lines": [["二人", "出たー！"], ["A", "カメラ、回ってるか！？"]]}]},
 			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["neutral", "happy"], "meet": true, "music": "music_reunion", "more": [
-				{"rule": "drop", "face": ["neutral", "shock"], "name": "うしろで、ガタン", "say": "しめの後ろで、何か落として！",
+				{"rule": "thud", "face": ["neutral", "neutral"], "name": "うしろで、ガタン", "say": "しめの後ろで、何か落として！",
 					"dir": "しめの言葉の途中で、うしろに何かが落ちる。二人は、見なかった事にする。", "lines": [["二人", "心霊現象は、ゼロ件で"], ["（物音）", "ガタン"], ["A", "……ゼロ件です"]]}]}]},
 	# 20 夕暮れの決闘（時代劇）：屋敷の前で向き合う → 風 → カメラが回り込む → 寄りで峰打ち
 	{"cuts": true, "scenes": [

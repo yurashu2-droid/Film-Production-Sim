@@ -72,6 +72,9 @@ const STIR_M := 0.12          #   〃 これだけ動くか（m）、
 const STIR_RAD := 0.2         #   〃 これだけ傾く
 const STIR_NEAR := 5.0
 const STIR_TALL := 0.08       #   〃 画面の高さの、これだけの大きさで映っているか（小さすぎると、動いても、だれも気づかない）
+const THUD_M := 0.8           # うしろで、ガタン：これだけ落ちて、
+const THUD_STOP := 0.8        #   〃 落ちる速さが、これより遅くなったら（m/秒）、着いた
+const THUD_TALL := 0.07       #   〃 画面の高さの、これだけの大きさ（80cm の物なら、7m 先でも足りる）
 const NEED_CREW := 1.0
 const OWN_BOOM := 1.4         # 依頼主の火薬：歩き出してから、爆発するまで
 const OWN_LOOK := 0.7         #   〃 爆発の見た目の強さ（1.0 だと、閃光で役者が消える間が長い）
@@ -513,6 +516,8 @@ func judge(rule: String, i: int, f: Dictionary, dt: float, crew: bool) -> void:
 			_rule_loom(i, f, dt, crew)
 		"stir":
 			_rule_stir(i, f, dt, crew)
+		"thud":
+			_rule_thud(i, f, dt, crew)
 		"crew":
 			_rule_crew(i, f, dt, crew)
 
@@ -937,6 +942,35 @@ func _rule_stir(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		return
 	var why := "動いた物が、小さくて分からない（寄る・手前に置く）" if tiny else ("動いた物が、映っていなかった" if hidden else "何も、動かなかった")
 	beats._note(i, _others(crew) + [why], 6.0 if hidden or tiny else dt)          # 動かしたのに撮れなかった理由を、待っていた間の「何も」より先に出す
+
+
+# うしろで、ガタン：役者より後ろに物が落ちて、着く。落ちている間ではなく、音がしてから数える
+func _rule_thud(i: int, f: Dictionary, dt: float, crew: bool) -> void:
+	var beats: Node = game.beats
+	if beats._reacts(i, f, dt, crew):
+		return
+	var mid: Vector3 = game.actors_mid()
+	var eye := _cam().global_position
+	var why := ""
+	for p: Node3D in game.props.values():
+		var y: float = p.center_global().y
+		if p.holder != 0 or not _plain(p) or p.global_position.distance_to(mid) > STIR_NEAR:
+			_top.erase(p.pid)
+			continue
+		_top[p.pid] = maxf(float(_top.get(p.pid, y)), y)
+		if float(_top[p.pid]) - y < THUD_M or (p.linear_velocity as Vector3).y < -THUD_STOP:
+			continue
+		_top[p.pid] = y          # 同じ物は、もう一度持ち上がるまで、数えない
+		if eye.distance_to(p.center_global()) < eye.distance_to(mid):
+			why = "落ちたのが、役者より手前だった"
+		elif not _seen(p):
+			why = "落ちた物が、役者に隠れていた・画面の外だった"
+		elif _size(p) < THUD_TALL:
+			why = "落ちた物が、小さくて分からない（もっと大きな物で）"
+		else:
+			beats._happened(i, f, dt, _others(crew), false)
+			return
+	beats._note(i, _others(crew) + ["うしろに、何も落ちていない" if why == "" else why], dt if why == "" else 6.0)
 
 
 # 班が映る：撮っている人が、役者といっしょに、画面に入る

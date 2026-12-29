@@ -373,6 +373,18 @@ func act(b: Dictionary, i: int) -> void:
 		"drop":
 			await arrived()
 			await bag(C + Vector3(1.4, 2.6, -1.8), Vector3.ZERO)
+		"thud":
+			await arrived()
+			var n: int = (more.got as Array).size()
+			await bag(C + Vector3(2.0, 2.6, -1.4), Vector3.ZERO)
+			await frames(80)
+			check((more.got as Array).size() == n, "小さな物を落としても、撮れない（%s）" % beats._top_reason(int(beats.scene)))
+			for p: RigidBody3D in game.props.values():
+				if p.kind == "scrap_kitchen_stove" and bring(p):
+					p.launch(C + Vector3(2.0, 2.4, -1.4), Vector3.ZERO, Vector3.ZERO)
+					break
+			await frames(8)
+			check((more.got as Array).size() == n, "落ちている途中では、まだ撮れない")
 		"chase":
 			var ball: RigidBody3D = game.hooks.feature("boulder").rock
 			ball.set_absent(false)
