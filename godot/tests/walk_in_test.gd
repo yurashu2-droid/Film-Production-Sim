@@ -81,6 +81,8 @@ func run() -> void:
 	check(from > 4.0, "離れた所から来る（%.1f m）" % from)
 	check(not eye.is_position_in_frustum(walk.doll.global_position + Vector3.UP), "写らない所から、入って来る")
 	check(walk.words == walk.GUESTS["parcel"]["hello"], "声をかけて来る")
+	var roof: Vector3 = walk._on_floor(walk.doll.global_position + Vector3(0, 1.5, 0), 99.0)
+	check(roof.y < walk.doll.global_position.y + 0.4, "屋上の人に会いに来ても、地面に降りて来る（%.2f m）" % roof.y)
 	check(await until(func() -> bool: return walk._flat_gap(me.global_position) < walk.ASK_AT + 0.35, 420), "そばまで来る（%.2f m）" % walk._flat_gap(me.global_position))
 	# 逃げると、付いて来る
 	var right: Vector3 = ahead.cross(Vector3.UP).normalized()
@@ -109,6 +111,13 @@ func run() -> void:
 	me.global_position = walk.doll.global_position + ahead * 1.0
 	await frames(3)
 	check(str(walk.hook_hud(me, "", "").get("keys", "")) == "F サインする", "そばに行くと、F の案内が出る")
+	var kept: Variant = me.target
+	for p: Node3D in game.props.values():
+		if not p.absent and game.is_action_prop(p):
+			me.target = p                # F で動く物を狙っている間は、その物が先
+			check(not walk._near(me), "送風機などを狙っている時の F は、サインにならない（%s）" % str(p.kind))
+			break
+	me.target = kept
 	# 後ろの等身大パネルを見ていても、F はパネルの絵でなく、案内どおりサインになる
 	var panel: Node3D = game.props.values().filter(func(p: Node3D) -> bool: return p.kind == "standin")[0]
 	panel.restore([me.global_position - ahead * 1.6, Quaternion.IDENTITY, false])

@@ -163,6 +163,8 @@ var _faces := {}                 # 役者の番号 → [一番いい時刻, そ�
 var _things := {}                # 役（城・月 など）→ [物の番号, 一番大きく映った時の大きさ]（隠れずに映った物だけ）
 var _thing_t := -9.0
 var _burst_info: Array = []      # 爆発ごとの [場所 [x, y, z], 種類（"flat" 書割 ／ "dud" 火薬なし ／ "real"）]
+var _falls: Array = []           # 物（怪獣など）が、映っている所で倒れ始めた時刻
+var _falling := false
 var _pop_t := -9.0               # いちばん新しく、書割が起きた時刻（すぐ後の爆発は、書割の爆発）
 var _dead_from := -1.0
 var _cameo_from := -1.0
@@ -439,6 +441,8 @@ func hook_take_start() -> void:
 	_things = {}
 	_thing_t = -9.0
 	_burst_info = []
+	_falls = []
+	_falling = false
 	_pop_t = -9.0
 
 
@@ -478,7 +482,7 @@ func hook_take_cut() -> void:
 	for role: String in _things:
 		things[role] = int(_things[role][0])
 	_measured[game.takes.size() - 1] = {"dead": _dead.duplicate(true), "cameo": _cameo.duplicate(true), "bursts": _bursts.duplicate(),
-		"faces": faces, "burst_info": _burst_info.duplicate(true), "things": things, "scene_roles": scene_roles}
+		"faces": faces, "burst_info": _burst_info.duplicate(true), "things": things, "scene_roles": scene_roles, "falls": _falls.duplicate()}
 
 
 func hook_new_job() -> void:
@@ -519,6 +523,19 @@ func _physics_process(delta: float) -> void:
 func _screening() -> bool:
 	var premiere: Node = game.hooks.feature("premiere")
 	return premiere != null and int(premiere.screening) == edit_index and edit_index >= 0 and not bool(premiere.making)
+
+
+# 物が倒れ始めた時刻（いま撮っているカメラに入っている時だけ）。名匠が、終わりに使う
+func _watch_falls(t: float, cam: Camera3D, film: Node3D) -> void:
+	var topple: Variant = game.get("_topple")
+	var now := false
+	if topple != null and cam != null:
+		var vs := Vector2((film.view as SubViewport).size)
+		for m: Dictionary in topple.moves:
+			now = now or (bool(m["fall"]) and game.judge._in_frame(cam, vs, (m["bodies"][0] as Node3D).center_global()))
+	if now and not _falling:
+		_falls.append(t)
+	_falling = now
 
 
 # 誰も映っていない間・班が映り込んだ間を、テイクの時計で控える
@@ -572,6 +589,7 @@ func _measure() -> void:
 			var size := cam.unproject_position(mid + up).distance_to(cam.unproject_position(mid - up)) / vs.y
 			if not _things.has(role) or size > float(_things[role][1]) + 0.02:
 				_things[role] = [int(p.pid), size]
+	_watch_falls(t, cam, film)
 	if not shown and _dead_from < 0.0:
 		_dead_from = t
 	elif shown and _dead_from >= 0.0:
@@ -652,7 +670,7 @@ func hook_premiere_cues(index: int) -> Array:
 		"passes": (premiere._times.get(index, []) as Array).duplicate() if premiere != null else [],
 		"dead": m.get("dead", []), "cameo": m.get("cameo", []), "bursts": m.get("bursts", []),
 		"faces": m.get("faces", []), "burst_info": m.get("burst_info", []),
-		"things": m.get("things", {}), "scene_roles": m.get("scene_roles", []),
+		"things": m.get("things", {}), "scene_roles": m.get("scene_roles", []), "falls": m.get("falls", []),
 		"job": str(job.get("title", "")), "company": str(game.production.company_name()) if game.production.has_method("company_name") else "",
 		"genre": genre_of(job), "titles": game.scene_titles(), "net": bool(job.get("debut", false)),
 	}

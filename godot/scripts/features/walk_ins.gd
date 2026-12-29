@@ -327,8 +327,9 @@ func _step_to(target: Vector3, gap: float) -> Vector3:
 	return here
 
 
+# 足元の床。屋上の役者に会いに来た時（出て来る高さが、役者と同じ高さ）も、地面まで見る（浅く見ると、空中を歩き続けた）
 func _on_floor(at: Vector3, fallback: float) -> Vector3:
-	var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.6, 0), at - Vector3(0, 0.8, 0), 1)
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.6, 0), at - Vector3(0, 6.0, 0), 1)
 	var hit := game.film.get_world_3d().direct_space_state.intersect_ray(ray) as Dictionary
 	return Vector3(at.x, float((hit.position as Vector3).y) if not hit.is_empty() else fallback, at.z)
 
@@ -443,7 +444,13 @@ func hook_core_event(n: String, a: Array) -> void:
 # ---- F：サインする・荷物を開ける ----
 
 func _near(me: Node3D) -> bool:
-	return doll != null and not _leaving and not _flat and not game.replaying and me != null and me.global_position.distance_to(doll.global_position) < REACH and int(me.held) == 0
+	return doll != null and not _leaving and not _flat and not game.replaying and me != null and me.global_position.distance_to(doll.global_position) < REACH and int(me.held) == 0 and not _aims_elsewhere(me)
+
+
+# F で動く、ほかの物（送風機・怪獣など）を狙っている。その時の F は、その物が先（押したつもりが、サインになってしまうため）
+func _aims_elsewhere(me: Node3D) -> bool:
+	var at: Variant = me.get("target")
+	return at is Node and at != box and at != bowl and game.has_method("is_action_prop") and game.is_action_prop(at)
 
 
 func _mine(me: Node) -> bool:

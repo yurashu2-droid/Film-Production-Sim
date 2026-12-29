@@ -12,6 +12,7 @@ const PRO_OUT := 28.0
 const PRO_MUSIC := "edit_pro"
 const HYPE_BPM := 128.0
 const HYPE_MUSIC := "edit_hype"
+const BETWEEN := 2.5            # 名匠：山場と最後の間の場面に使う長さ（秒。曲の 5 拍）
 const ZOOM_MAX := 1.8            # 撮影カメラの絵は 1280×720。これより寄ると、ぼける
 
 
@@ -49,7 +50,7 @@ static func _read(d: Dictionary) -> Dictionary:
 	return {"dur": dur, "top": dur - 0.05, "passes": passes, "faces": faces, "has_burst": has_burst, "peak": peak, "final": final, "final_i": final_i,
 		"burst_at": at, "burst_kind": burst_kind, "titles": d.get("titles", []), "net": bool(d.get("net", false)),
 		"things": d.get("things", {}), "scene_roles": d.get("scene_roles", []),
-		"cameo": d.get("cameo", []), "dead": d.get("dead", []), "job": str(d.get("job", "")), "company": str(d.get("company", ""))}
+		"cameo": d.get("cameo", []), "dead": d.get("dead", []), "falls": d.get("falls", []), "job": str(d.get("job", "")), "company": str(d.get("company", ""))}
 
 
 static func _title(r: Dictionary, i: int) -> String:
@@ -173,13 +174,25 @@ static func pro(d: Dictionary) -> Dictionary:
 		fx.append([15.9, 17.45, "t_note", "※ 爆発は、板に描いた絵です", 0])
 	else:
 		cursor = _seg(reel, top, 15.4, 17.6, cursor, 0.5, ["uv", [0.5, 0.45], 1.0, 1.05])
-	# 17.6〜24：黒い帯が開いて、明るい色に。最後の場面を、そのままの速さで
+	# 17.6〜24：黒い帯が開いて、明るい色に。山場と最後の場面の間に撮れた場面があれば、先に見せる（飛ばすと、体を張った所が消える）
 	var final: float = r["final"]
-	var end := minf((final + 2.0) if final >= 0.0 else cursor + 6.4, top)
-	var from := _clean_from(r, clampf(end - 6.4, minf(cursor, end), end), end)
-	var speed := maxf((end - from) / 6.4, 0.05)
-	cursor = _seg(reel, top, 17.6, 24.0, from, speed)
-	var end_at := clampf(17.6 + (final - from) / speed, 18.2, 22.0) if final >= 0.0 else 19.0
+	var last_from := 17.6
+	for p: Array in _between(r):
+		cursor = _seg(reel, top, last_from, last_from + BETWEEN, maxf(float(p[0]) - 1.45, 0.0), 0.8)
+		fx.append([last_from + 0.2, last_from + BETWEEN - 0.1, "t_lower", _title(r, int(p[1])), 0])
+		last_from += BETWEEN
+		shown += 1
+	# 最後の場面を、そのままの速さで。物が倒れたなら、倒れ始めから（決めポーズの後ろで倒れる所が、いちばんの絵）
+	var room := 24.0 - last_from
+	var end := minf((final + 2.0) if final >= 0.0 else cursor + room, top)
+	var from := _clean_from(r, clampf(end - room, minf(cursor, end), end), end)
+	var fall := _fall_before(r, final)
+	if fall >= 0.0:
+		from = maxf(fall - 0.6, 0.0)
+		end = minf(from + room, top)
+	var speed := maxf((end - from) / room, 0.05)
+	cursor = _seg(reel, top, last_from, 24.0, from, speed)
+	var end_at := clampf(last_from + (final - from) / speed, last_from + 0.6, 22.0) if final >= 0.0 else 19.0
 	var ng: Array = _ng_spans(r)
 	var end_until := 24.0 if not ng.is_empty() else 27.6
 	var last := _title(r, int(r["final_i"]))
@@ -225,6 +238,24 @@ static func _peak_title(r: Dictionary) -> int:
 			gap = g
 			best = int(p[1])
 	return best
+
+
+# 山場のあと、最後の場面より前に撮れた場面。いちばん後ろの 1 つ（2 つ入れると、最後の場面が短くなりすぎる）
+static func _between(r: Dictionary) -> Array:
+	var out: Array = []
+	for p: Array in r["passes"]:
+		if int(r["final_i"]) >= 0 and int(p[1]) != int(r["final_i"]) and int(p[1]) != _peak_title(r) and float(p[0]) > float(r["peak"]) + 2.0:
+			out.append(p)
+	return out.slice(-1)
+
+
+# 最後の場面が撮れる前の 6 秒の間に、物が倒れ始めた時刻（無ければ -1）
+static func _fall_before(r: Dictionary, final: float) -> float:
+	var out := -1.0
+	for t: float in r["falls"]:
+		if final >= 0.0 and t > float(r["peak"]) and t <= final and final - t <= 6.0:
+			out = t
+	return out
 
 
 # NG に回す所（映り込みを先に、次に誰も映っていない間。2 つまで。それぞれ 1.2 秒より長い所）

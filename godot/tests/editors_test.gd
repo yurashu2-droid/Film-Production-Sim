@@ -154,6 +154,21 @@ func run() -> void:
 	check("社員C　（物に隠れていました）" in texts(pro_staged, "t_name") and "社員D　（頭は入りませんでした）" in texts(pro_staged, "t_name"), "名匠：頭が物の陰だった人と、画面の外だった人を、書き分ける（%s）" % str(texts(pro_staged, "t_name")))
 	staged["things"] = {}
 	check(str((crop_at.call(Editors.build_edit("pro", staged, 1), 9.0) as Array)[0]) == "uv", "名匠：城役の物が映らなかったテイクでは、物へは寄らない")
+	# 山場のあとに撮れた場面と、物が倒れる所は、落とさない（怪獣の足の間を滑り抜けたのに、出来上がりに無かった事があった）
+	var stunt := rich.duplicate(true)
+	stunt["dur"] = 31.0
+	stunt["passes"] = [2.5, 7.9, 10.5, 18.7, 28.5]
+	stunt["bursts"] = [9.6]
+	stunt["titles"] = ["怪獣あらわる", "屋上へよじ登る", "屋上から屋上へ跳ぶ", "足の間を滑り抜ける", "倒れた怪獣の前で勝利"]
+	stunt["dead"] = [[13.0, 17.4]]
+	stunt["cameo"] = [[20.4, 27.8]]
+	stunt["falls"] = [24.1]
+	var pro_stunt: Dictionary = Editors.build_edit("pro", stunt, 1)
+	var seen_at := func(e: Dictionary, src: float) -> bool:
+		return (e["reel"] as Array).any(func(s: Array) -> bool: return not bool(s[5]) and src >= float(s[2]) and src <= float(s[2]) + (float(s[1]) - float(s[0])) * float(s[3]))
+	check(reel_ok(pro_stunt, 31.0) and seen_at.call(pro_stunt, 18.0) and seen_at.call(pro_stunt, 18.7), "名匠：山場と最後の間に撮れた場面も、出来上がりに入る（%s）" % str(pro_stunt["reel"].slice(-6)))
+	check(seen_at.call(pro_stunt, 24.1) and seen_at.call(pro_stunt, 25.6), "名匠：映り込みがあっても、物が倒れる所は、倒れ始めから見せる")
+	check(texts(pro_stunt, "t_lower") == ["屋上へよじ登る", "足の間を滑り抜ける"] and texts(pro_stunt, "t_end") == ["倒れた怪獣の前で勝利"], "名匠：その場面の名前も出る（%s）" % str(texts(pro_stunt, "t_lower")))
 	var real := rich.duplicate(true)
 	real["burst_info"] = [[[1.0, 1.2, -3.0], "real"]]
 	check(texts(Editors.build_edit("pro", real, 1), "t_note").is_empty(), "名匠：本物の爆発なら、「板に描いた絵」とは書かない")
