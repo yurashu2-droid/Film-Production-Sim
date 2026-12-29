@@ -236,6 +236,10 @@ script_case parkour-film 120 'PARKOUR_FILM_OK' parkour_film_test.gd --fixed-fps 
 script_case parkour-film-pro 120 'PARKOUR_FILM_OK' parkour_film_pro_test.gd --fixed-fps 60
 script_case roof-stunt 200 'ROOF_STUNT_TEST_OK' roof_stunt_test.gd --fixed-fps 60
 script_case scene-more 200 'SCENEMORE_TEST_OK' scene_more_test.gd --fixed-fps 60
+# 全部の台本の、場面のつづきが、本当に起こせるか（1冊ずつ。番号は production_flow.gd の JOBS の並び）
+for job in 5 6 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31; do
+  MORE_JOB=$job script_case "scene-more-$job" 170 'MORESCRIPTS_TEST_OK' more_scripts_test.gd --fixed-fps 60
+done
 script_case monster-stand 120 'MONSTER_STAND_OK' monster_stand_test.gd --fixed-fps 60
 script_case mv 200 'MV_TEST_OK' mv_test.gd --fixed-fps 60
 script_case orbit-peg 200 'ORBIT_PEG_TEST_OK' orbit_peg_test.gd --fixed-fps 60

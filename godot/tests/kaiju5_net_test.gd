@@ -124,7 +124,7 @@ func host_action(action: String, _arg: Variant, who: int) -> Dictionary:
 			await until(func() -> bool: return game.state == game.S.TAKE, 8.0)
 		"scene1":
 			await until(func() -> bool: return beats.lit.size() == 5 and bool(beats.lit[0]), 10.0)
-			await frames(6)
+			await frames(60)          # カードの減りが、見て分かる分（2%刻み）だけ回す
 			extra["host_toast"] = str(game.hud.toast_label.text)
 			extra["host_directs"] = game.directs()
 		"cut":
@@ -152,7 +152,7 @@ func client_run() -> void:
 	check(await until(func() -> bool: return flow.phase == 2 and beats.active()), "the five-scene job starts on both peers")
 	reply = await request("snapshot")
 	var taken: Dictionary = reply["view"]
-	check(taken["active"] and taken["present"] == 0 and taken["titles"] == 5 and taken["limit"] == beats.FILM_SEC, "the host has a five-scene, one-roll take, with the fixed standing places")
+	check(taken["active"] and taken["present"] == 0 and taken["titles"] == 5 and taken["limit"] == beats.film_sec(), "the host has a five-scene, one-roll take, with the fixed standing places")
 	await sees(taken, ["job", "active", "present", "labels", "marks", "titles", "limit", "scene", "lit"], "the participant sees the same standing places")
 
 	# ---- 軽トラで現場へ。置き方は、ホストが作る ----

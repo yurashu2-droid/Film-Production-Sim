@@ -10,7 +10,7 @@ extends Node
 ## つづき1つの書き方：beats の1場面と同じ（rule・who・gait・pose・look・face・music…）に、足して
 ##   name＝短い名前 / say＝現場で飛ぶ声 / dir＝ト書き / lines＝せりふ。to を書かなければ、いまいる所で演じる（当てられてずれた所から、歩いて戻らない）
 ## つづきだけで使える決まり：
-##   fall＝役の物（"role"）が、映っている所で倒れる（吊った物・台の上の物は、落ちてもいい） / raise＝倒れた役の物を、立て直す（この2つの番の間だけ、その物を見て F で、倒す・起こす）
+##   fall＝役の物（"role"）が、映っている所で倒れる（吊った物・台の上の物は、落ちてもいい） / raise＝倒れた役の物を、立て直す（この2つの番の間だけ、その物を見て F で、倒す・起こす。ロープで吊ってある物は、落とす）
 ##   dodge＝飛んで来た物の下で、しゃがんでよける / dash＝走り回る役者を、カメラが追う
 ## "ablaze"：そのつづきの間、役者のお尻に火が付いている（features/pants_fire.gd）
 const WAIT := 15.0            # この秒数、待つ
@@ -22,6 +22,7 @@ const NEED_DASH := 1.6        # 走り回る：走っている役者が映って
 const DASH := 2.3             # これより速ければ、走っている（m/秒）
 const STOOD := 0.8            # 立っている（上向きの傾き）
 const SINK := 0.6             # 吊った月・台の上の皿は、これだけ落ちれば「倒れた」
+const NEAR := 11.0            # 役者から、この距離までの物だけを当てにする（m。事務所や廃材置き場の物は、数えない）
 const NEED_STOOD := 0.5       # 立て直した物が、立ったままでいる秒数
 const DODGE_NEAR := 0.85      # よける：飛んで来た物が、しゃがんだ頭の上の、これだけ近くを通る（m。横）
 const DODGE_SPEED := 1.2
@@ -30,6 +31,7 @@ const DODGE_PAST := 0.2       # 頭の真上から、これだけ向こうへ抜
 var game: Node
 var step := 0                 # いまのつづき（0＝場面そのもの。1 から数える）。全員の画面で同じ
 var got: Array = []           # このテイクで撮れたつづき [[秒, 場面, つづき, コイン], ...]（ホスト）
+var off := false              # つづきを付けない（場面だけを確かめるテスト用）
 var _by_take := {}
 var _t := 0.0
 var _loud := false
@@ -37,7 +39,7 @@ var _ran := false             # この場面で、つづきを1つでも始め�
 var _next_in := -1.0          # 次のつづきが始まるまで（いま起きた事を見せる間）
 var _was_up := {}             # 立っている所を見た物（倒れる。pid → true）
 var _top := {}                # いちばん高かった所（pid → 高さ）
-var _was_down := false
+var _was_down := {}           # 倒れている所を見た物（立て直す。pid → true）
 var _over := {}
 var _leg := {}
 var _pace := {}
@@ -77,7 +79,7 @@ func can(b: Dictionary) -> bool:
 			return _role_props(str(b.get("role", ""))).any(func(p: Node3D) -> bool: return _up(p) >= STOOD or p.center_global().y >= SINK * 2.0)
 		"raise":
 			var l := _role_props(str(b.get("role", "")))
-			return not l.is_empty() and l.all(func(p: Node3D) -> bool: return _up(p) < STOOD)
+			return l.any(func(p: Node3D) -> bool: return _up(p) < game.beats.UPRIGHT)
 		"stunt":
 			return _humans(b) and (not bool(b.get("ablaze", false)) or _fire().burning.any(func(k: Array) -> bool: return int(k[0]) != 0))          # もう燃えていないのに「消して」とは言わない
 		"blast":
@@ -100,8 +102,45 @@ func tips(p: Node) -> bool:
 	return str(b.get("rule", "")) in ["fall", "raise"] and str(game.production.role_of(p)) == str(b.get("role", ""))
 
 
+# 吊ってある物か（ロープで結んであって、下に床も台も無い）。倒す所が無いので、F で落とす
+func hung(p: Node3D) -> bool:
+	if _knots(p).is_empty():
+		return false
+	var box: AABB = p.global_transform * (game.body_bounds(p) as AABB)
+	var from := Vector3(box.get_center().x, box.position.y + 0.05, box.get_center().z)
+	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.35)
+	ray.exclude = (game.production._group(p) as Array).map(func(one: Node3D) -> RID: return one.get_rid())
+	return p.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+# その物（いっしょに留めてある物も）に結んである所 [[ロープの番号, 端 a からの道のり], ...]
+func _knots(p: Node3D) -> Array:
+	var rig: Node = game.hooks.feature("contraptions")
+	var out: Array = []
+	if rig == null:
+		return out
+	var pids: Array = (game.production._group(p) as Array).map(func(one: Node3D) -> int: return int(one.pid))
+	for id: int in rig.rows:
+		var row: Dictionary = rig.rows[id]
+		if bool(row["cut"]):
+			continue
+		for side: String in ["a", "b"]:
+			if int(row[side][0]) in pids:
+				out.append([id, 0.0 if side == "a" else float(row["len"])])
+	return out
+
+
+# 結び目がほどけて、落ちる（ホスト）
+func host_let_go(p: Node3D) -> void:
+	for knot: Array in _knots(p):
+		game.hooks.feature("contraptions").host_snap(int(knot[0]), float(knot[1]))
+	(p as RigidBody3D).sleeping = false
+
+
 func _role_props(role: String) -> Array:
-	return (game.props as Dictionary).values().filter(func(p: Node3D) -> bool: return not p.absent and not bool(p.fixed) and str(game.production.role_of(p)) == role)
+	var mid: Vector3 = game.actors_mid()
+	return (game.props as Dictionary).values().filter(func(p: Node3D) -> bool:
+		return not p.absent and not bool(p.fixed) and str(game.production.role_of(p)) == role and Vector2(p.global_position.x - mid.x, p.global_position.z - mid.z).length() <= NEAR)
 
 
 func _up(p: Node3D) -> float:
@@ -127,7 +166,7 @@ func took(i: int) -> bool:
 
 # 場面そのものが撮れた。つづきがあれば始める（true＝まだ、カットしない）
 func begin(i: int) -> bool:
-	if game.state != game.S.TAKE or i != int(game.beats.scene) or steps(i).is_empty():
+	if off or game.state != game.S.TAKE or i != int(game.beats.scene) or steps(i).is_empty():
 		return false
 	return _go(i, 1)
 
@@ -168,7 +207,7 @@ func _open() -> void:
 	_loud = false
 	_was_up = {}
 	_top = {}
-	_was_down = false
+	_was_down = {}
 	_over = {}
 	_leg = {}
 	game.beats.play_more(false)
@@ -262,11 +301,23 @@ func _others(crew: bool) -> Array:
 	return ["スタッフが映っていた"] if crew else []
 
 
+# その物が、どこか映っているか（真ん中・上・左右。背の高い物は、前に役者が立って、真ん中が隠れやすい）
+func _seen(p: Node3D) -> bool:
+	var beats: Node = game.beats
+	if beats._covers(p):
+		return true
+	var c: Vector3 = p.center_global()
+	var r := maxf(p.half.x, maxf(p.half.y, p.half.z)) * 0.6
+	var side: Vector3 = (game.program_camera().view_cam as Camera3D).global_basis.x * r
+	return [c + Vector3.UP * r, c + side, c - side].any(func(at: Vector3) -> bool: return beats._shows(at, [p.get_rid()]))
+
+
 # 倒れる：立っていた役の物が、映っている所で倒れる。押す人は映さない（役に入った人が押すのは、芝居）
 func _rule_fall(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	var beats: Node = game.beats
 	if beats._reacts(i, f, dt, crew):
 		return
+	var hidden := false
 	for p: Node3D in _role_props(str(beat(i).get("role", ""))):
 		var y: float = p.center_global().y
 		if p.holder != 0:
@@ -275,24 +326,31 @@ func _rule_fall(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		_top[p.pid] = maxf(float(_top.get(p.pid, y)), y)
 		if _up(p) >= STOOD:
 			_was_up[p.pid] = true
-		if (_was_up.has(p.pid) and _up(p) < beats.UPRIGHT) or float(_top[p.pid]) - y >= SINK:
-			var others := _others(crew)
-			if not beats._covers(p):
-				others.append("倒れるところが、映っていなかった")
-			beats._happened(i, f, dt, others, beats._rides(p))
+		if (_was_up.has(p.pid) and _up(p) < beats.UPRIGHT and not hung(p)) or float(_top[p.pid]) - y >= SINK:
+			if not _seen(p):
+				hidden = true          # ほかに、映っている所で倒れた物があるかもしれない
+				continue
+			beats._happened(i, f, dt, _others(crew), beats._rides(p))
 			return
+	if hidden:
+		beats._note(i, ["倒れるところが、映っていなかった"], dt)
 
 
 # 立て直す：倒れていた役の物が、また立つ。手を離しても、立っている事
 func _rule_raise(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	var beats: Node = game.beats
 	var ok := false
+	var hidden := false
 	for p: Node3D in _role_props(str(beat(i).get("role", ""))):
 		if _up(p) < beats.UPRIGHT:
-			_was_down = true
-		ok = ok or (_was_down and _up(p) >= STOOD and p.holder == 0 and p.linear_velocity.length() < 0.6 and beats._covers(p))
+			_was_down[p.pid] = true
+		if _was_down.has(p.pid) and _up(p) >= STOOD and p.holder == 0 and p.linear_velocity.length() < 0.6:
+			ok = ok or _seen(p)
+			hidden = not ok
 	if not ok:
 		beats._acc[i] = 0.0
+		if hidden:
+			beats._note(i, ["立て直した物が、映っていない"], dt)
 		return
 	var r: Array = game.judge.problems(f, false)
 	r.append_array(_others(crew))

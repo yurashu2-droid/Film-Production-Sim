@@ -79,6 +79,7 @@ func run() -> void:
 	tape = game.hooks.feature("tape_cam")
 	check(tape != null, "仕組みが入っている")
 	flow.day = 2
+	game.hooks.feature("scene_more").off = true          # 場面のつづき（scene_more_test・more_scripts_test）は、ここでは付けない
 	game.h_accept_job(9)
 	await frames(20)
 	game.h_open_order()

@@ -6,6 +6,7 @@ extends RefCounted
 ## 起きた後：組んだ怪獣は背が高くて足が細いので、足で踏ん張って立つ（起きた勢いだけで、また倒れてしまうため）。爆発・げんこつなどで大きく傾いたら、踏ん張りきれずに倒れる。
 const FALL := 0.55
 const RISE := 0.5
+const FLAT := 0.6              # 高さが、幅のこの割合より低い物は、平たい
 const TALL := 1.7              # 背がこれより高い物は、その分ゆっくり倒れる・起きる（大きい物ほど、時間がかかって見える。高さの平方根）
 const SLOWEST := 1.8
 const SWAY := 0.12             # 倒れる前の揺り戻しに使う割合
@@ -50,17 +51,19 @@ func start(lead: Node3D, group: Array, away: Vector3) -> void:
 					if c.y < ground + 0.1:
 						reach = maxf(reach, (c - pivot).dot(away))
 		pivot += away * maxf(reach, 0.0)
-	var angle: float = PI * 0.5 if fall else up.angle_to(Vector3.UP)
+	# 平たい物（フライパン・皿）は、横倒しだと、自分の重さで元へ戻ってしまう。裏返しまで、ひっくり返す
+	var low: bool = group.size() == 1 and (boxes[0] as AABB).size.y < FLAT * minf((boxes[0] as AABB).size.x, (boxes[0] as AABB).size.z)
+	var angle: float = (PI if low else PI * 0.5) if fall else up.angle_to(Vector3.UP)
 	# 足になる物（起きた時に、いちばん下に来る物）が、まっすぐ立つ角度まで起こす。頭に合わせると、足の裏が浮いて、ぐらつく
 	var foot: Node3D = lead
 	if not fall and group.size() > 1:
 		var spin := Basis(axis.normalized(), angle)
-		var low := INF
+		var least := INF
 		var k := 0
 		for i in group.size():
 			var y := _lowest([boxes[i]], [Transform3D(spin, pivot - spin * pivot) * (from[i] as Transform3D)])
-			if y < low:
-				low = y
+			if y < least:
+				least = y
 				k = i
 		foot = group[k]
 		var own: Vector3 = (from[k] as Transform3D).basis.y.normalized()

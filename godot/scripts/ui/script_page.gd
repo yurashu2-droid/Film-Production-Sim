@@ -115,7 +115,7 @@ func _rebuild(job: int) -> void:
 		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		block.add_child(rule)
 		block.add_child(_text("第%d場　%s　　合図 %d" % [i + 1, str(info["scenes"][i]).get_slice("（", 0), i + 1], 15, INK, "bold"))
-		block.add_child(_text(str(scene["dir"]), 13, FADED))
+		block.add_child(_text(Scripts.fill(str(scene["dir"]), names), 13, FADED))
 		for line: Array in scene["lines"]:
 			var who: String = line[0]
 			if str(line[1]) == "":
@@ -156,7 +156,7 @@ func _paged_block(i: int, scene: Dictionary, info: Dictionary, names: Dictionary
 	row.add_child(side)
 	var narrow: float = WIDTH - 44.0 - 138.0
 	side.add_child(_text("第%d場　%s" % [i + 1, str(info["scenes"][i]).get_slice("（", 0)], 14, INK, "bold", narrow))
-	side.add_child(_text(str(scene["dir"]), 12, FADED, "body", narrow))
+	side.add_child(_text(Scripts.fill(str(scene["dir"]), names), 12, FADED, "body", narrow))
 	side.add_child(_text("撮り方：" + str(scene["memo"]), 12, Color("8e2d22"), "bold", narrow))
 	var talk := VBoxContainer.new()
 	talk.add_theme_constant_override("separation", 1)
@@ -175,7 +175,7 @@ func _paged_block(i: int, scene: Dictionary, info: Dictionary, names: Dictionary
 		if k > 0:
 			lines = more[k - 1].get("lines", [])
 			part.add_child(_text("つづき　%s" % str(more[k - 1].get("name", "")), 15, INK, "bold"))
-			part.add_child(_text(str(more[k - 1].get("dir", "")), 12, FADED))
+			part.add_child(_text(Scripts.fill(str(more[k - 1].get("dir", "")), names), 12, FADED))
 		for line: Array in lines:
 			var who: String = line[0]
 			if str(line[1]) == "":

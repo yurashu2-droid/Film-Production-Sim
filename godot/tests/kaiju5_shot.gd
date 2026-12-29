@@ -413,7 +413,7 @@ func bad_take() -> void:
 	game.operator_click()
 	await frames(200)
 	# 残りわずか：リールが細くなり、目盛りが赤くなる（時計を進める）
-	game.take_t = beats.FILM_SEC - 9.0
+	game.take_t = beats.film_sec() - 9.0
 	await frames(30)
 	look_from(film.global_position + Vector3(0.75, 1.75, 0.55), film.global_position + Vector3(0.0, 1.55, 0.0), 36.0)
 	await snap("23_reel_low", 8)

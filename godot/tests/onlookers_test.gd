@@ -87,6 +87,7 @@ func run() -> void:
 			others += 1
 	check(job == 9 and beats.Scripts.rolls(job) and others == 0, "止まらない録画は、転がる大岩だけ（番号 %d）" % job)
 	flow.day = 2
+	game.hooks.feature("scene_more").off = true          # 場面のつづき（scene_more_test・more_scripts_test）は、ここでは付けない
 	game.h_accept_job(job)
 	await frames(20)
 	game.h_open_order()

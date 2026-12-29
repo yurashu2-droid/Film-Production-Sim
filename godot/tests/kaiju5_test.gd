@@ -247,6 +247,7 @@ func test_office() -> void:
 	check(game.take_limit() == game.TAKE_SEC and not game.hides_take_clock(), "the old jobs keep their sixty-second take and its clock")
 	check(not film.film_shown and (game.camera_switcher.monitor.lamps_shown as Array).is_empty(), "no reel on the camera and no lamps on the monitor for the old jobs")
 
+	game.hooks.feature("scene_more").off = true          # 場面のつづき（scene_more_test・more_scripts_test）は、ここでは付けない
 	game.h_accept_job(job)
 	await frames(6)
 	check(flow.phase == 2 and beats.active() and game.judge.story == "kaiju" and game.judge.beats == beats, "accepting it switches to the scene list")
@@ -257,7 +258,7 @@ func test_office() -> void:
 			homes = homes and not beats.taught(aid, step) and beats.spot(aid, step).distance_to(beats.MARK_HOME[aid][step] + flow.site_center()) < 0.01
 	check(homes, "untaught, every standing place is the fixed one (MARK_HOME)")
 	check(game.actors[0].mark == beats.anchors[0] and game.actors[1].mark == beats.anchors[1] and not ("pid" in game.actors[0].mark), "the actors wait on a plain place, not on a prop")
-	check(is_equal_approx(game.take_limit(), beats.FILM_SEC) and beats.FILM_SEC >= 80.0, "the take is one roll of film (%.0f s)" % beats.FILM_SEC)
+	check(is_equal_approx(game.take_limit(), beats.film_sec()) and beats.film_sec() >= 80.0, "the take is one roll of film (%.0f s)" % beats.film_sec())
 	# ギャラ：5場面そろうと、今までの 1.5 倍
 	game.takes = [{"passed": [true, true, true, true, true], "results": [], "extras": {}}, {"passed": [true, true, true, false, false], "results": [], "extras": {}}]
 	check(flow.take_fee(0) == 1800 and flow.take_fee(1) == 150 + 3 * 250, "five scenes pay 1800, half as much again as the old 1200 (%d / %d)" % [flow.take_fee(0), flow.take_fee(1)])
@@ -587,7 +588,7 @@ func test_good_take() -> void:
 	for r: Dictionary in game.takes[0]["results"]:
 		print("  ", "OK " if r["ok"] else "NG ", r["title"], " / ", r["detail"])
 	check(game.takes[0]["passed"] == [true, true, true, true, true], "all five scenes on one roll of film, with two pairs of hands")
-	check(float(game.takes[0]["dur"]) < beats.FILM_SEC * 0.6, "with film to spare (%.0f of %.0f s used)" % [float(game.takes[0]["dur"]), beats.FILM_SEC])
+	check(float(game.takes[0]["dur"]) < beats.film_sec() * 0.6, "with film to spare (%.0f of %.0f s used)" % [float(game.takes[0]["dur"]), beats.film_sec()])
 	check(lamps() == [true, true, true, true, true] and beats.scene == -1, "while checking the take, the lamps show what it got")
 
 
@@ -665,7 +666,7 @@ func test_wrong_ways() -> void:
 	heard.clear()
 	var low_seen := false
 	var ran := 0
-	for i in 6000:
+	for i in int(beats.film_sec() * 60.0) + 300:
 		if game.state != S.TAKE:
 			break
 		low_seen = low_seen or (film._film_low and game.camera_switcher.monitor.ticks_left <= 3)
@@ -673,7 +674,7 @@ func test_wrong_ways() -> void:
 		await physics_frame
 	await frames(4)
 	await process_frame
-	check(game.state == S.RESULT and float(game.takes[1]["dur"]) >= beats.FILM_SEC - 0.1 and float(game.takes[1]["dur"]) < beats.FILM_SEC + 0.1, "when the film runs out the take ends (%.1f s)" % float(game.takes[1]["dur"]))
+	check(game.state == S.RESULT and float(game.takes[1]["dur"]) >= beats.film_sec() - 0.1 and float(game.takes[1]["dur"]) < beats.film_sec() + 0.1, "when the film runs out the take ends (%.1f s)" % float(game.takes[1]["dur"]))
 	check(low_seen and heard.count("ui_select") >= 10 and heard.has("unfix"), "near the end the reel rattles, and the last ticks turn red")
 	check(game.takes[1]["passed"] == [true, true, true, false, false], "three scenes were taken on that roll")
 	var results: Array = game.takes[1]["results"]

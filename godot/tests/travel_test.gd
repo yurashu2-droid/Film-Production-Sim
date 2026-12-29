@@ -106,6 +106,7 @@ func run() -> void:
 
 # その現場で、CMを受けてから納品して事務所へ戻るまで
 func shoot(debut: int, site: String) -> void:
+	game.hooks.feature("scene_more").off = true          # 場面のつづき（scene_more_test・more_scripts_test）は、ここでは付けない
 	game.h_accept_job(debut)
 	await frames(20)
 	check(flow.phase >= 1 and beats.cut_mode() and str(flow.story()) == "castle", "%s：受けると、城の台本の役（城・月・爆発）で、カット割りで進む" % site)

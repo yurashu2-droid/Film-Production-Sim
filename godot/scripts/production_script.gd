@@ -99,9 +99,17 @@ const SCRIPTS := [
 		"beats": [
 			{"rule": "stroll", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["happy", "neutral"]},
 			{"rule": "appear", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "monster", "face": ["surprised", "surprised"], "music": "music_tension", "roar": true},
-			{"rule": "attack", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "monster", "face": ["shock", "shock"], "boom": true},
-			{"rule": "topple", "from": 2, "to": 2, "gait": "walk", "pose": "idle", "look": "monster", "face": ["surprised", "surprised"], "music": ""},
-			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "attack", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "monster", "face": ["shock", "shock"], "boom": true, "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "瓦礫が、頭に", "say": "ビルが降ってきた！ 頭に！",
+					"dir": "逃げきった、と思った所へ、吹き飛んだ街が降ってくる。", "lines": [["A", "ここまで来れば"], ["（ビル）", "ゴン"], ["B", "街に、やられました"]]}]},
+			{"rule": "topple", "from": 2, "to": 2, "gait": "walk", "pose": "idle", "look": "monster", "face": ["surprised", "surprised"], "music": "", "more": [
+				{"rule": "raise", "role": "monster", "face": ["shock", "shock"], "roar": true, "music": "music_tension", "name": "起き上がる", "say": "起きた！ まだ生きてる！",
+					"dir": "倒れた怪獣が、むくりと起き上がる。", "lines": [["A", "勝っ……てない！"], ["（怪獣の声）", "ガオー"]]},
+				{"rule": "fall", "role": "monster", "face": ["shock", "surprised"], "music": "", "name": "もう一回、倒れる", "say": "こんどこそ、倒して！",
+					"dir": "怪獣は、同じ段差に、もう一回つまずく。", "lines": [["B", "同じ段差です"], ["A", "学ばない怪獣だ"]]}]},
+			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "fall", "role": "city", "face": ["happy", "shock"], "look": "camera", "name": "最後の一軒", "say": "最後の一軒も、倒して！",
+					"dir": "万歳の後ろで、残っていた街が倒れる。", "lines": [["二人", "ばんざー"], ["（ビル）", "パタン"], ["B", "……全滅です"]]}]}]},
 	# 6 怪獣ドラマ 第1話（地方テレビ局。同じ5場面を、場面ごとにカットを割って撮る）
 	#   cuts：場面が撮れたら、録画が止まる（カット）。止まっている間に次の場面の用意（場転）をして、1 で回し直す
 	{"cuts": true, "scenes": [
@@ -123,9 +131,15 @@ const SCRIPTS := [
 		"beats": [
 			{"rule": "stroll", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["happy", "neutral"]},
 			{"rule": "appear", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "monster", "face": ["surprised", "surprised"], "music": "music_tension", "roar": true},
-			{"rule": "attack", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "monster", "face": ["shock", "shock"], "boom": true},
+			{"rule": "attack", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "monster", "face": ["shock", "shock"], "boom": true, "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "看板が、頭に", "say": "何か飛んできた！ 頭に！",
+					"dir": "爆風で飛んだ看板が、頭の上から。", "lines": [["B", "CMまで、あとすこ"], ["（看板）", "ゴン"], ["A", "CM、入ってください！"]]}]},
 			{"rule": "topple", "from": 2, "to": 2, "gait": "walk", "pose": "idle", "look": "monster", "face": ["surprised", "surprised"], "music": ""},
-			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "raise", "role": "monster", "face": ["happy", "shock"], "roar": true, "music": "music_tension", "name": "起き上がる", "say": "後ろ！ 怪獣が起きた！",
+					"dir": "万歳する二人の後ろで、怪獣がむくりと起きる。", "lines": [["B", "来週もまた"], ["（怪獣の声）", "ガオー"], ["A", "今週、まだ終わってなかった！"]]},
+				{"rule": "dash", "face": ["shock", "shock"], "name": "走りながら、しめる", "say": "逃げて！ 走りながら、しめて！",
+					"dir": "怪獣から逃げながら、次回予告。カメラが追いかける。", "lines": [["二人", "次回も、お楽しみにー！"]]}]}]},
 	# 7 わが社の紹介動画（最初の一本。怪しい情報商材の「バズる黄金の4カット」。docs/production/tutorial-cm.md）
 	#   役者：社長（必ず要る）と社員3人（いなくても撮れる。足りない分は、等身大パネルや物で代用。同じ人が着替えて何役でも）
 	#   1場面目は一人ずつ寄り（カメラを寄せ直しながら、役ごとに決めポーズ）。2・3は引き。4は全員集合
@@ -162,9 +176,15 @@ const SCRIPTS := [
 			"lines": [["二人", "次の旅で、また会おう！"]],
 			"memo": "カットの間に、カメラを二人へ寄せて、ライトも向け直す。二人を、寄りで大きく映す"}],
 		"beats": [
-			{"rule": "show", "role": "castle", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "music": "music_tension"},
-			{"rule": "show", "role": "moon", "hide": "castle", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["happy", "happy"], "music": ""},
-			{"rule": "blast", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["shock", "shock"], "boom": true},
+			{"rule": "show", "role": "castle", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "music": "music_tension", "more": [
+				{"rule": "fall", "role": "castle", "face": ["happy", "shock"], "name": "城が、倒れる", "say": "城に、寄りかかってみて！",
+					"dir": "旅立ちの前に、寄りかかった城が倒れる。", "lines": [["A", "この城とも、お別れだ"], ["（城）", "バターン"], ["B", "いま、本当にお別れしました"]]}]},
+			{"rule": "show", "role": "moon", "hide": "castle", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["happy", "happy"], "music": "", "more": [
+				{"rule": "fall", "role": "moon", "face": ["happy", "shock"], "name": "月が、落ちる", "say": "月が落ちた！",
+					"dir": "見上げていた月が、落ちてくる。", "lines": [["A", "手が届きそうだ"], ["（月）", "ゴトッ"], ["B", "届きましたね"]]}]},
+			{"rule": "blast", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["shock", "shock"], "boom": true, "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "流れ星が、頭に", "say": "何か飛んできた！ 頭に！",
+					"dir": "爆発で飛んできた物が、願いごとの途中の頭に当たる。", "lines": [["A", "流れ星に、願いを"], ["（流れ星）", "ゴン"]]}]},
 			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
 	# 9 転がる大岩・予告編（ベレー帽先生の新作。冒険映画の有名な冒頭のパロディ。4カット：
 	#   忍び足で奥へ（カメラも動く）→ 秘宝をすり替えると罠が作動（上から落ちる）→ 大岩に追われて逃げる → 間一髪、穴に飛び込んで大岩をよける）
@@ -183,10 +203,18 @@ const SCRIPTS := [
 			"lines": [["A", "飛び込め！"], ["（大岩）", "ゴロゴロゴロ……"], ["二人", "（穴から顔を出して）今冬、公開未定！"]],
 			"memo": "穴の役の物を、逃げる先に置く。バスタブや箱なら中に、板なら穴の絵を立ててその後ろに、二人の③の印を移す。二人が穴に入ってから、転がる物をそばに通す"}],
 		"beats": [
-			{"rule": "track", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["neutral", "happy"], "music": "music_tension"},
-			{"rule": "drop", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["surprised", "shock"], "music": ""},
-			{"rule": "chase", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"], "music": "music_tension"},
-			{"rule": "pit", "from": 1, "to": 2, "gait": "run", "pose": "duck", "dive": true, "look": "camera", "face": ["shock", "happy"], "music": "music_tension"}]},
+			{"rule": "track", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["neutral", "happy"], "music": "music_tension", "more": [
+				{"rule": "dodge", "pose": "duck", "face": ["shock", "shock"], "name": "矢が飛んでくる", "say": "罠だ！ 矢が来た！ しゃがんで！",
+					"dir": "忍び足の二人の頭の上を、矢がかすめる。", "lines": [["（矢）", "ヒュン"], ["B", "いま、何か通りました？"], ["A", "振り向くな"]]}]},
+			{"rule": "drop", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["surprised", "shock"], "music": "", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "もう一つ、頭に", "say": "まだ落ちてくる！ こんどは頭に！",
+					"dir": "ほっとした頭に、もう一つ落ちてくる。", "lines": [["A", "もう、終わ"], ["（罠）", "ゴン"], ["B", "……三つ目は、ないですよね"]]}]},
+			{"rule": "chase", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"], "music": "music_tension", "more": [
+				{"rule": "chase", "to": 1, "gait": "run", "face": ["shock", "shock"], "name": "岩が、戻ってくる", "say": "戻ってきた！ 逆へ逃げて！",
+					"dir": "通りすぎた大岩が、壁に当たって戻ってくる。二人は、来た道を逃げる。", "lines": [["（大岩）", "コツン……ゴロゴロゴロ"], ["A", "戻ってきた！"], ["B", "来た道が、下り坂なんですよ"]]}]},
+			{"rule": "pit", "from": 1, "to": 2, "gait": "run", "pose": "duck", "dive": true, "look": "camera", "face": ["shock", "happy"], "music": "music_tension", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "顔を出した所に", "say": "顔を出して！ ……もう一個！",
+					"dir": "助かった、と顔を出した所に、最後の一つ。", "lines": [["二人", "今冬、公開"], ["（罠）", "ゴン"], ["二人", "……未定"]]}]}]},
 	# 10 空き巣にご用心（クリスマスの留守番コメディのパロディ。防犯ビデオ）：振り子が当たる・炎がお尻に
 	{"cuts": true, "scenes": [
 		{"dir": "【玄関】泥棒の二人が、留守の家の前で手もみする。",
@@ -233,8 +261,12 @@ const SCRIPTS := [
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
 			{"rule": "show", "role": "moon", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "", "face": ["surprised", "happy"], "music": "music_tension"},
-			{"rule": "cross", "from": 0, "to": 1, "gait": "run", "pose": "idle", "look": "", "face": ["happy", "surprised"], "music": ""},
-			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "cross", "from": 0, "to": 1, "gait": "run", "pose": "idle", "look": "", "face": ["happy", "surprised"], "music": "", "more": [
+				{"rule": "drop", "face": ["happy", "shock"], "name": "自転車が、落ちる", "say": "重力を思い出して！ 落として！",
+					"dir": "ふと下を見たとたん、自転車が落ちる。", "lines": [["A", "あ、漕ぐの忘れてた"], ["（自転車）", "ガシャン"]]}]},
+			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "月が、頭に", "say": "月までついてきた！ 頭に！",
+					"dir": "着地した二人の頭に、月が落ちてくる。", "lines": [["二人", "おうち、帰れ"], ["（月）", "ゴン"], ["B", "月も、帰りたかったんですね"]]}]}]},
 	# 12 沈まない船の舳先で（豪華客船の恋愛映画のパロディ）：高い所で、風を受けて両手を広げる
 	{"cuts": true, "scenes": [
 		{"dir": "【夕日の舳先】船のいちばん前に、二人が立つ。",
@@ -248,8 +280,12 @@ const SCRIPTS := [
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
 			{"rule": "high", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["happy", "happy"], "music": "music_tension"},
-			{"rule": "wind", "from": 1, "to": 1, "gait": "walk", "pose": "cheer", "look": "", "face": ["happy", "happy"], "music": ""},
-			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "wind", "from": 1, "to": 1, "gait": "walk", "pose": "cheer", "look": "", "face": ["happy", "happy"], "music": "", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "しぶきが、顔に", "say": "波だ！ 何か、顔に飛ばして！",
+					"dir": "気持ちよく風を受ける顔に、何かが飛んでくる。", "lines": [["A", "しぶきが、気持ちい"], ["（魚）", "ペチッ"], ["B", "いまの、生ものでした"]]}]},
+			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "fall", "role": "ship", "face": ["happy", "shock"], "music": "", "name": "沈む", "say": "沈む！ 船を倒して！",
+					"dir": "決めぜりふの途中で、船がかたむいて倒れる。", "lines": [["二人", "沈まない予算で、お送り"], ["（船）", "ギギギ……バターン"], ["B", "予算が、足りませんでした"]]}]}]},
 	# 13 弾をよける男（仮想世界のアクション映画のパロディ）：のけぞる二人のまわりを、カメラが回り込む
 	{"cuts": true, "scenes": [
 		{"dir": "【屋上】黒いコートの二人が、向き合う。",
@@ -263,8 +299,14 @@ const SCRIPTS := [
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
 			{"rule": "show", "role": "roof", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "camera", "face": ["neutral", "neutral"], "music": "music_tension"},
-			{"rule": "orbit", "from": 0, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["shock", "neutral"], "music": ""},
-			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["neutral", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "orbit", "from": 0, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["shock", "neutral"], "music": "", "more": [
+				{"rule": "dodge", "pose": "duck", "face": ["neutral", "happy"], "name": "二発目", "say": "もう一発来た！ しゃがんで！",
+					"dir": "二発目。こんどは、しゃがんでよける。", "lines": [["A", "見えた"], ["（弾）", "ヒュン"], ["B", "いまの、袋でしたね"]]},
+				{"rule": "hit", "face": ["happy", "shock"], "name": "三発目", "say": "三発目！ これは、当てて！",
+					"dir": "見切った、と言った顔に、三発目。", "lines": [["A", "もう、見切っ"], ["（弾）", "ゴン"]]}]},
+			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["neutral", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "fall", "role": "roof", "face": ["neutral", "shock"], "music": "", "name": "世界が、はがれる", "say": "世界がはがれる！ 屋上を倒して！",
+					"dir": "決めぜりふの後ろで、屋上が倒れる。", "lines": [["二人", "選んだのは"], ["（屋上）", "バターン"], ["B", "だから、作り物だって言ったのに"]]}]}]},
 	# 14 階段を駆け上がれ（ボクサーの朝の映画のパロディ）：並んで走る → 駆け上がる → 頂上で万歳
 	{"cuts": true, "scenes": [
 		{"dir": "【夜明けの街】二人が走る。カメラも並んで走る。",
@@ -278,8 +320,12 @@ const SCRIPTS := [
 			"memo": "高い所で万歳する二人を、明るく映す。頂上役の物（山など）も映すと、それらしい"}],
 		"beats": [
 			{"rule": "track", "from": 0, "to": 1, "gait": "run", "pose": "idle", "look": "", "face": ["neutral", "neutral"], "music": "music_tension"},
-			{"rule": "climb", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["neutral", "shock"], "music": ""},
-			{"rule": "high", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "music": "music_reunion"}]},
+			{"rule": "climb", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["neutral", "shock"], "music": "", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "上から、箱が", "say": "上から何か来た！ 当てて！",
+					"dir": "あと一段の所へ、上から箱が落ちてくる。", "lines": [["A", "あと、一段"], ["（箱）", "ドン"], ["B", "朝のごみ出しと、ぶつかりました"]]}]},
+			{"rule": "high", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "music": "music_reunion", "more": [
+				{"rule": "dodge", "pose": "duck", "face": ["happy", "surprised"], "name": "ハトが来る", "say": "ハトだ！ しゃがんで！",
+					"dir": "万歳の頭の上を、ハトが飛んでいく。", "lines": [["（ハト）", "バサバサ"], ["A", "エイド……ハト！"]]}]}]},
 	# 15 カップ麺の3分（CM）：お湯を注ぐ → タイマーがチン → うまい！
 	{"cuts": true, "scenes": [
 		{"dir": "【台所】二人が、カップ麺にお湯を注いで、ふたをする。",
@@ -294,7 +340,9 @@ const SCRIPTS := [
 		"beats": [
 			{"rule": "show", "role": "noodle", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "camera", "face": ["neutral", "neutral"], "music": "music_tension"},
 			{"rule": "ring", "from": 0, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["surprised", "surprised"], "music": ""},
-			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "dash", "face": ["shock", "shock"], "music": "music_tension", "name": "激辛だった", "say": "激辛だった！ 走り回って！",
+					"dir": "一口おくれて、辛さが来る。台所じゅうを走り回る。", "lines": [["A", "うま……から！"], ["B", "水は！？"], ["A", "ぜんぶ、カップ麺に注いだ！"]]}]}]},
 	# 16 髪がなびく車のCM：風を受ける二人 → 車が走り抜ける → 決め
 	{"cuts": true, "scenes": [
 		{"dir": "【海沿いの道】オープンカーの二人。髪が、風になびく。",
@@ -307,9 +355,15 @@ const SCRIPTS := [
 			"lines": [["二人", "新しい走りを、あなたに"]],
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
-			{"rule": "wind", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "", "face": ["happy", "happy"], "music": "music_tension"},
-			{"rule": "pass", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "music": ""},
-			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "wind", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "", "face": ["happy", "happy"], "music": "music_tension", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "向かい風", "say": "何か飛んできて！ 顔に！",
+					"dir": "さわやかな顔に、何かが飛んでくる。", "lines": [["A", "風が、気持ちい"], ["（向かい風）", "ベチッ"], ["B", "前、見えてます？"]]}]},
+			{"rule": "pass", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "music": "", "more": [
+				{"rule": "pass", "face": ["surprised", "happy"], "name": "行きすぎた", "say": "行きすぎた！ バックで戻って！",
+					"dir": "走り抜けた車が、うしろ向きに戻ってくる。", "lines": [["（車）", "ピー、ピー、ピー"], ["B", "通りすぎました"]]}]},
+			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "fall", "role": "car", "face": ["happy", "shock"], "music": "", "name": "車が、倒れる", "say": "車に、寄りかかってみて！",
+					"dir": "決めぜりふで寄りかかると、車が倒れる。", "lines": [["二人", "新しい走りを、あな"], ["（車）", "パタン"], ["B", "薄いのが、ばれました"]]}]}]},
 	# 17 商店街の福引き（CM・会社の前）：店先 → 大当たりの鐘 → 看板の前で全員集合
 	{"cuts": true, "scenes": [
 		{"dir": "【商店街】店先で、二人が福引きの呼び込み。",
@@ -322,8 +376,14 @@ const SCRIPTS := [
 			"lines": [["二人", "駅前の{商店街}で、待ってます！"], ["A", "駐車場は、ありません"]],
 			"memo": "段ボール板にスプレーで店の名前を書いて（缶を持って F）、立てて、表をカメラへ向ける。その前に役者を集める"}],
 		"beats": [
-			{"rule": "show", "role": "street", "from": 0, "to": 0, "gait": "walk", "pose": "wave", "look": "camera", "face": ["happy", "happy"], "music": "music_tension"},
-			{"rule": "ring", "from": 0, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["surprised", "happy"], "music": ""},
+			{"rule": "show", "role": "street", "from": 0, "to": 0, "gait": "walk", "pose": "wave", "look": "camera", "face": ["happy", "happy"], "music": "music_tension", "more": [
+				{"rule": "fall", "role": "street", "face": ["happy", "shock"], "music": "", "name": "店が、倒れる", "say": "あ、店が！ 倒れた！",
+					"dir": "呼び込みの後ろで、商店街が倒れる。", "lines": [["A", "毎年、年に一度だ"], ["（商店街）", "バターン"], ["B", "今年は、もう終わりですね"]]},
+				{"rule": "raise", "role": "street", "face": ["shock", "happy"], "name": "建て直す", "say": "立てて！ お客さん来てる！",
+					"dir": "二人は、何も無かった顔で、店を立て直す。", "lines": [["A", "本日も、元気に営業中！"], ["B", "いま、建て直しました"]]}]},
+			{"rule": "ring", "from": 0, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["surprised", "happy"], "music": "", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "特賞が、当たる", "say": "大当たりだ！ 頭に当てて！",
+					"dir": "特賞が、本当に頭に当たる。", "lines": [["A", "特賞が、当た"], ["（特賞）", "ゴン"], ["B", "本当に、当たりましたね"]]}]},
 			{"rule": "sign", "from": 1, "to": 2, "gait": "run", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
 	# 18 結婚式のお祝いビデオ：一人ずつ寄りでひとこと → ケーキ入刀 → 背後でクラッカー（爆発）→ 寄りで二人
 	#   役者：新郎・新婦（必ず要る）と友人2人（いなくても撮れる。等身大パネルでも）
@@ -342,9 +402,17 @@ const SCRIPTS := [
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
 			{"rule": "roll", "from": 0, "to": 0, "gait": "walk", "pose": "bow", "pose_by": {"0": "bow", "1": "wave", "2": "wave", "3": "cheer"}, "look": "camera", "face": ["happy", "happy"], "music": "music_confession"},
-			{"rule": "show", "role": "cake", "who": [0, 1], "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": ""},
-			{"rule": "blast", "who": [0, 1], "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["shock", "shock"], "boom": true},
-			{"rule": "show", "close": true, "who": [0, 1], "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "show", "role": "cake", "who": [0, 1], "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "", "more": [
+				{"rule": "fall", "role": "cake", "who": [0, 1], "face": ["happy", "shock"], "name": "ケーキが、倒れる", "say": "入刀！ ……あ、ケーキが！",
+					"dir": "そっと入れたナイフで、ケーキごと倒れる。", "lines": [["新郎", "せーの"], ["（ケーキ）", "ドサッ"], ["新婦", "初めての、共同作業でした"]]}]},
+			{"rule": "blast", "who": [0, 1], "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["shock", "shock"], "boom": true, "more": [
+				{"rule": "dash", "ablaze": true, "face": ["shock", "shock"], "music": "music_tension", "who": [0, 1], "name": "衣装に火がつく", "say": "衣装に火がついた！ 走って！",
+					"dir": "お祝いの火が、衣装に燃え移る。会場を走り回る。", "lines": [["新郎", "あちちちち！"], ["新婦", "レンタルなのに！"]]},
+				{"rule": "stunt", "moves": ["roll", "slide"], "ablaze": true, "face": ["shock", "shock"], "who": [0, 1], "name": "転がって消す", "say": "転がって！ 消して！",
+					"dir": "床に飛び込み、転がって火を消す。", "lines": [["新郎", "とう！"], ["新婦", "延滞料、かかるやつ"]]}]},
+			{"rule": "show", "close": true, "who": [0, 1], "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "hit", "who": [0, 1], "face": ["happy", "shock"], "name": "ケーキを、顔に", "say": "最後に、ケーキを顔に！",
+					"dir": "しめの言葉の途中で、顔にケーキが飛んでくる。", "lines": [["二人", "末永く、よろしくお願"], ["（ケーキ）", "ベチャッ"]]}]}]},
 	# 19 心霊スポット生中継（深夜の心霊番組）：動くカメラで奥へ → 上から落ちる → おばけが映る → 寄りで報告
 	{"cuts": true, "scenes": [
 		{"dir": "【夜の廃墟】リポーターの二人が、懐中電灯で奥へ。カメラも一緒に進む。",
@@ -361,9 +429,19 @@ const SCRIPTS := [
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
 			{"rule": "track", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["neutral", "neutral"], "music": "music_tension"},
-			{"rule": "drop", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["surprised", "shock"], "music": ""},
-			{"rule": "show", "role": "ghost", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["shock", "shock"]},
-			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["neutral", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "drop", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["surprised", "shock"], "music": "", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "もう一つ、頭に", "say": "もう一個！ こんどは、頭に！",
+					"dir": "ADさんを見上げた頭に、もう一つ落ちてくる。", "lines": [["A", "ADさん、もういいで"], ["（物音）", "ゴン"], ["B", "ADさん、今日は休みです"]]}]},
+			{"rule": "show", "role": "ghost", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["shock", "shock"], "more": [
+				{"rule": "fall", "role": "ghost", "face": ["shock", "surprised"], "name": "おばけが、倒れる", "say": "おばけ、倒れて！",
+					"dir": "にらみ合いの途中で、おばけが倒れる。", "lines": [["B", "倒れました"], ["A", "倒れるタイプの、おばけだ"]]},
+				{"rule": "raise", "role": "ghost", "face": ["surprised", "shock"], "name": "起き上がる", "say": "起きた！ 起き上がった！",
+					"dir": "近づこうとした所で、おばけが起き上がる。", "lines": [["B", "……起きましたけど"], ["A", "起きるタイプの、おばけだー！"]]},
+				{"rule": "dash", "face": ["shock", "shock"], "music": "music_tension", "name": "逃げる", "say": "逃げて！ カメラも追って！",
+					"dir": "二人は悲鳴を上げて逃げ回る。カメラが追いかける。", "lines": [["二人", "出たー！"], ["A", "カメラ、回ってるか！？"]]}]},
+			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["neutral", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "drop", "face": ["neutral", "shock"], "name": "うしろで、ガタン", "say": "しめの後ろで、何か落として！",
+					"dir": "しめの言葉の途中で、うしろに何かが落ちる。二人は、見なかった事にする。", "lines": [["二人", "心霊現象は、ゼロ件で"], ["（物音）", "ガタン"], ["A", "……ゼロ件です"]]}]}]},
 	# 20 夕暮れの決闘（時代劇）：屋敷の前で向き合う → 風 → カメラが回り込む → 寄りで峰打ち
 	{"cuts": true, "scenes": [
 		{"dir": "【武家屋敷の前】浪人の二人が、間合いを取って向き合う。",
@@ -379,10 +457,18 @@ const SCRIPTS := [
 			"lines": [["A", "安心しろ、峰打ちだ"], ["B", "段ボールに、峰ってあるんですか"]],
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
-			{"rule": "show", "role": "manor", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "angry"], "music": "music_tension"},
-			{"rule": "wind", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "angry"], "music": ""},
-			{"rule": "orbit", "from": 0, "to": 1, "gait": "run", "pose": "freeze", "look": "", "face": ["angry", "neutral"]},
-			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["neutral", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "show", "role": "manor", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "angry"], "music": "music_tension", "more": [
+				{"rule": "fall", "role": "manor", "face": ["angry", "shock"], "name": "屋敷が、倒れる", "say": "屋敷！ 倒れて！",
+					"dir": "にらみ合う二人のうしろで、屋敷が倒れる。", "lines": [["（屋敷）", "バターン"], ["A", "……わしの屋敷が"], ["B", "風、まだ送ってません"]]}]},
+			{"rule": "wind", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "angry"], "music": "", "more": [
+				{"rule": "hit", "face": ["angry", "shock"], "name": "笠が、顔に", "say": "何か飛んできて！ 顔に！",
+					"dir": "動いたら負け。その顔に、風で何かが飛んでくる。", "lines": [["A", "先に動いた方が、負け"], ["（笠）", "ベチッ"], ["B", "……いまのは、数えません"]]}]},
+			{"rule": "orbit", "from": 0, "to": 1, "gait": "run", "pose": "freeze", "look": "", "face": ["angry", "neutral"], "more": [
+				{"rule": "dodge", "pose": "duck", "face": ["shock", "shock"], "name": "手裏剣", "say": "手裏剣だ！ しゃがんで！",
+					"dir": "決着の所へ、横から手裏剣。二人とも、しゃがむ。", "lines": [["（手裏剣）", "ヒュン"], ["A", "だれだ、投げたのは"], ["B", "となりの現場の、忍者です"]]}]},
+			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["neutral", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "峰打ち", "say": "峰打ちを、本当に当てて！",
+					"dir": "安心しろ、と言った頭に、段ボールの刀が当たる。", "lines": [["A", "安心しろ、峰う"], ["（段ボール）", "ペチン"], ["B", "峰、ありましたね"]]}]}]},
 	# 21 荒野の早撃ち（西部劇）：酒場の前でにらみ合う → 回転草が転がる → 早撃ち（当たる）→ 寄りで決め
 	{"cuts": true, "scenes": [
 		{"dir": "【荒野の酒場】スイングドアの前で、ガンマン二人がにらみ合う。",
@@ -398,10 +484,18 @@ const SCRIPTS := [
 			"lines": [["A", "あばよ"], ["B", "続編も、倉庫で撮ります"]],
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
-			{"rule": "show", "role": "saloon", "from": 0, "to": 0, "gait": "walk", "pose": "hips", "look": "partner", "face": ["angry", "angry"], "music": "music_tension"},
-			{"rule": "pass", "from": 0, "to": 0, "gait": "walk", "pose": "hips", "look": "partner", "face": ["neutral", "neutral"], "music": ""},
-			{"rule": "hit", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "shock"]},
-			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "show", "role": "saloon", "from": 0, "to": 0, "gait": "walk", "pose": "hips", "look": "partner", "face": ["angry", "angry"], "music": "music_tension", "more": [
+				{"rule": "fall", "role": "saloon", "face": ["angry", "shock"], "name": "酒場が、倒れる", "say": "酒場が！ 倒れてくる！",
+					"dir": "にらみ合う二人のうしろで、酒場が倒れる。", "lines": [["（酒場）", "バターン"], ["A", "……この町から、酒場も消えた"], ["B", "まだ、1カット目です"]]}]},
+			{"rule": "pass", "from": 0, "to": 0, "gait": "walk", "pose": "hips", "look": "partner", "face": ["neutral", "neutral"], "music": "", "more": [
+				{"rule": "hit", "face": ["neutral", "shock"], "name": "回転草が、当たる", "say": "もう一個！ こんどは、ぶつけて！",
+					"dir": "見送った二人に、もう一つがぶつかる。", "lines": [["（回転草）", "コロコロ……ドン"], ["B", "……長い上に、痛いです"]]}]},
+			{"rule": "hit", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "shock"], "more": [
+				{"rule": "hit", "who": [0], "face": ["happy", "shock"], "name": "跳ね返る", "say": "跳ね返った！ 撃ったほうにも！",
+					"dir": "弾が、どこかで跳ね返って、撃ったAにも当たる。", "lines": [["A", "早撃ちで、負けたことは"], ["（弾）", "カキーン……ゴン"], ["B", "引き分けですね"]]}]},
+			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "raise", "role": "saloon", "face": ["surprised", "happy"], "name": "酒場を立て直す", "say": "酒場を立てて！ 続編のために！",
+					"dir": "決めぜりふのあと、二人で酒場を立て直す。", "lines": [["B", "続編も、倉庫で撮りま"], ["A", "いいから、そっち持て"]]}]}]},
 	# 22 きょうのお料理（料理番組・会社の前）：料理を見せる → フランベ（炎）→ オーブンがチン → いただきます
 	{"cuts": true, "scenes": [
 		{"dir": "【スタジオの台所】先生と助手が、エプロンで並ぶ。",
@@ -417,9 +511,19 @@ const SCRIPTS := [
 			"lines": [["二人", "いただきます！ ……{料理}、かたい"]],
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
-			{"rule": "show", "role": "dish", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "music": "music_tension"},
-			{"rule": "scorch", "from": 0, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["neutral", "shock"], "music": ""},
-			{"rule": "ring", "from": 1, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["surprised", "happy"]},
+			{"rule": "show", "role": "dish", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "music": "music_tension", "more": [
+				{"rule": "fall", "role": "dish", "face": ["happy", "shock"], "music": "", "name": "料理が、ひっくり返る", "say": "あっ！ 料理をひっくり返して！",
+					"dir": "見せたとたんに、料理がひっくり返る。", "lines": [["A", "きょうのお料理は、こち"], ["（料理）", "ベチャ"], ["B", "……床ですね"]]},
+				{"rule": "raise", "role": "dish", "face": ["shock", "happy"], "name": "3秒ルール", "say": "戻して！ 3秒以内に！",
+					"dir": "先生は、何も無かった顔で、料理を戻す。", "lines": [["A", "3秒以内なら、料理です"], ["B", "いま、4秒でした"]]}]},
+			{"rule": "scorch", "from": 0, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["neutral", "shock"], "music": "", "more": [
+				{"rule": "dash", "ablaze": true, "face": ["shock", "shock"], "music": "music_tension", "name": "エプロンが燃える", "say": "エプロンが燃えてる！ 走って！",
+					"dir": "フランベの火が、エプロンに。台所じゅうを走り回る。", "lines": [["B", "先生、先生も燃えてます！"], ["A", "強火で、一気に！"]]},
+				{"rule": "stunt", "moves": ["roll", "slide"], "ablaze": true, "face": ["shock", "shock"], "name": "弱火にする", "say": "転がって！ 弱火にして！",
+					"dir": "床に飛び込み、転がって火を消す。", "lines": [["A", "最後に、弱火で……とう！"], ["B", "火、止まりました"]]}]},
+			{"rule": "ring", "from": 1, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["surprised", "happy"], "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "飛び出す", "say": "焼けすぎた！ 飛び出した！ 顔に！",
+					"dir": "オーブンから、料理が勢いよく飛び出す。", "lines": [["A", "焼き上がったものが、こち"], ["（料理）", "ゴン"], ["B", "かたさは、伝わりました"]]}]},
 			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
 	# 23 取調室から屋上へ（刑事ドラマ）：カツ丼 → 電話が鳴る → 屋上へ駆け上がる → 屋上で追い詰める
 	{"cuts": true, "scenes": [
@@ -436,10 +540,18 @@ const SCRIPTS := [
 			"lines": [["A", "もう逃げられないぞ"], ["B", "……カツ丼、まだ半分ありましたよね"]],
 			"memo": "屋上役の物（レンガ塀など）の前の二人を、明るく映す（物を見て Y で屋上の役にする）"}],
 		"beats": [
-			{"rule": "show", "role": "katsudon", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "sad"], "music": "music_tension"},
+			{"rule": "show", "role": "katsudon", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "partner", "face": ["angry", "sad"], "music": "music_tension", "more": [
+				{"rule": "fall", "role": "katsudon", "face": ["angry", "shock"], "name": "カツ丼が、落ちる", "say": "机を叩いて！ カツ丼が！",
+					"dir": "刑事が机を叩くと、カツ丼がひっくり返る。", "lines": [["A", "吐け！（バン）"], ["（カツ丼）", "ガシャン"], ["B", "カツ丼のほうが、先に落ちました"]]}]},
 			{"rule": "ring", "from": 0, "to": 0, "gait": "walk", "pose": "freeze", "look": "", "face": ["surprised", "surprised"], "music": ""},
-			{"rule": "climb", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["angry", "shock"], "music": "music_tension"},
-			{"rule": "show", "role": "roof", "from": 2, "to": 2, "gait": "walk", "pose": "point", "look": "partner", "face": ["angry", "sad"], "music": "music_reunion"}]},
+			{"rule": "climb", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["angry", "shock"], "music": "music_tension", "more": [
+				{"rule": "hit", "who": [0], "face": ["angry", "shock"], "name": "上から、物が", "say": "上から落として！ 刑事の頭に！",
+					"dir": "追いかける刑事の頭に、上から物が落ちてくる。", "lines": [["A", "待て、話せばわか"], ["（段ボール）", "ゴン"]]}]},
+			{"rule": "show", "role": "roof", "from": 2, "to": 2, "gait": "walk", "pose": "point", "look": "partner", "face": ["angry", "sad"], "music": "music_reunion", "more": [
+				{"rule": "fall", "role": "roof", "face": ["angry", "shock"], "music": "", "name": "屋上が、倒れる", "say": "追い詰めすぎた！ 屋上が！",
+					"dir": "追い詰めた、その後ろで、屋上が倒れる。", "lines": [["A", "もう、逃げ場はないぞ"], ["（屋上）", "バターン"], ["B", "……逃げ場、できました"]]},
+				{"rule": "dash", "face": ["shock", "angry"], "music": "music_tension", "name": "逃げた", "say": "逃げた！ 追って！",
+					"dir": "容疑者が走りだす。刑事が追い、カメラも追う。", "lines": [["B", "お先に！"], ["A", "待て！ カツ丼代！"]]}]}]},
 	# 24 ゾンビの街から脱出：動くカメラで進む → 囲まれる → 高い所へ → 背後で大爆発
 	#   役者：A・B（必ず要る）とゾンビ2人（いなくても撮れる）。ゾンビが出るのは、囲まれる場面だけ（who）
 	{"cuts": true, "cast": ["A", "B", "ゾンビ", "ゾンビ"], "cast_need": 2, "scenes": [
@@ -457,9 +569,15 @@ const SCRIPTS := [
 			"memo": "爆炎の書割か爆弾を、二人の奥へ。1 で回すと、書割が爆ぜる"}],
 		"beats": [
 			{"rule": "track", "who": [0, 1], "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["neutral", "neutral"], "music": "music_tension"},
-			{"rule": "show", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "pose_by": {"2": "point", "3": "point"}, "look": "", "face": ["shock", "shock"], "meet": true, "music": ""},
-			{"rule": "high", "who": [0, 1], "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"], "music": "music_tension"},
-			{"rule": "blast", "who": [0, 1], "from": 2, "to": 2, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["shock", "shock"], "boom": true}]},
+			{"rule": "show", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "pose_by": {"2": "point", "3": "point"}, "look": "", "face": ["shock", "shock"], "meet": true, "music": "", "more": [
+				{"rule": "dash", "face": ["shock", "shock"], "music": "music_tension", "name": "逃げる", "say": "逃げて！ カメラも追って！",
+					"dir": "囲みを抜けて、走って逃げる。カメラが追いかける。", "lines": [["B", "ゾンビ、足おそいですよ"], ["A", "じゃあ、なんで走ってるんだ！"]]}]},
+			{"rule": "high", "who": [0, 1], "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"], "music": "music_tension", "more": [
+				{"rule": "hit", "who": [0, 1], "face": ["happy", "shock"], "name": "ゾンビが、投げる", "say": "ゾンビが投げてきた！ 頭に！",
+					"dir": "上まで来れば安心、と言った頭に、下から物が飛んでくる。", "lines": [["A", "ここまで来れば、安"], ["（何か）", "ゴン"], ["B", "肩の強い、ゾンビです"]]}]},
+			{"rule": "blast", "who": [0, 1], "from": 2, "to": 2, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["shock", "shock"], "boom": true, "more": [
+				{"rule": "dodge", "who": [0, 1], "pose": "duck", "face": ["shock", "shock"], "name": "破片が来る", "say": "破片だ！ しゃがんで！",
+					"dir": "煙の中から、破片が飛んでくる。", "lines": [["A", "やったか！？"], ["（破片）", "ヒュン"], ["B", "だから、言ったのに！"]]}]}]},
 	# 25 夕日に向かって走れ（青春ドラマ）：並んで走る → 夕日の前を走り抜ける → 夕日に叫ぶ → 寄りで決め。夕日は、月の役の物
 	{"cuts": true, "scenes": [
 		{"dir": "【放課後の土手】ジャージの二人が走る。カメラも並んで走る。",
@@ -475,10 +593,16 @@ const SCRIPTS := [
 			"lines": [["二人", "明日も、この土手で！"]],
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
-			{"rule": "track", "from": 0, "to": 1, "gait": "run", "pose": "idle", "look": "", "face": ["happy", "neutral"], "music": "music_tension"},
+			{"rule": "track", "from": 0, "to": 1, "gait": "run", "pose": "idle", "look": "", "face": ["happy", "neutral"], "music": "music_tension", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "ボールが、頭に", "say": "野球部のボールだ！ 頭に！",
+					"dir": "熱く語る頭に、野球部のボールが飛んでくる。", "lines": [["A", "先生、青春って"], ["（ボール）", "コン"], ["B", "いまのが、青春だ"]]}]},
 			{"rule": "cross", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["happy", "happy"], "music": ""},
-			{"rule": "show", "role": "moon", "from": 2, "to": 2, "gait": "walk", "pose": "point", "look": "", "face": ["angry", "angry"]},
-			{"rule": "show", "close": true, "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "show", "role": "moon", "from": 2, "to": 2, "gait": "walk", "pose": "point", "look": "", "face": ["angry", "angry"], "more": [
+				{"rule": "fall", "role": "moon", "look": "", "face": ["angry", "shock"], "name": "夕日が、落ちる", "say": "叫んだら、夕日が落ちた！",
+					"dir": "思い切り叫ぶと、夕日が落ちる。", "lines": [["A", "バカヤロ"], ["（夕日）", "ゴトッ"], ["B", "きょうは、沈むのが早いな"]]}]},
+			{"rule": "show", "close": true, "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "raise", "role": "moon", "face": ["happy", "surprised"], "name": "朝日になる", "say": "起こして！ 朝日になる！",
+					"dir": "落ちた夕日が、うしろでむくりと起き上がる。", "lines": [["二人", "明日も、この土手で！"], ["（夕日）", "ムクリ"], ["B", "もう、明日だ"]]}]}]},
 	# 26 宇宙船、発進せよ（SF大作）：操縦席 → 発進ボタン → 背後でエンジン点火 → 月の前を横切る → 寄りで帰還
 	{"cuts": true, "scenes": [
 		{"dir": "【宇宙船の操縦席】船長と副長が、発進の準備をする。",
@@ -498,9 +622,19 @@ const SCRIPTS := [
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
 			{"rule": "show", "role": "rocket", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "camera", "face": ["neutral", "happy"], "music": "music_tension"},
-			{"rule": "ring", "from": 0, "to": 0, "gait": "walk", "pose": "point", "look": "", "face": ["neutral", "surprised"], "music": ""},
-			{"rule": "blast", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["shock", "shock"], "boom": true},
-			{"rule": "cross", "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "", "face": ["happy", "surprised"], "music": "music_tension"},
+			{"rule": "ring", "from": 0, "to": 0, "gait": "walk", "pose": "point", "look": "", "face": ["neutral", "surprised"], "music": "", "more": [
+				{"rule": "fall", "role": "rocket", "face": ["happy", "shock"], "name": "横に、発進", "say": "発進！ ……あ、倒れた！",
+					"dir": "発進ボタンで、宇宙船が横に倒れる。", "lines": [["A", "発進！"], ["（宇宙船）", "バターン"], ["B", "横に、発進しました"]]},
+				{"rule": "raise", "role": "rocket", "face": ["shock", "happy"], "name": "立て直す", "say": "立てて！ 発射は、上向きで！",
+					"dir": "二人は、何も無かった顔で、宇宙船を立て直す。", "lines": [["B", "せーの"], ["A", "……いまのは、点検だ"]]}]},
+			{"rule": "blast", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["shock", "shock"], "boom": true, "more": [
+				{"rule": "dash", "ablaze": true, "face": ["shock", "shock"], "music": "music_tension", "name": "お尻に、点火", "say": "お尻に点火した！ 走って！",
+					"dir": "エンジンの火が、お尻に燃え移る。船内を走り回る。", "lines": [["A", "推力が、こっちに！"], ["B", "順調に、加速してます！"]]},
+				{"rule": "stunt", "moves": ["roll", "slide"], "ablaze": true, "face": ["shock", "shock"], "name": "逆噴射", "say": "転がって！ 逆噴射！",
+					"dir": "床に飛び込み、転がって火を消す。", "lines": [["A", "逆噴射……とう！"], ["B", "着陸、確認"]]}]},
+			{"rule": "cross", "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "", "face": ["happy", "surprised"], "music": "music_tension", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "隕石が、当たる", "say": "隕石だ！ 頭に！",
+					"dir": "しずかに漂う頭に、隕石が当たる。", "lines": [["A", "宇宙は、静かだな"], ["（隕石）", "ゴン"], ["B", "音、しましたね"]]}]},
 			{"rule": "show", "close": true, "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
 	# 27 忍者屋敷に忍び込め：動くカメラで忍び足 → 吊り天井（上から落ちる）→ 駆け上がる → 高い所で印を結ぶ
 	{"cuts": true, "scenes": [
@@ -517,10 +651,16 @@ const SCRIPTS := [
 			"lines": [["二人", "忍法、格安の術！"]],
 			"memo": "高い所に立つ二人を、明るく映す"}],
 		"beats": [
-			{"rule": "track", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["neutral", "neutral"], "music": "music_tension"},
-			{"rule": "drop", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["surprised", "shock"], "music": ""},
+			{"rule": "track", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["neutral", "neutral"], "music": "music_tension", "more": [
+				{"rule": "dodge", "pose": "duck", "face": ["shock", "shock"], "name": "手裏剣", "say": "手裏剣だ！ しゃがんで！",
+					"dir": "忍び足の頭の上を、手裏剣がかすめる。", "lines": [["（手裏剣）", "ヒュン"], ["B", "ばれてるでござる"], ["A", "床が、鳴ったからでござる"]]}]},
+			{"rule": "drop", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["surprised", "shock"], "music": "", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "もう一つ、頭に", "say": "もう一つ来た！ 頭に！",
+					"dir": "ほっとした頭に、二つ目の罠。", "lines": [["A", "二つ目は、ないでござ"], ["（罠）", "ゴン"]]}]},
 			{"rule": "climb", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["neutral", "neutral"], "music": "music_tension"},
-			{"rule": "high", "from": 2, "to": 2, "gait": "walk", "pose": "point", "look": "camera", "face": ["angry", "angry"], "music": "music_reunion"}]},
+			{"rule": "high", "from": 2, "to": 2, "gait": "walk", "pose": "point", "look": "camera", "face": ["angry", "angry"], "music": "music_reunion", "more": [
+				{"rule": "fall", "role": "manor", "face": ["angry", "shock"], "music": "", "name": "術が、効きすぎる", "say": "忍法！ ……屋敷が倒れた！",
+					"dir": "印を結ぶと、屋敷が倒れる。", "lines": [["二人", "忍法、格安の"], ["（屋敷）", "バターン"], ["A", "効きすぎたでござる"]]}]}]},
 	# 28 隕石が落ちてくる（パニック大作）：見上げる → 破片が落ちる → 転がる隕石から逃げる → 背後で大爆発 → 寄りで決め
 	{"cuts": true, "scenes": [
 		{"dir": "【夕方の町はずれ】空に、光る何か。二人は見上げる。",
@@ -539,10 +679,20 @@ const SCRIPTS := [
 			"lines": [["二人", "この夏、地球が……そこそこ危ない"]],
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
-			{"rule": "show", "role": "meteor", "from": 0, "to": 0, "gait": "walk", "pose": "point", "look": "", "face": ["surprised", "surprised"], "music": "music_tension"},
-			{"rule": "drop", "from": 0, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["surprised", "shock"], "music": ""},
-			{"rule": "chase", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"], "music": "music_tension"},
-			{"rule": "blast", "from": 2, "to": 2, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["shock", "shock"], "boom": true},
+			{"rule": "show", "role": "meteor", "from": 0, "to": 0, "gait": "walk", "pose": "point", "look": "", "face": ["surprised", "surprised"], "music": "music_tension", "more": [
+				{"rule": "fall", "role": "meteor", "face": ["surprised", "shock"], "name": "もう、落ちた", "say": "あ、もう落ちた！",
+					"dir": "指をさしたとたんに、隕石が落ちる。", "lines": [["（隕石）", "ゴトッ"], ["B", "落ちましたね"], ["A", "……いまのは、予告だ"]]}]},
+			{"rule": "drop", "from": 0, "to": 1, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["surprised", "shock"], "music": "", "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "破片が、頭に", "say": "こんどは、頭に！",
+					"dir": "ほっとした頭に、もう一つ降ってくる。", "lines": [["A", "段ボールで、助か"], ["（破片）", "ゴン"], ["B", "中身、入ってましたね"]]}]},
+			{"rule": "chase", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"], "music": "music_tension", "more": [
+				{"rule": "chase", "to": 1, "gait": "run", "face": ["shock", "shock"], "name": "戻ってくる", "say": "戻ってきた！ 逆へ逃げて！",
+					"dir": "通りすぎた隕石が、壁に当たって戻ってくる。", "lines": [["（隕石）", "コツン……ゴロゴロゴロ"], ["A", "戻ってきた！"], ["B", "しつこい宇宙ですね"]]}]},
+			{"rule": "blast", "from": 2, "to": 2, "gait": "walk", "pose": "freeze", "look": "camera", "face": ["shock", "shock"], "boom": true, "more": [
+				{"rule": "dash", "ablaze": true, "face": ["shock", "shock"], "music": "music_tension", "name": "お尻に、火", "say": "お尻に火が！ 走って！",
+					"dir": "爆発の火が、お尻に。二人は走り回る。", "lines": [["B", "熱い熱い熱い！"], ["A", "大気圏に、入ったみたいだ！"]]},
+				{"rule": "stunt", "moves": ["roll", "slide"], "ablaze": true, "face": ["shock", "shock"], "name": "転がって消す", "say": "転がって！ 消して！",
+					"dir": "地面に飛び込み、転がって火を消す。", "lines": [["A", "とう！"], ["B", "人類、消火に成功"]]}]},
 			{"rule": "show", "close": true, "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
 	# 29 ハリウッド監督の新作・大怪獣（最後の一本。JOBS の finale）：完全版と同じ5場面を、カード1枚で止めずに撮る
 	{"scenes": [
@@ -564,9 +714,21 @@ const SCRIPTS := [
 		"beats": [
 			{"rule": "stroll", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["happy", "neutral"]},
 			{"rule": "appear", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "monster", "face": ["surprised", "surprised"], "music": "music_tension", "roar": true},
-			{"rule": "attack", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "monster", "face": ["shock", "shock"], "boom": true},
-			{"rule": "topple", "from": 2, "to": 2, "gait": "walk", "pose": "idle", "look": "monster", "face": ["surprised", "surprised"], "music": ""},
-			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "attack", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "monster", "face": ["shock", "shock"], "boom": true, "more": [
+				{"rule": "hit", "face": ["happy", "shock"], "name": "看板が、頭に", "say": "看板が降ってきた！ 頭に！",
+					"dir": "逃げきった頭に、街の看板が降ってくる。", "lines": [["A", "ここまで来れば"], ["（看板）", "ゴン"], ["B", "ハリウッドの看板です"]]}]},
+			{"rule": "topple", "from": 2, "to": 2, "gait": "walk", "pose": "idle", "look": "monster", "face": ["surprised", "surprised"], "music": "", "more": [
+				{"rule": "raise", "role": "monster", "face": ["shock", "shock"], "roar": true, "music": "music_tension", "name": "起き上がる", "say": "起きた！ まだ生きてる！",
+					"dir": "倒れた怪獣が、むくりと起き上がる。", "lines": [["A", "勝っ……てない！"], ["（怪獣の声）", "ガオー"]]},
+				{"rule": "fall", "role": "monster", "face": ["shock", "surprised"], "music": "", "name": "もう一回、倒れる", "say": "こんどこそ、倒して！",
+					"dir": "怪獣は、同じ段差に、もう一回つまずく。", "lines": [["B", "同じ段差です"], ["A", "学ばない怪獣だ"]]}]},
+			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "fall", "role": "city", "face": ["happy", "shock"], "look": "camera", "name": "最後の一軒", "say": "最後の一軒も、倒して！",
+					"dir": "万歳の後ろで、残っていた街が倒れる。", "lines": [["二人", "ばんざー"], ["（ビル）", "パタン"], ["B", "監督が、まだ泣いてます"]]},
+				{"rule": "raise", "role": "monster", "face": ["happy", "surprised"], "roar": true, "music": "music_tension", "name": "むくり", "say": "後ろ！ 怪獣が起きた！",
+					"dir": "だれも見ていないうしろで、怪獣がむくりと起きる。", "lines": [["（怪獣の声）", "ガオ……"], ["A", "いま、何か言った？"]]},
+				{"rule": "dash", "face": ["shock", "shock"], "name": "続編決定", "say": "逃げて！ 続編決定！",
+					"dir": "二人は走って逃げる。カメラが追いかける。", "lines": [["二人", "続編、決定ー！"]]}]}]},
 	# 30 大怪獣・屋上の逃走：体を張る台本（スタントは、役に入った班の人がやる。相棒は、いなくても撮れる）
 	{"cast": ["主役", "相棒"], "cast_need": 1, "scenes": [
 		{"dir": "夜の街。ビルの向こうに、巨大な怪獣。主役は見上げて固まる。",
@@ -589,7 +751,11 @@ const SCRIPTS := [
 			{"rule": "stunt", "moves": ["climb"], "flow": true, "from": 0, "to": 1, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"]},
 			{"rule": "stunt", "moves": ["leap"], "gap": 1.6, "flow": true, "from": 1, "to": 1, "gait": "run", "pose": "idle", "look": "", "face": ["shock", "shock"], "boom": true},
 			{"rule": "stunt", "moves": ["slide"], "with": "monster", "under": true, "flow": true, "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "monster", "face": ["shock", "surprised"], "roar": true},
-			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "cheer", "from": 2, "to": 2, "gait": "walk", "pose": "cheer", "look": "camera", "face": ["happy", "happy"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "raise", "role": "monster", "face": ["happy", "shock"], "roar": true, "music": "music_tension", "name": "まだ生きてた", "say": "後ろ！ 起きた！",
+					"dir": "両手を上げた主役のうしろで、怪獣が起き上がる。", "lines": [["主役", "体を張りまし"], ["（怪獣の声）", "ガオー"], ["監督", "（電話）いいぞ、続けろ"]]},
+				{"rule": "dash", "face": ["shock", "shock"], "name": "まだ走る", "say": "逃げて！ 追って！",
+					"dir": "主役は、もう一度走りだす。カメラが追いかける。", "lines": [["主役", "契約、ここまでじゃないの！？"]]}]}]},
 	# 31 モップ王のミュージックビデオ：カメラを振るたびに、場所が変わる。まん中の場面は、カメラだけが動いている（止め方は、問わない）
 	{"cast": ["歌手", "ダンサー"], "cast_need": 1, "scenes": [
 		{"dir": "【歌い出し】歌手が、カメラを見て歌い出す。",
@@ -612,7 +778,9 @@ const SCRIPTS := [
 			{"rule": "wind", "turn": "whip", "from": 0, "to": 1, "gait": "run", "pose": "cheer", "look": "", "face": ["sad", "sad"]},
 			{"rule": "orbit", "still": true, "air": 1, "turn": "whip", "from": 1, "to": 1, "gait": "run", "pose": "freeze", "look": "", "face": ["shock", "shock"], "music": ""},
 			{"rule": "stunt", "moves": ["vault", "climb", "slide", "leap", "roll"], "turn": "whip", "from": 1, "to": 2, "gait": "run", "pose": "idle", "look": "", "face": ["happy", "happy"], "music": "music_reunion"},
-			{"rule": "show", "role": "moon", "close": true, "from": 2, "to": 2, "gait": "run", "pose": "hips", "look": "camera", "face": ["happy", "happy"], "meet": true}]},
+			{"rule": "show", "role": "moon", "close": true, "from": 2, "to": 2, "gait": "run", "pose": "hips", "look": "camera", "face": ["happy", "happy"], "meet": true, "more": [
+				{"rule": "fall", "role": "moon", "face": ["happy", "shock"], "music": "", "name": "ミラーボールが、落ちる", "say": "ミラーボールが落ちた！",
+					"dir": "決めポーズのうしろで、ミラーボールが落ちる。", "lines": [["歌手", "あした　解"], ["（ミラーボール）", "ガシャーン"], ["モップ王", "（カメラの後ろで）それも、ロックだ"]]}]}]},
 ]
 
 

@@ -511,12 +511,15 @@ func is_action_prop(prop: Node) -> bool:
 # 台本の「倒れる」「立て直す」の番が来ている役の物も、同じ（場面のつづき。features/scene_more.gd）
 func _topples(prop: Node) -> bool:
 	var more: Node = hooks.feature("scene_more")
-	if judge.role_of(production.lead_of(prop)) != "monster" and not (more != null and more.tips(prop)):
-		return false
-	return not (prop.has_method("can_activate") and prop.can_activate())
+	if more != null and more.tips(prop):
+		return true          # 「倒して！」と言われている間は、ふだん F で口を開く物なども、倒す・起こす
+	return judge.role_of(production.lead_of(prop)) == "monster" and not (prop.has_method("can_activate") and prop.can_activate())
 
 func prop_action_hint(prop: Node) -> String:
 	if _topples(prop):
+		var more: Node = hooks.feature("scene_more")
+		if more != null and more.tips(prop) and more.hung(prop):
+			return "落とす"
 		return "倒す" if (production.lead_of(prop) as Node3D).global_basis.y.y >= 0.6 else "起こす"
 	if prop.kind == "dragon_skull":
 		return "口を閉じる" if prop.active else "口を開く"
@@ -932,10 +935,15 @@ func h_prop_action(pid: int) -> void:
 	var prop: Node = props.get(pid)
 	if me == null or prop == null or prop.absent or not is_action_prop(prop) or prop.holder not in [0,Net.sender()]:
 		return
-	if prop.holder != Net.sender() and me.reach_base().distance_to(prop.center_global()) > Player.REACH:
+	# 背の高い物が倒れていると、足元から真ん中までが遠い。足元に手が届けば、起こせる
+	if prop.holder != Net.sender() and minf(me.reach_base().distance_to(prop.center_global()), me.reach_base().distance_to(prop.global_position)) > Player.REACH:
 		return
 	if _topples(prop):
 		if _topple.busy(prop):
+			return
+		var more: Node = hooks.feature("scene_more")
+		if more != null and more.tips(prop) and more.hung(prop):
+			more.host_let_go(prop)
 			return
 		var group: Array = production._group(prop)
 		for one: Node in group:
