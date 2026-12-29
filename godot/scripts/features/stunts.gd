@@ -228,7 +228,7 @@ func _watch_cast(delta: float) -> void:
 			continue
 		if down:
 			for shot: Dictionary in shots:
-				if int(shot.who) == who and not bool(shot.ok) and now - float(shot.t) <= DOWN_MAX + 0.5:
+				if int(shot.who) == who and not bool(shot.ok) and now - float(shot.t) <= DOWN_MAX + 0.5 and not game.production.in_more():
 					shot.ko_seen = true
 			continue
 		var list: Array = _seen_at.get(who, [])

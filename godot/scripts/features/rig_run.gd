@@ -350,7 +350,7 @@ func _clear_chain() -> void:
 
 # 本番中、部品が撮影カメラに映っている秒数（1コマに1つずつ見る）
 func _watch_parts(delta: float) -> void:
-	if game.state != game.S.TAKE or game.take_held():
+	if game.state != game.S.TAKE or game.take_held() or game.production.in_more():          # 場面のつづきの間に映っても、「映っていない」は消えない
 		return
 	var sample: Node = game.hooks.feature("rig_sample")
 	var list: Array = (_rig().parts as Array).filter(func(p: RigidBody3D) -> bool: return not p.absent and not _wagon().in_slot(p.pid) and not (sample != null and sample.idle(p)))

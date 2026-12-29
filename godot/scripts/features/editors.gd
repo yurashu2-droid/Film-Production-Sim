@@ -266,9 +266,6 @@ static func merged(spans: Array) -> Array:
 # 返す物：{id, cuts [[a,b]], slows [[a,b,速さ]], reps [[時刻, 戻る秒, 回数]], fx [[a, b, 種類, 文]], grade, bars, lines [[文, コイン]], cues [[時刻, せりふ, 気分]]}
 static func build_edit(id: String, d: Dictionary, seed_value: int) -> Dictionary:
 	var out := {"id": id, "cuts": [], "slows": [], "reps": [], "fx": [], "grade": int(GRADE.get(id, 0)), "bars": 0.0, "lines": [], "cues": []}
-	if id == "none" or not EDITORS.has(id):
-		out["id"] = "none"
-		return out
 	var dur := float(d.get("dur", 0.0))
 	var genre := str(d.get("genre", "action"))
 	var net := bool(d.get("net", false))
@@ -286,6 +283,14 @@ static func build_edit(id: String, d: Dictionary, seed_value: int) -> Dictionary
 	var extra: Array = d.get("extra", [])          # 場面のつづきで起きた事 [[時刻, 名前], ...]（features/scene_more.gd）
 	for e: Array in extra:
 		keys.append(float(e[0]))
+	for t: float in d.get("orders", []):          # 立ち会いの注文にこたえた時刻（features/live_orders.gd）
+		keys.append(t)
+	# 起きなかったつづきの間（待っていただけ）は、だれに頼んでも、頼まなくても、映画に入れない
+	var idle: Array = clear_spans(d.get("idle", []), keys, 0.6, 0.0)
+	if id == "none" or not EDITORS.has(id):
+		out["id"] = "none"
+		out["cuts"] = merged(idle)
+		return out
 	var who: Dictionary = EDITORS[id]
 	var lines: Array = [["編集代（%s）" % str(who["name"]), -int(who["fee"])]]
 	var cues: Array = []
@@ -299,7 +304,7 @@ static func build_edit(id: String, d: Dictionary, seed_value: int) -> Dictionary
 	var cameo: Array = clear_spans(d.get("cameo", []), keys, 0.2, 0.0)
 	match id:
 		"steady":
-			out["cuts"] = merged(dead + cameo)
+			out["cuts"] = merged(dead + cameo + idle)
 			if not dead.is_empty():
 				lines.append(["編集：間を %d か所つめた" % dead.size(), mini(dead.size() * 30, 120)])
 			if not cameo.is_empty():
@@ -307,7 +312,7 @@ static func build_edit(id: String, d: Dictionary, seed_value: int) -> Dictionary
 			if dead.is_empty() and cameo.is_empty():
 				lines.append(["編集：直す所が無かった", 0])
 		"cm":
-			out["cuts"] = merged(dead + cameo)
+			out["cuts"] = merged(dead + cameo + idle)
 			for p: Array in passes:
 				var title := str(titles[int(p[1])]).split("（")[0] if int(p[1]) < titles.size() else "場面%d" % (int(p[1]) + 1)
 				out["fx"].append([maxf(float(p[0]) - 2.4, 0.0), float(p[0]) + 0.3, "telop", title + "！"])
@@ -325,7 +330,7 @@ static func build_edit(id: String, d: Dictionary, seed_value: int) -> Dictionary
 			if not dead.is_empty():
 				lines.append(["編集：間を %d か所つめた" % dead.size(), mini(dead.size() * 30, 120)])
 		"mv":
-			out["cuts"] = merged(dead.filter(func(s: Array) -> bool: return float(s[1]) - float(s[0]) >= 1.6))        # 長い間だけ。映り込みは気にしない
+			out["cuts"] = merged(dead.filter(func(s: Array) -> bool: return float(s[1]) - float(s[0]) >= 1.6) + idle)        # 長い間だけ。映り込みは気にしない
 			out["bars"] = 0.11
 			for b: float in bursts:
 				out["slows"].append([maxf(b - 0.15, 0.0), b + 0.55, 0.3])
@@ -353,6 +358,7 @@ static func build_edit(id: String, d: Dictionary, seed_value: int) -> Dictionary
 			lines = made["lines"]
 			cues = made["cues"]
 		"wild":
+			out["cuts"] = merged(idle)
 			var rng := RandomNumberGenerator.new()
 			rng.seed = seed_value
 			var used: Array = []
@@ -377,6 +383,8 @@ static func build_edit(id: String, d: Dictionary, seed_value: int) -> Dictionary
 				var clash := false
 				for u: float in used:
 					clash = clash or absf(u - at) < 2.6
+				for s: Array in idle:
+					clash = clash or (at > float(s[0]) - 1.0 and at < float(s[1]))          # 落とす所には、仕掛けない
 				if clash:
 					continue
 				used.append(at)
@@ -602,7 +610,7 @@ func _measure() -> void:
 			_dead.append([_dead_from, t])
 		_dead_from = -1.0
 	var notes: RefCounted = game.production.notes
-	var crew := float(notes.crew_seconds) if notes != null else 0.0
+	var crew := float(notes.crew_total) if notes != null else 0.0
 	var seen := crew > _crew_before + 0.0001
 	_crew_before = crew
 	if seen and _cameo_from < 0.0:
@@ -664,17 +672,19 @@ func host_pick(id: String) -> void:
 func hook_premiere_cues(index: int) -> Array:
 	edit_index = -1
 	_lines.erase(index)
-	if pick == "none" or game.production == null or index < 0 or index >= (game.takes as Array).size():
+	if game.production == null or index < 0 or index >= (game.takes as Array).size():
 		game.host_ev("edit_on", [index, {}])
 		return []
 	var premiere: Node = game.hooks.feature("premiere")
 	var more: Node = game.hooks.feature("scene_more")
+	var orders: Node = game.hooks.feature("live_orders")
 	var m: Dictionary = _measured.get(index, {})
 	var job: Dictionary = game.production.job()
 	var d := {
 		"dur": float(game.takes[index].get("dur", 0.0)),
 		"passes": (premiere._times.get(index, []) as Array).duplicate() if premiere != null else [],
-		"extra": more.named(index) if more != null else [],
+		"extra": more.named(index) if more != null else [], "idle": more.idle(index) if more != null else [],
+		"orders": orders.times(index) if orders != null else [],
 		"dead": m.get("dead", []), "cameo": m.get("cameo", []), "bursts": m.get("bursts", []),
 		"faces": m.get("faces", []), "burst_info": m.get("burst_info", []),
 		"things": m.get("things", {}), "scene_roles": m.get("scene_roles", []), "falls": m.get("falls", []),
@@ -684,6 +694,9 @@ func hook_premiere_cues(index: int) -> Array:
 	}
 	var seed_value := hash([int(game.production.chosen_job), int(game.production.day), index, int(float(d["dur"]) * 10.0)])
 	var made := build_edit(pick, d, seed_value)
+	if pick == "none":
+		game.host_ev("edit_on", [index, {"id": "none", "cuts": made["cuts"]} if not (made["cuts"] as Array).is_empty() else {}])
+		return []
 	_lines[index] = made["lines"]
 	last_lines = made["lines"]
 	var cues: Array = made["cues"]

@@ -1818,13 +1818,13 @@ func _physics_process(delta: float) -> void:
 		prep_left -= delta
 	elif phase == 4 and not expired and game.state != game.S.DELIVERED:
 		if game.state == game.S.TAKE and not game.take_held():     # 場転で録画を止めている間は、映り込みを数えない
-			notes.tick(delta)
+			notes.tick(delta, in_more())
 			bonus_progress = "映り込み %.1f秒" % notes.crew_seconds if job()["bonus"] == "no_crew" else ("月 %.1f / 2秒" % notes.moon_seconds if job()["bonus"] == "moon" else "最初のテイク" if game.takes.is_empty() else "撮り直し中")
 		_wind(delta)
 		if _gust_left > 0.0:
 			_gust_left -= delta
 			_blow(delta)
-		if not learning():
+		if not learning() and not in_more():
 			lease_left = maxf(0.0,lease_left - delta)
 		if _notice < _warnings.size() and lease_left <= _warnings[_notice]:
 			game.host_ev("toast", ["スタジオ返却まで %d秒！" % int(_warnings[_notice]),0])
@@ -1836,6 +1836,12 @@ func _physics_process(delta: float) -> void:
 		_sync = 0.5
 		_rescue_lost()
 		game.production_sync.rpc(snapshot())
+
+
+# 場面のつづき（features/scene_more.gd）の間か。つづきは上乗せだけの時間なので、守る事（映り込み・機材・寄り引き・長さ）と借り時間は、その間は数えない
+func in_more() -> bool:
+	var more: Node = game.hooks.feature("scene_more") if game.get("hooks") != null else null
+	return more != null and more.open() and game.state == game.S.TAKE
 
 
 # 地面をすり抜けた物・地図の外へ飛んだ物を、置き場（現場では搬入口のそば）へ戻す。

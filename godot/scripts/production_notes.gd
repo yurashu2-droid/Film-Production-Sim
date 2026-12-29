@@ -1,7 +1,8 @@
 extends RefCounted
 # 実際の撮影カメラから測る、テイク単位の追加注文とNG日誌。
 var game: Node
-var crew_seconds := 0.0
+var crew_seconds := 0.0       # 班の誰かが映った秒数（場面のつづきの間は数えない。「映り込み0.5秒以内」は、これで見る）
+var crew_total := 0.0         # つづきの間も入れた秒数（編集・「スタッフも出して」の札）
 var moon_seconds := 0.0
 var cameos := {}
 var cameo_at := {}       # 映り込んだ人が、はっきり映った時刻（名前 → テイクの時刻。映った秒数が CAMEO_CLEAR を越えたとき）
@@ -10,6 +11,7 @@ var role_seen := {}      # 役の付いた物が、撮影カメラに映った�
 
 func reset() -> void:
 	crew_seconds = 0.0
+	crew_total = 0.0
 	moon_seconds = 0.0
 	cameos.clear()
 	cameo_at.clear()
@@ -34,15 +36,18 @@ func _acting(player: Node) -> bool:
 	return false
 
 
-func tick(delta: float) -> void:
+# more＝場面のつづきの間（features/scene_more.gd）。撮れた場面のあとのおまけなので、映り込みで損をさせない
+func tick(delta: float, more := false) -> void:
 	var crew := crew_in_frame()
-	for name: String in crew:
+	for name: String in ([] if more else crew):
 		var was := float(cameos.get(name,0.0))
 		cameos[name] = was + delta
 		if was < CAMEO_CLEAR and was + delta >= CAMEO_CLEAR:
 			cameo_at[name] = float(game.take_t)        # 試写会で、このコマに「映り込み」の行を付ける（features/premiere.gd）
 	if not crew.is_empty():
-		crew_seconds += delta
+		crew_total += delta
+		if not more:
+			crew_seconds += delta
 	var moon_shown := false
 	for prop: Node in game.props.values():
 		if prop.absent:

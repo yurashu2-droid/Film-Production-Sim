@@ -3,6 +3,8 @@ extends Node
 ##   ・場面の決まりが撮れると、録画を止めずに、つづきの出来事が始まる（production_script.gd の beats の "more"。順に1つずつ）
 ##   ・つづきは、いま使った物が、思った通りに行かない形にする（用意は増えない）。手を動かさないと起きない事だけ
 ##   ・場面が撮れたかどうかは、今まで通り、最初の決まりだけで決まる。つづきは、撮れた分だけギャラに上乗せ。撮れなくても何も引かれない
+##   ・つづきの間は、守る事（映り込み・機材・寄り引き・長さ）も借り時間も数えない（production_flow.gd の in_more）。起きなかったつづきの間は、
+##     できあがった映画から落とす（features/editors.gd の idle）。倒れた物は、あとからでも F で起こせる
 ##   ・1 で、いつでも切り上げて次へ。2 で、いまのつづきをもう一度。待っても起きなければ、「もういい、次！」で終わる
 ##   ・いま出来ない事（倒れない物・役に入った人がいないスタント）は、言わずに飛ばす
 ## 決めるのはホスト。"scene_more" の合図で全員へ
@@ -26,13 +28,20 @@ const NEAR := 11.0            # 役者から、この距離までの物だけを
 const NEED_STOOD := 0.5       # 立て直した物が、立ったままでいる秒数
 const DODGE_NEAR := 0.85      # よける：飛んで来た物が、しゃがんだ頭の上の、これだけ近くを通る（m。横）
 const DODGE_SPEED := 1.2
+const SWAY := 4.0             # 起き上がった怪獣が、ひとりでに倒れるのを待つ秒数
 const DODGE_PAST := 0.2       # 頭の真上から、これだけ向こうへ抜けたら、よけた
 
 var game: Node
 var step := 0                 # いまのつづき（0＝場面そのもの。1 から数える）。全員の画面で同じ
 var got: Array = []           # このテイクで撮れたつづき [[秒, 場面, つづき, コイン], ...]（ホスト）
 var off := false              # つづきを付けない（場面だけを確かめるテスト用）
+var spent := 0.0              # このテイクで、つづきに使った秒数（ホスト）
 var _by_take := {}
+var _idle: Array = []         # 起きなかったつづきの間 [[始め, 終わり], ...]（ホスト）
+var _idle_by := {}
+var _opened := -1.0           # いまのつづきの声が飛んだ時刻（起きたら -1）
+var _laid := {}               # つづきの番に倒れた役の物（pid → true）。全員の画面で同じ
+var _sway := 0.0
 var _t := 0.0
 var _loud := false
 var _ran := false             # この場面で、つづきを1つでも始めたか
@@ -96,6 +105,8 @@ func _humans(b: Dictionary) -> bool:
 
 # その物を、F で倒す・起こす番か（production_main.gd。動きは怪獣と同じ topple.gd）
 func tips(p: Node) -> bool:
+	if _laid.has(p.pid) and _up(p) < game.beats.UPRIGHT:
+		return true          # つづきで倒れた物は、場転でも、撮り直しの前でも、F で起こせる
 	if step <= 0 or _next_in >= 0.0 or game.state != game.S.TAKE:
 		return false
 	var b := beat(int(game.beats.scene))
@@ -154,6 +165,7 @@ func took(i: int) -> bool:
 	if step <= 0:
 		return false
 	var k := step
+	_opened = -1.0
 	got.append([float(game.take_t), i, k, int(COINS[mini(k, COINS.size()) - 1])])
 	game.host_ev("scene_more", ["done", k])
 	if str(beat(i).get("rule", "")) == "stunt":
@@ -204,6 +216,7 @@ func _cast() -> Array:
 func _open() -> void:
 	var i: int = game.beats.scene
 	_t = 0.0
+	_opened = float(game.take_t)
 	_loud = false
 	_was_up = {}
 	_top = {}
@@ -225,6 +238,13 @@ func again() -> void:
 func close() -> void:
 	if step == 0:
 		return
+	if _opened >= 0.0:
+		_idle.append([_opened, float(game.take_t)])
+		_opened = -1.0
+	var l: Array = game.beats.list()
+	var i: int = game.beats.scene
+	if _ran and game.state == game.S.TAKE and i >= 0 and i < l.size() - 1 and str(l[i].get("rule", "")) == "topple":
+		_sway = SWAY
 	step = 0
 	_ran = false
 	_next_in = -1.0
@@ -233,11 +253,29 @@ func close() -> void:
 	game.host_ev("scene_more", ["close"])
 
 
+# 倒す場面のつづきで起き上がった怪獣が、立ったまま次へ進むと、「倒れた怪獣の前で喜ぶ」が撮れない。
+# 起き上がったばかりで足元がふらついているので、ひとりでに、また倒れる（ホスト）
+func _stagger(delta: float) -> void:
+	_sway = maxf(0.0, _sway - delta) if game.state == game.S.TAKE else 0.0
+	for p: Node3D in _role_props("monster"):
+		var lead: Node3D = game.production.lead_of(p)
+		if lead != p or p.holder != 0 or game._topple.busy(p) or _up(p) < STOOD:
+			continue
+		var away: Vector3 = p.global_position - game.actors_mid()
+		away.y = 0.0
+		game._topple.start(p, game.production._group(p), away.normalized() if away.length() > 0.05 else Vector3.FORWARD)
+
+
 func _physics_process(delta: float) -> void:
-	if not Net.is_host() or step <= 0:
+	if not Net.is_host():
+		return
+	if _sway > 0.0:
+		_stagger(delta)
+	if step <= 0:
 		return
 	if game.state != game.S.TAKE or game.replaying or game.take_held():
 		return
+	spent += delta
 	if _next_in >= 0.0:
 		_next_in -= delta
 		if _next_in < 0.0:
@@ -266,20 +304,30 @@ func resting() -> bool:
 func hook_take_start() -> void:
 	got = []
 	close()
+	_idle = []
+	_sway = 0.0
+	spent = 0.0
 
 
 func hook_take_cut() -> void:
 	if not (game.takes as Array).is_empty():
+		if _opened >= 0.0:
+			_idle.append([_opened, float(game.take_t)])
+			_opened = -1.0
 		_by_take[game.takes.size() - 1] = got.duplicate(true)
+		_idle_by[game.takes.size() - 1] = _idle.duplicate(true)
 	close()
 
 
 func hook_new_job() -> void:
 	_by_take.clear()
+	_idle_by.clear()
+	_laid.clear()
 	close()
 
 
 func hook_return_office() -> void:
+	_laid.clear()
 	close()
 
 
@@ -327,6 +375,8 @@ func _rule_fall(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		if _up(p) >= STOOD:
 			_was_up[p.pid] = true
 		if (_was_up.has(p.pid) and _up(p) < beats.UPRIGHT and not hung(p)) or float(_top[p.pid]) - y >= SINK:
+			if not _laid.has(p.pid):
+				game.host_ev("scene_more", ["laid", p.pid])
 			if not _seen(p):
 				hidden = true          # ほかに、映っている所で倒れた物があるかもしれない
 				continue
@@ -429,6 +479,8 @@ func hook_events() -> Array:
 func hook_event(_n: String, a: Array) -> void:
 	var orders: Node = game.hooks.feature("live_orders")
 	match str(a[0]):
+		"laid":
+			_laid[int(a[1])] = true
 		"open":
 			step = int(a[1])
 			orders.call_out("more", str(a[2]), false, PAPER)
@@ -444,6 +496,9 @@ func hook_event(_n: String, a: Array) -> void:
 
 
 func hook_sync(who: int) -> void:
+	if Net.is_host() and who != Net.my_id():
+		for pid: int in _laid:
+			game.ev.rpc_id(who, "scene_more", ["laid", pid])
 	if Net.is_host() and who != Net.my_id() and step > 0 and _next_in < 0.0:
 		game.ev.rpc_id(who, "scene_more", ["open", step, str(beat(game.beats.scene).get("say", ""))])
 
@@ -452,6 +507,11 @@ func hook_sync(who: int) -> void:
 
 func times(index: int) -> Array:
 	return (_by_take.get(index, []) as Array).duplicate(true)
+
+
+# そのテイクの、起きなかったつづきの間 [[始め, 終わり], ...]。できあがった映画からは落とす（features/editors.gd）
+func idle(index: int) -> Array:
+	return (_idle_by.get(index, []) as Array).duplicate(true)
 
 
 # 編集者へ渡す形：[[撮れた時刻, 名前], ...]（features/editors.gd）

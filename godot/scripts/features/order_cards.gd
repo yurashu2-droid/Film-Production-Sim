@@ -205,12 +205,13 @@ func _physics_process(delta: float) -> void:
 			var item: Node = game.props.get(int(cards[i]["ref"]))
 			if item != null and not bool(item.absent) and bool(notes._seen(item.center_global(), item.get_rid())):
 				_item_sec[i] = float(_item_sec.get(i, 0.0)) + delta
-	for p: Variant in game.props.values():
+	var more: bool = flow.in_more()          # 場面のつづきの間：守る事は数えない（features/scene_more.gd）
+	for p: Variant in ([] if more else game.props.values()):
 		var prop := p as Node
 		if prop != null and str(prop.kind) in GEAR_KINDS and not bool(prop.absent) and bool(notes._seen(prop.center_global(), prop.get_rid())):
 			_gear_sec += delta
 			break
-	_watch_camera(delta)
+	_watch_camera(delta, more)
 	_watch_float(delta)
 
 
@@ -238,7 +239,7 @@ func _on_something(body: Node3D) -> bool:
 
 
 # 撮影カメラ（いま映している1台）の動きと向きを数える
-func _watch_camera(delta: float) -> void:
+func _watch_camera(delta: float, more := false) -> void:
 	var film: Node3D = game.program_camera() as Node3D
 	if film == null or film.get("view_cam") == null or delta <= 0.0:
 		return
@@ -249,18 +250,19 @@ func _watch_camera(delta: float) -> void:
 	if _cam.is_empty():
 		_cam = {"t": 0.0, "low": 0.0, "top": 0.0, "move": 0.0, "tilt": 0.0, "dolly": 0.0, "fov_min": fov, "fov_max": fov}
 		_cam_prev = null
-	_cam["t"] = float(_cam["t"]) + delta
-	_cam["fov_min"] = minf(float(_cam["fov_min"]), fov)
-	_cam["fov_max"] = maxf(float(_cam["fov_max"]), fov)
-	if pos.y - float(game.production.site_center().y) < LOW_HEIGHT:
-		_cam["low"] = float(_cam["low"]) + delta
+	if not more:
+		_cam["t"] = float(_cam["t"]) + delta
+		_cam["fov_min"] = minf(float(_cam["fov_min"]), fov)
+		_cam["fov_max"] = maxf(float(_cam["fov_max"]), fov)
+		if pos.y - float(game.production.site_center().y) < LOW_HEIGHT:
+			_cam["low"] = float(_cam["low"]) + delta
 	if ahead.y < TOP_DOWN:
 		_cam["top"] = float(_cam["top"]) + delta
 	if absf(asin(clampf(cam.global_transform.basis.x.y, -1.0, 1.0))) > TILT_ROLL:
 		_cam["tilt"] = float(_cam["tilt"]) + delta
 	if _cam_prev == film:
 		var step: Vector3 = pos - _cam_pos
-		if step.length() / delta > MOVE_SPEED:
+		if step.length() / delta > MOVE_SPEED and not more:
 			_cam["move"] = float(_cam["move"]) + delta
 		# めまい：前へ出ながら画角を広げる（引く）か、下がりながら画角を狭める（寄る）
 		var forward := step.dot(ahead) / delta
@@ -299,6 +301,12 @@ func hook_take_cut() -> void:
 		game.host_ev("toast", ["追加注文の札：%d 枚のうち %d 枚、守れた" % [rows.size(), kept], 0])
 
 
+# このテイクで、場面のつづきに使った秒数
+func _more_sec() -> float:
+	var more: Node = game.hooks.feature("scene_more")
+	return float(more.spent) if more != null else 0.0
+
+
 # その札を、このテイクで守れたか（ホスト）
 func met(i: int, take: Dictionary) -> bool:
 	var flow: Node = game.production
@@ -310,9 +318,9 @@ func met(i: int, take: Dictionary) -> bool:
 		"quick":
 			return float(flow.lease_left) >= QUICK_LEFT
 		"short":
-			return float(take.get("dur", 999.0)) <= SHORT_PER_SCENE * (flow.job()["scenes"] as Array).size()
+			return float(take.get("dur", 999.0)) - _more_sec() <= SHORT_PER_SCENE * (flow.job()["scenes"] as Array).size()
 		"cameo":
-			return float(flow.notes.crew_seconds) >= CAMEO_SEC
+			return float(flow.notes.crew_total) >= CAMEO_SEC
 		"rookie":
 			var stand: Node = game.hooks.feature("stand_ins")
 			return stand != null and "rookie" in (stand.plan as Array)

@@ -53,7 +53,7 @@ static func _read(d: Dictionary) -> Dictionary:
 	return {"dur": dur, "top": dur - 0.05, "passes": passes, "extra": extra, "faces": faces, "has_burst": has_burst, "peak": peak, "final": final, "final_i": final_i,
 		"burst_at": at, "burst_kind": burst_kind, "titles": d.get("titles", []), "net": bool(d.get("net", false)),
 		"things": d.get("things", {}), "scene_roles": d.get("scene_roles", []),
-		"cameo": d.get("cameo", []), "dead": d.get("dead", []), "falls": d.get("falls", []), "job": str(d.get("job", "")), "company": str(d.get("company", "")), "still": bool(d.get("still", false))}
+		"cameo": d.get("cameo", []), "dead": d.get("dead", []), "idle": d.get("idle", []), "falls": d.get("falls", []), "job": str(d.get("job", "")), "company": str(d.get("company", "")), "still": bool(d.get("still", false))}
 
 
 static func _title(r: Dictionary, i: int) -> String:
@@ -85,9 +85,9 @@ static func _seg(reel: Array, top: float, o0: float, o1: float, s0: float, speed
 	return s0 + (o1 - o0) * speed
 
 
-# from〜end の間に、切りたい所（誰も映っていない間・映り込み）が挟まっていたら、その後ろから始める
+# from〜end の間に、切りたい所（誰も映っていない間・映り込み・起きなかったつづき）が挟まっていたら、その後ろから始める
 static func _clean_from(r: Dictionary, from: float, end: float) -> float:
-	for s: Array in (r["dead"] as Array) + (r["cameo"] as Array):
+	for s: Array in (r["dead"] as Array) + (r["cameo"] as Array) + (r["idle"] as Array):
 		if float(s[1]) > from and float(s[0]) < end - 0.4:
 			from = maxf(from, minf(float(s[1]) + 0.1, end - 0.4))
 	return from

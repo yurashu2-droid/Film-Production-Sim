@@ -901,6 +901,11 @@ class Ring extends Control:
 
 # ---- ギャラ・試写会 ----
 
+# そのテイクで、注文にこたえた時刻（features/editors.gd）
+func times(index: int) -> Array:
+	return ((_by_take.get(index, {}) as Dictionary).get("done", []) as Array).map(func(row: Array) -> float: return float(row[0]))
+
+
 func hook_fee_lines(index: int) -> Array:
 	var l: Array = (_by_take.get(index, {}) as Dictionary).get("done", [])
 	if l.is_empty():

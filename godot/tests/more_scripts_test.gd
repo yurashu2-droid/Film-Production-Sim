@@ -6,10 +6,12 @@ extends "res://tests/parody_base.gd"
 #   全部の台本：run_tests.sh の scene-more-*（MORE_JOB で番号を渡す）      1本だけ：… --script res://tests/more_scripts_test.gd -- --job=10
 #   --kuwashiku を付けると、倒す・起こす物の傾きを、続けて書き出す
 #   --muda（MORE_IDLE=1）：つづきを全部無視する。場面は撮れたまま最後まで行けて、カードも、つづきの分だけで足りる事を見る
+#   --hitotsu（MORE_FIRST=1）：どの場面も、つづきを1つだけ撮って、残りは待つ。途中でやめても、次の場面が撮れる形になっている事を見る
 const FLOOR := 0.05
 var idx := 10
 var skipped: Array = []
 var idle := false
+var first := false
 
 
 func title() -> String:
@@ -33,6 +35,7 @@ func run() -> void:
 	if OS.has_environment("MORE_JOB"):
 		idx = int(OS.get_environment("MORE_JOB"))
 	idle = OS.has_environment("MORE_IDLE") or OS.get_cmdline_user_args().has("--muda")
+	first = OS.has_environment("MORE_FIRST") or OS.get_cmdline_user_args().has("--hitotsu")
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--job="):
 			idx = int(a.trim_prefix("--job="))
@@ -139,6 +142,13 @@ func run() -> void:
 				break
 			k += 1
 			await frames(3)
+			if first:
+				for j in steps.size() * 1000 + 60:
+					if not more.open():
+						break
+					await physics_frame
+				check(not more.open() and beats.lit[i], "場面%d：1つだけ撮って、残りを待っても、先へ進める" % (i + 1))
+				break
 		if i == list.size() - 1:
 			break
 		if beats.keeps_rolling():
@@ -156,6 +166,10 @@ func run() -> void:
 				break
 			await physics_frame
 		check(int(beats.scene) == i + 1, "場面%d へ進む" % (i + 2))
+		if str(list[i]["rule"]) == "topple" and str(list[i + 1]["rule"]) == "cheer":
+			await frames(150)
+			var up: Array = more._role_props("monster").filter(func(p: Node3D) -> bool: return p.global_basis.y.y >= beats.UPRIGHT)
+			check(up.is_empty(), "次は、倒れた怪獣の前で喜ぶ場面。怪獣は、倒れている（立っている %d 体）" % up.size())
 	for i in 600:
 		if game.state != S.TAKE:
 			break
