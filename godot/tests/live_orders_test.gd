@@ -184,6 +184,10 @@ func run() -> void:
 		film.global_rotation = Vector3.ZERO
 		film.cam_yaw = atan2(-to.x, -to.z))
 	check(orders.done.size() == 12, "12種類、ぜんぶ応えられる")
+	check(str(orders._pick(game.judge.frame).get("id", "")) == "round" and orders._words({"id": "round", "tag": "", "more": orders._once_more({"id": "round"})}, false).begins_with("もう1周"), "回したら、続けて「もう1周」")
+	orders.done.append((orders.done[-1] as Array).duplicate())
+	check(range(20).all(func(_i: int) -> bool: return str(orders._pick(game.judge.frame).get("id", "")) != "round"), "「もう1周」は、1回の本番に1度だけ")
+	orders.done.pop_back()
 	var coins: Array = orders.done.map(func(r: Array) -> int: return int(r[2]))
 	check(coins[0] == orders.COINS and coins[1] == orders.COINS + orders.COIN_STEP and coins.max() == orders.COIN_TOP, "続けるほど高く、上限がある %s" % str(coins))
 

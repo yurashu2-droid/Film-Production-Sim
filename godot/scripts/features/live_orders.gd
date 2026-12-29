@@ -27,7 +27,8 @@ const CALLS := {
 	"jump": {"job": "act", "say": "跳んで！", "rough": "そこで跳べ！", "again": "跳べーっ！"},
 	"scared": {"job": "act", "say": "もっと、こわがって！", "rough": "もっとこわがれ！", "again": "こわい顔ーっ！"},
 	"freeze": {"job": "act", "say": "止まって！ 時間よ、止まれ！", "rough": "止まれ！ 時間を止めろ！", "again": "動くなーっ！"},
-	"round": {"job": "cam", "say": "まわって！ 役者のまわりを、ぐるっと！", "rough": "回せ！ カメラを、ぐるっと回せ！", "again": "回れーっ！"},
+	"round": {"job": "cam", "say": "まわって！ 役者のまわりを、ぐるっと！", "rough": "回せ！ カメラを、ぐるっと回せ！", "again": "回れーっ！",
+		"more": "もう1周！ もう1周だけ！", "more_rough": "もう1周だ！ 回せ！"},
 }
 # 依頼主の好み（briefs の likes）→ 叫ぶ時の言い方
 const LIKE_WORDS := {"食べ物": "食い物", "生き物": "生き物", "光る": "光る物", "火": "火", "石": "石", "お宝": "お宝", "街角": "街角の物", "こわい": "こわい物",
@@ -234,7 +235,7 @@ func _many() -> int:
 
 
 func _ask(pick: Dictionary) -> void:
-	var a := {"id": pick["id"], "tag": str(pick.get("tag", "")), "t": 0.0, "acc": 0.0, "again": false}
+	var a := {"id": pick["id"], "tag": str(pick.get("tag", "")), "t": 0.0, "acc": 0.0, "again": false, "more": _once_more(pick)}
 	asks.append(a)
 	_recent.append(str(a["id"]))
 	if _recent.size() > 4:
@@ -245,8 +246,13 @@ func _ask(pick: Dictionary) -> void:
 
 func _words(a: Dictionary, again: bool) -> String:
 	var c: Dictionary = CALLS[a["id"]]
-	var text: String = c["again"] if again else c["rough"] if _rough() else c["say"]
+	var text: String = c["again"] if again else c["more_rough" if _rough() else "more"] if a.get("more", false) else c["rough"] if _rough() else c["say"]
 	return text % str(LIKE_WORDS.get(a["tag"], a["tag"])) if text.contains("%s") else text
+
+
+# 回して応えた、その次の「回せ」は「もう1周」になる
+func _once_more(pick: Dictionary) -> bool:
+	return str(pick["id"]) == "round" and not done.is_empty() and str((done[-1] as Array)[1]) == "round"
 
 
 func _answered(a: Dictionary) -> void:
@@ -268,6 +274,9 @@ func _pick(f: Dictionary) -> Dictionary:
 			return {}          # できるようになるまで、待つ
 		script_calls.pop_front()
 		return row
+	# 回り込みは、1回ではすませない：応えると、続けて「もう1周！」（1回の本番に1度だけ。台車の火薬は、もう使ってしまっている）
+	if _once_more({"id": "round"}) and done.filter(func(d: Array) -> bool: return str(d[1]) == "round").size() == 1 and asks.is_empty() and can("round", f):
+		return {"id": "round"}
 	var pool: Array = []
 	var busy: Array = asks.map(func(a: Dictionary) -> String: return str(CALLS[a["id"]]["job"]))
 	for id: String in CALLS:
