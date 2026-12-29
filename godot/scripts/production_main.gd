@@ -592,7 +592,7 @@ func hides_take_clock() -> bool:
 
 # テイクの長さ：場面の列を持つ依頼では、カード1枚ぶん
 func take_limit() -> float:
-	return float(beats.FILM_SEC) if beats != null and beats.active() else super.take_limit()
+	return float(beats.film_sec()) if beats != null and beats.active() else super.take_limit()
 
 
 # カット割りの依頼の場転：録画を止めている間（production_beats.gd の holding）

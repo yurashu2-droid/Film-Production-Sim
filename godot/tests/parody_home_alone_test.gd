@@ -34,6 +34,17 @@ func before(t: int) -> void:
 		await frames(20)
 
 
+# 場面のつづき（features/scene_more.gd）：何もしなければ、もう一度言われて、そのまま次へ進む。場面は撮れたまま
+func after(t: int) -> void:
+	if t != 1:
+		return
+	for i in 1200:
+		if beats.holding:
+			break
+		await physics_frame
+	check(beats.holding and beats.lit[1] and not more.open() and more.got.is_empty(), "つづきが起きなくても、待った後に、カットして次へ")
+
+
 func during(t: int) -> void:
 	var a: Node3D = game.actors[0]
 	if t == 1:

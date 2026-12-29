@@ -16,6 +16,7 @@ var _rows: VBoxContainer
 var _sig := ""
 var _blocks: Array = []
 var _talks: Array = []           # 場面の列を持つ台本：場面ごとの、せりふの欄（いまの場面の分だけ開く）
+var _mores: Array = []           # その場面の、せりふと、つづき（features/scene_more.gd）の欄。[場面そのもの, つづき1, …]。いま演じている所だけ開く
 
 
 func build(owner_game: Node) -> void:
@@ -45,8 +46,12 @@ func sync(job: int, now: int) -> void:
 	for i in _blocks.size():
 		(_blocks[i] as Control).modulate.a = 1.0 if now < 0 or i == now else 0.38
 	# 場面の列を持つ台本：せりふは、いまの場面（まだ始めていなければ、最初の場面）の分だけを開く
+	var more: Node = game.hooks.feature("scene_more") if game.get("hooks") != null else null
+	var step: int = more.step if more != null and now >= 0 else 0
 	for i in _talks.size():
 		(_talks[i] as Control).visible = i == maxi(now, 0)
+		for k in (_mores[i] as Array).size():
+			(_mores[i][k] as Control).visible = k == mini(step, _mores[i].size() - 1)
 
 
 func _rebuild(job: int) -> void:
@@ -54,6 +59,7 @@ func _rebuild(job: int) -> void:
 		c.queue_free()
 	_blocks.clear()
 	_talks.clear()
+	_mores.clear()
 	var head := UI.overline("台本", FADED)
 	_rows.add_child(head)
 	if job < 0:
@@ -96,7 +102,7 @@ func _rebuild(job: int) -> void:
 	for i in scenes.size():
 		var scene: Dictionary = scenes[i]
 		if paging:
-			_paged_block(i, scene, info, names)
+			_paged_block(i, scene, info, names, (Scripts.beats(job)[i] as Dictionary).get("more", []))
 			continue
 		var block := VBoxContainer.new()
 		block.add_theme_constant_override("separation", 2)
@@ -120,7 +126,7 @@ func _rebuild(job: int) -> void:
 
 
 # 場面の列を持つ台本の1場面：小さな絵コンテ（現場で、モニターの絵と見比べる）・ト書き・撮り方。その下に、せりふ
-func _paged_block(i: int, scene: Dictionary, info: Dictionary, names: Dictionary) -> void:
+func _paged_block(i: int, scene: Dictionary, info: Dictionary, names: Dictionary, more: Array) -> void:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 3)
 	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -157,12 +163,29 @@ func _paged_block(i: int, scene: Dictionary, info: Dictionary, names: Dictionary
 	talk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	block.add_child(talk)
 	_talks.append(talk)
-	for line: Array in scene["lines"]:
-		var who: String = line[0]
-		if str(line[1]) == "":
-			talk.add_child(_text("　　" + who, 13, FADED, "bold"))
-		else:
-			talk.add_child(_text("%s「%s」" % [who, Scripts.fill(str(line[1]), names)], 14, INK))
+	# 場面そのもののせりふ。つづきのある場面は、その下に、このあと何が起きるか。始まったら、その所のト書きとせりふに替わる
+	var parts: Array = []
+	for k in more.size() + 1:
+		var part := VBoxContainer.new()
+		part.add_theme_constant_override("separation", 1)
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		talk.add_child(part)
+		parts.append(part)
+		var lines: Array = scene["lines"]
+		if k > 0:
+			lines = more[k - 1].get("lines", [])
+			part.add_child(_text("つづき　%s" % str(more[k - 1].get("name", "")), 15, INK, "bold"))
+			part.add_child(_text(str(more[k - 1].get("dir", "")), 12, FADED))
+		for line: Array in lines:
+			var who: String = line[0]
+			if str(line[1]) == "":
+				part.add_child(_text("　　" + who, 13, FADED, "bold"))
+			else:
+				part.add_child(_text("%s「%s」" % [who, Scripts.fill(str(line[1]), names)], 14, INK))
+		if k < more.size():
+			var ahead: Array = more.slice(k).map(func(m: Dictionary) -> String: return str(m.get("name", "")))
+			part.add_child(_text("このあと：" + " → ".join(PackedStringArray(ahead)), 12, Color("2f6b3a"), "bold"))
+	_mores.append(parts)
 
 
 func _text(words: String, px: int, color: Color, kind: String = "body", width: float = WIDTH - 44.0) -> Label:

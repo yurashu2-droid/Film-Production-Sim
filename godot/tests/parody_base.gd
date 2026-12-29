@@ -8,6 +8,7 @@ var game: Node
 var flow: Node
 var beats: Node
 var rig: Node
+var more: Node
 var S: Dictionary
 var me: Node3D
 var failed := false
@@ -31,6 +32,11 @@ func before(_t: int) -> void:
 
 
 func during(_t: int) -> void:
+	pass
+
+
+# 場面 t が撮れたあと、録画が止まる前に（場面のつづき。scene_more_test.gd）
+func after(_t: int) -> void:
 	pass
 
 
@@ -97,6 +103,9 @@ func until_holding() -> void:
 	for i in 400:
 		if beats.holding:
 			return
+		if i % 40 == 30 and more.open():
+			game.h_beat(1)          # 場面のつづき（features/scene_more.gd）は、確かめないなら切り上げる
+			await frames(25)          # 続けて押すと、押し間違いとみて受けない
 		await physics_frame
 
 
@@ -111,6 +120,7 @@ func run() -> void:
 	flow = game.production
 	beats = game.beats
 	rig = game.hooks.feature("contraptions")
+	more = game.hooks.feature("scene_more")
 	S = game.S
 	me = game.local_player()
 	var job := -1
@@ -169,6 +179,8 @@ func run() -> void:
 			await RenderingServer.frame_post_draw
 			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://tests/shots/parody/"))
 			game.film.view.get_texture().get_image().save_png("res://tests/shots/parody/%s_%d.png" % [label().to_lower(), i + 1])
+		if beats.lit[i]:
+			await after(i)
 		if i == list.size() - 1 or not beats.lit[i]:
 			break
 		await until_holding()

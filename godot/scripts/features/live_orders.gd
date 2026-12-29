@@ -215,8 +215,9 @@ func _physics_process(delta: float) -> void:
 			_next_in = FIRST
 	if _scene < 0 or _lit_all() or (beats.cut_mode() and float(beats._hold_in) > 0.0):
 		return          # まだ始まっていない・撮り終わる所・カットする所では、新しい注文はしない
-	if asks.size() >= _many():
-		return
+	var more: Node = game.hooks.feature("scene_more")
+	if asks.size() + (1 if more != null and more.open() else 0) >= _many():
+		return          # 場面のつづき（features/scene_more.gd）も、一つの注文と数える
 	_next_in -= delta
 	if _next_in <= 0.0:
 		var pick := _pick(f)
@@ -762,9 +763,29 @@ func _hold_horn(delta: float, mouth: float) -> void:
 		_grip.transform = Transform3D(Basis(x, along, x.cross(y)), (top + hand) * 0.5)
 
 
+# ---- 場面のつづき（features/scene_more.gd）も、同じ紙で出し、立ち会いがいれば叫ぶ ----
+
+func call_out(id: String, text: String, loud: bool, paper: Color) -> void:
+	_shout(1.5 if loud else 1.0)
+	_slip(id, text, loud, paper)
+	_sound("rig_horn", -7.0 if loud else -13.0)
+
+
+func answer(id: String, n: int) -> void:
+	_shout(1.2)
+	if _vis != null:
+		_vis.set_face("happy")
+	_stamp(id)
+	_sound("rig_ding%d" % clampi(n + 1, 1, 6), 0.0)
+
+
+func give_up(id: String) -> void:
+	_crumple(id)
+
+
 # ---- 注文の紙（画面の左下。応えると丸が付いて、飛んでいく） ----
 
-func _slip(id: String, text: String, loud: bool) -> void:
+func _slip(id: String, text: String, loud: bool, ground := Color("fff3a6")) -> void:
 	if game.replaying:
 		return
 	var old: Control = _slips.get(id)
@@ -779,7 +800,7 @@ func _slip(id: String, text: String, loud: bool) -> void:
 	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stack.add_child(hold)
 	var paper := PanelContainer.new()
-	paper.add_theme_stylebox_override("panel", UI.box(Color("fff3a6"), Color(0, 0, 0, 0), 0, 2, 24, 8, Vector2(0, 5)))
+	paper.add_theme_stylebox_override("panel", UI.box(ground, Color(0, 0, 0, 0), 0, 2, 24, 8, Vector2(0, 5)))
 	paper.rotation = deg_to_rad(-1.6 if _slips.size() % 2 == 0 else 1.3)
 	var words := UI.label(text, 40, Color("2b2320"), "bold")
 	paper.add_child(words)

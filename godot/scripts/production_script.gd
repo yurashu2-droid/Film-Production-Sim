@@ -11,6 +11,7 @@ extends RefCounted
 ##   gait＝印までの動き（walk / run）/ pose＝着いてからの姿（idle / freeze 見上げて固まる / cheer 万歳）
 ##   look＝着いてから見る先（monster / camera / partner）/ face＝[動いている間の顔, 着いてからの顔]
 ##   meet＝二人が、印のあいだへ寄って向かい合う / music＝その場面で流す曲（""＝止める）/ roar＝怪獣の声が鳴る
+##   more＝場面のつづき（features/scene_more.gd）。場面が撮れたあと、録画を止めずに起きる出来事の列。書き方は、scene_more.gd の頭
 ##   boom＝この場面に入ると、爆発役の物（爆炎の書割・見立てた物）に合図が出る。爆弾は合図では鳴らない
 ## せりふの {城} {怪獣} {街} {技} は、その役に見立てた物の名前に置き換わる（決まるまでは WORDS の言葉）
 const WORDS := {"城": ["castle", "ベニヤ板"], "怪獣": ["monster", "ただの置物"], "街": ["city", "段ボール"], "技": ["boom", "何か"], "月": ["moon", "丸い何か"],
@@ -201,10 +202,24 @@ const SCRIPTS := [
 			"lines": [["二人", "戸締まりは、しっかりと"]],
 			"memo": "カットの間に、カメラを二人へ寄せる。二人を、寄りで大きく映す"}],
 		"beats": [
-			{"rule": "show", "role": "door", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "music": "music_tension"},
-			{"rule": "hit", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["neutral", "shock"], "music": ""},
-			{"rule": "scorch", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["shock", "shock"]},
-			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["sad", "sad"], "meet": true, "music": "music_reunion"}]},
+			{"rule": "show", "role": "door", "from": 0, "to": 0, "gait": "walk", "pose": "idle", "look": "camera", "face": ["happy", "happy"], "music": "music_tension", "more": [
+				{"rule": "fall", "role": "door", "name": "玄関が倒れる", "say": "玄関、押してみて！", "face": ["happy", "shock"],
+					"dir": "そっと押した玄関が、枠ごと、向こうへ倒れる。", "lines": [["B", "お、開いてますよ"], ["（玄関）", "バターン"], ["A", "……開いたんじゃない。外れたんだ"]]},
+				{"rule": "raise", "role": "door", "name": "立て直す", "say": "立てて！ 早く立てて！", "face": ["shock", "shock"],
+					"dir": "二人は、何も無かった事にしようと、玄関を立て直す。", "lines": [["A", "戻せ！ 戻せ！"], ["B", "……よし。ばれてない"]]}]},
+			{"rule": "hit", "from": 0, "to": 1, "gait": "walk", "pose": "idle", "look": "", "face": ["neutral", "shock"], "music": "", "more": [
+				{"rule": "hit", "who": [1], "name": "戻ってきて、Bにも", "say": "戻ってきた！ Bにも！", "face": ["happy", "shock"],
+					"dir": "Aを指さして笑うB。戻ってきた罠が、その頭にも当たる。", "lines": [["B", "ははは、だっさ"], ["（罠）", "ブォン"], ["B", "……すみませんでした"]]},
+				{"rule": "dodge", "name": "三つ目は、よける", "say": "もう一回！ こんどは、しゃがんで！", "pose": "duck", "face": ["shock", "happy"],
+					"dir": "三つ目。こんどは、しゃがんでよける。罠は、頭の上を通りすぎる。", "lines": [["A", "三回目は、くらわん！"], ["（罠）", "スカッ"]]}]},
+			{"rule": "scorch", "from": 1, "to": 1, "gait": "walk", "pose": "freeze", "look": "", "face": ["shock", "shock"], "more": [
+				{"rule": "dash", "name": "走り回る", "say": "火がついた！ 走って！ 追って！", "face": ["shock", "shock"], "music": "music_tension",
+					"dir": "お尻に火がついたまま、部屋じゅうを走り回る。カメラが追いかける。", "lines": [["B", "あちちちちち！"], ["A", "こっちに来るな！"]]},
+				{"rule": "stunt", "moves": ["roll", "slide"], "name": "転がって消す", "say": "転がって！ 消して！", "face": ["shock", "shock"],
+					"dir": "床に飛び込み、転がって火を消す。", "lines": [["B", "とう！"], ["A", "それ、買ったばかりのじゅうたんだ"]]}]},
+			{"rule": "show", "close": true, "from": 1, "to": 2, "gait": "walk", "pose": "idle", "look": "camera", "face": ["sad", "sad"], "meet": true, "music": "music_reunion", "more": [
+				{"rule": "hit", "name": "最後に、もう一発", "say": "まだだ！ 最後に、もう一発！", "look": "camera", "face": ["happy", "shock"], "music": "",
+					"dir": "カメラに向かって、いい顔でまとめる二人。その頭に、最後の一発。", "lines": [["A", "みなさんも、気をつけ"], ["（罠）", "ゴン"]]}]}]},
 	# 11 月夜の自転車（宇宙から来た友だちの映画のパロディ）：満月の前を、シルエットが横切る
 	{"cuts": true, "scenes": [
 		{"dir": "【月夜の丘】大きな満月。二人は空を見上げる。",

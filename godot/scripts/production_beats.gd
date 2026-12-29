@@ -23,6 +23,7 @@ const Cast := preload("res://scripts/production_cast.gd")
 
 const CREW_LAYER := 1 << 11       # 制作班にだけ見える表示（film_camera.gd と同じ番号）
 const FILM_SEC := 90.0            # カード1枚ぶんの秒数（この依頼のテイクの長さ）
+const FILM_MORE := 8.0            # 場面のつづき（"more"）1つにつき、長いカードになる分（秒）
 const LOW_SEC := 15.0             # 残りがこれより少ないと、リールがカタカタ鳴る
 const DIRECT_REACH := 2.5         # 置いた台本から、この距離までなら場面を進められる
 const STEP_GAP := 0.35            # 続けて押したときに、場面を飛ばさないための間（秒）
@@ -378,6 +379,25 @@ func list() -> Array:
 	return Scripts.beats(flow.chosen_job) if flow != null else []
 
 
+# 場面のつづき（features/scene_more.gd）。無ければ null
+func _more() -> Node:
+	return game.hooks.feature("scene_more") if game.get("hooks") != null else null
+
+
+# その場面で、いま演じている事（つづきの途中なら、そのつづき）
+func _beat(i: int) -> Dictionary:
+	var more := _more()
+	return more.beat(i) if more != null else list()[i]
+
+
+# いまの場面で、まだ何かを待っているか（撮れていない・つづきの途中）
+func _waiting() -> bool:
+	if scene < 0 or scene >= lit.size():
+		return false
+	var more := _more()
+	return not bool(lit[scene]) or (more != null and more.open() and not more.resting())
+
+
 # いまの依頼が、場面の列で進む依頼か（依頼を受けてから、事務所へ戻るまで）
 func active() -> bool:
 	return flow != null and flow.phase >= 1 and not list().is_empty()
@@ -405,7 +425,7 @@ func _who(i: int) -> Array:
 	if i >= 0 and i < l.size() and str((l[i] as Dictionary).get("rule", "")) == "roll":
 		var next := roll_target()
 		return [next] if next >= 0 else [-1]
-	return (l[i] as Dictionary).get("who", []) if i >= 0 and i < l.size() else []
+	return _beat(i).get("who", []) if i >= 0 and i < l.size() else []
 
 
 # 一人ずつ寄り：次に寄りで撮る役（出ている役のうち、まだ撮れていない最初の役。全員撮れていれば -1）
@@ -548,9 +568,17 @@ func film_used() -> float:
 	return 0.0
 
 
+# いまの台本で使うカードの長さ（秒）。つづきのある台本は、その分だけ長いカード
+func film_sec() -> float:
+	var n := 0
+	for b: Dictionary in list():
+		n += (b.get("more", []) as Array).size()
+	return FILM_SEC + FILM_MORE * float(n)
+
+
 # カードの残り（1＝まるごと / 0＝切れた）
 func film_frac() -> float:
-	return clampf(1.0 - film_used() / FILM_SEC, 0.0, 1.0)
+	return clampf(1.0 - film_used() / film_sec(), 0.0, 1.0)
 
 
 # モニターのランプ：本番と見返しでは、撮れた場面。確認中は、選んだテイクの成否。それ以外は消えている
@@ -575,9 +603,9 @@ func _process(delta: float) -> void:
 	var on := active()
 	var S: Dictionary = game.S
 	var used := film_used() if on else 0.0
-	var frac := clampf(1.0 - used / FILM_SEC, 0.0, 1.0)
+	var frac := clampf(1.0 - used / film_sec(), 0.0, 1.0)
 	var rolling: bool = on and game.state in [S.TAKE, S.REPLAY] and not holding     # 場転の間は、リールが止まる
-	var low: bool = rolling and FILM_SEC - used < LOW_SEC
+	var low: bool = rolling and film_sec() - used < LOW_SEC
 	for cam: Node in game.camera_switcher.cameras:
 		cam.set_film(on and flow.phase in [2, 4, 5], frac, rolling, low)
 	game.camera_switcher.monitor.set_marks(lamps() if on else [], frac)
@@ -587,7 +615,7 @@ func _process(delta: float) -> void:
 		return
 	_rattle -= delta
 	if _rattle <= 0.0:
-		_rattle = lerpf(0.14, 0.42, clampf((FILM_SEC - used) / LOW_SEC, 0.0, 1.0))
+		_rattle = lerpf(0.14, 0.42, clampf((film_sec() - used) / LOW_SEC, 0.0, 1.0))
 		var sfx: Node = get_node_or_null("/root/Sfx")
 		if sfx != null and sfx.has_sound("ui_select"):
 			sfx.play("ui_select", (game.program_camera() as Node3D).global_position + Vector3(0, 1.4, 0), -3.0)
@@ -635,6 +663,19 @@ func host_step(who: int, n: int) -> void:
 	if _clock - _step_at < STEP_GAP:
 		return
 	var count := list().size()
+	# つづきの途中：1 は切り上げ（最後の場面なら、テイクの終わり）、2 は、いまのつづきをもう一度
+	var more := _more()
+	if more != null and more.open() and game.state == S.TAKE and not holding:
+		if n == 2:
+			more.again()
+		elif scene >= count - 1:
+			game._cut()
+		elif cut_mode():
+			_start_hold(scene + 1)
+		else:
+			_enter(scene + 1, false)
+		_step_at = _clock
+		return
 	# カット割りの依頼の本番：場転の間は、1 でも 2 でも「回し直す」（用意した場面から）。
 	# 回している間の 1 は「カット」（撮れていれば次の場面へ、撮れていなければ同じ場面を、場転のあとに撮り直す）
 	if cut_mode() and game.state == S.TAKE:
@@ -695,11 +736,24 @@ func _targets(b: Dictionary) -> Array:
 
 # その場面を始める（again＝やり直し。役者は、その場面の最初の立ち位置まで走って戻ってから、もう一度演じる）
 func _enter(i: int, again: bool) -> void:
-	var b: Dictionary = list()[i]
+	if _more() != null:
+		_more().close()
 	scene = i
 	_flow_to = -1
 	entered += 1
 	rehearsal = game.state == game.S.PREP
+	_play(again)
+
+
+# 場面のつづきを演じる（features/scene_more.gd。録画は回ったまま）
+func play_more(again: bool) -> void:
+	_play(again)
+
+
+# いまの場面（つづきの途中なら、そのつづき）の通りに、役者を動かし、数えを最初からにして、音と爆発の合図を出す
+func _play(again: bool) -> void:
+	var i := scene
+	var b := _beat(i)
 	var targets := _targets(b)
 	var faces: Array = b.get("face", ["neutral", "neutral"])
 	var who := _who(i)
@@ -715,12 +769,15 @@ func _enter(i: int, again: bool) -> void:
 		spec["free"] = stand and not taught(int(a.aid), int(b.get("to", 0)))
 		if again and not (stand and not taught(int(a.aid), from)):
 			spec["back"] = spot(int(a.aid), from)
+		if b.get("stay", false):
+			spec["to"] = a.global_position
+			spec.erase("back")
 		a.play_beat(spec)
 	if game.state == game.S.TAKE:
 		game.judge.clear_cuts()
 	if game.state == game.S.TAKE and i < _entered.size():
 		_entered[i] = true
-		if not lit[i]:
+		if _waiting():
 			_restart_rule(i)
 	game.host_ev("sfx", ["cue", null])
 	if b.has("music"):
@@ -734,6 +791,8 @@ func _enter(i: int, again: bool) -> void:
 # カット（ホスト。カット割りの依頼の本番）：録画を止めて、場転に入る。
 # 役者は、次に撮る場面の最初の立ち位置へ歩いて行き、そこで待つ。テイクは続いている（時計と記録が止まるだけ）
 func _start_hold(next: int) -> void:
+	if _more() != null:
+		_more().close()
 	_hold_in = -1.0
 	_boom_in = -1.0
 	# 一人ずつ寄りの途中で止めた（カメラを寄せ直す）
@@ -787,6 +846,8 @@ func host_reset() -> void:
 	_boom_in = -1.0
 	_hold_in = -1.0
 	_flow_to = -1
+	if _more() != null:
+		_more().close()
 	if scene == -1 and not rehearsal and not holding:
 		return
 	scene = -1
@@ -965,14 +1026,23 @@ func _top_reason(i: int) -> String:
 
 
 func _met(i: int) -> void:
+	var more := _more()
+	if more != null and more.took(i):
+		return          # 撮れたのは、場面のつづき
 	lit[i] = true
 	met_at[i] = float(game.judge.t)
 	game.host_condition_met(i)
+	if more == null or not more.begin(i):
+		leave(i)
+	_broadcast()
+
+
+# 場面が（つづきも）終わった：カット割りなら少し回してからカット、流れる台本なら次の場面へ
+func leave(i: int) -> void:
 	if cut_mode() and not keeps_rolling() and i == scene and i < list().size() - 1:
 		_hold_in = CUT_TAIL
 	elif i == scene and i < list().size() - 1 and bool(list()[i].get("flow", false)):
 		_flow_to = i + 1
-	_broadcast()
 
 
 # その場面の数えを、最初からやり直す（場面に入った・「もう一度」）。理由も、やり直した回のものだけを残す
@@ -981,7 +1051,7 @@ func _restart_rule(i: int) -> void:
 	why[i] = {}
 	_react_t = -100.0
 	_react_acc = 0.0
-	match str(list()[i].get("rule", "")):
+	match str(_beat(i).get("rule", "")):
 		"attack", "blast":
 			_reset_attack()
 		"topple":
@@ -1041,13 +1111,14 @@ func judge_tick(dt: float, f: Dictionary) -> void:
 	if crew:
 		_crew_t = t
 	var beats := list()
-	if scene < 0 or scene >= beats.size() or scene >= lit.size() or lit[scene]:
+	if scene < 0 or scene >= beats.size() or scene >= lit.size() or not _waiting():
 		return
 	var missing := missing_cast()
 	if not missing.is_empty():
 		_note(scene, ["%sを、誰も演じていない（Y で役に入る・電話で雇う・等身大パネル）" % "・".join(PackedStringArray(missing))], dt)
 		return
-	match str(beats[scene].get("rule", "")):
+	var rule := str(_beat(scene).get("rule", ""))
+	match rule:
 		"stroll":
 			_rule_stroll(scene, f, dt, crew)
 		"appear":
@@ -1094,6 +1165,9 @@ func judge_tick(dt: float, f: Dictionary) -> void:
 			_rule_sign(scene, f, dt, crew)
 		"roll":
 			_rule_roll(scene, f, dt, crew)
+		_:
+			if _more() != null:
+				_more().judge(rule, scene, f, dt, crew)          # つづきだけの決まり（倒れる・立て直す・よける・走り回る）
 
 
 # 採用中のカメラが、その物・その人に貼ってあるか（features/tape_cam.gd）
@@ -1191,7 +1265,7 @@ func on_burst(pos: Vector3, src: int) -> bool:
 	var jd: RefCounted = game.judge
 	# 背後で爆発（blast）の場面の間に起きた爆発：そこから BOOM_WINDOW 秒の映り方を数える
 	var beats_now := list()
-	if scene >= 0 and scene < beats_now.size() and str(beats_now[scene].get("rule", "")) == "blast" and scene < lit.size() and not lit[scene]:
+	if scene >= 0 and scene < beats_now.size() and str(_beat(scene).get("rule", "")) == "blast" and _waiting():
 		if _boom_t >= 0.0 and jd.t - _boom_t < jd.BOOM_WINDOW:
 			return true          # 数えている最中の爆発に、もう1つ重なった
 		_reset_attack()
@@ -1764,7 +1838,7 @@ func _rule_orbit(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 	if crew:
 		r.append("スタッフが映っていた（カメラを押す人は映さない）")
 	# 時間が止まって見えるか（features/frozen_time.gd）
-	var b: Dictionary = list()[i]
+	var b: Dictionary = _beat(i)
 	var frozen: Node = game.hooks.feature("frozen_time")
 	if frozen != null and bool(b.get("still", false)):
 		for who: String in frozen.moved():
@@ -1891,7 +1965,7 @@ func _rule_pass(i: int, _f: Dictionary, dt: float, crew: bool) -> void:
 #     向こうの縁にぶら下がって、よじ登っても、飛び移った事にする
 #   "with"：その役の物も、いっしょに映す（"monster"）／"under"：何かの下をくぐる（滑り込む）
 func _rule_stunt(i: int, f: Dictionary, dt: float, crew: bool) -> void:
-	var b: Dictionary = list()[i]
+	var b: Dictionary = _beat(i)
 	var moves: Array = b.get("moves", ["vault"])
 	var parkour: Node = game.hooks.feature("parkour")
 	var beside: bool = str(b.get("with", "")) != "monster" or bool(f["monster_peek"])
@@ -1995,7 +2069,7 @@ func _rule_show(i: int, f: Dictionary, dt: float, crew: bool) -> void:
 		return
 	if not _all("beat_arrived"):
 		return
-	var b: Dictionary = list()[i]
+	var b: Dictionary = _beat(i)
 	var r: Array = game.judge.problems(f)
 	match str(b.get("role", "")):
 		"castle":
@@ -2059,7 +2133,7 @@ func results() -> Array:
 	var out: Array = []
 	var beats := list()
 	var titles: Array = flow.job()["scenes"]
-	var film_out: bool = float(game.take_t) >= FILM_SEC - 0.05
+	var film_out: bool = float(game.take_t) >= film_sec() - 0.05
 	for i in beats.size():
 		var ok: bool = i < lit.size() and bool(lit[i])
 		var rule := str(beats[i].get("rule", ""))

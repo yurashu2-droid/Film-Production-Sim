@@ -64,5 +64,8 @@ func _forget() -> void:
 # 撮れていて、次の場面が残っている
 func _ready_for(i: int) -> bool:
 	var beats: Node = game.beats
+	var more: Node = game.hooks.feature("scene_more")
+	if more != null and more.open():
+		return false          # 場面のつづきの途中は、振っても進まない（1 で切り上げる）
 	var l: Array = beats.list()
 	return i >= 0 and i < l.size() - 1 and i < (beats.lit as Array).size() and bool(beats.lit[i]) and str((l[i] as Dictionary).get("turn", "")) == "whip"
