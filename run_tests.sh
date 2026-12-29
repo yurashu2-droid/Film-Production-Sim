@@ -242,6 +242,11 @@ for job in 5 6 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 3
 done
 # つづきを全部無視しても、最後まで撮れるか（つづきの一番多い台本）
 MORE_JOB=10 MORE_IDLE=1 script_case scene-more-idle 170 'MORESCRIPTS_TEST_OK' more_scripts_test.gd --fixed-fps 60
+# つづきのせいで、損をしない（守る事を数えない・待っていた間は映画に入らない）。つづきを途中でやめても、次の場面が撮れる
+script_case scene-more-fair 170 'MOREFAIR_TEST_OK' scene_more_fair_test.gd --fixed-fps 60
+for job in 5 29; do
+  MORE_JOB=$job MORE_FIRST=1 script_case "scene-more-first-$job" 170 'MORESCRIPTS_TEST_OK' more_scripts_test.gd --fixed-fps 60
+done
 script_case monster-stand 120 'MONSTER_STAND_OK' monster_stand_test.gd --fixed-fps 60
 script_case mv 200 'MV_TEST_OK' mv_test.gd --fixed-fps 60
 script_case orbit-peg 200 'ORBIT_PEG_TEST_OK' orbit_peg_test.gd --fixed-fps 60
