@@ -12,7 +12,6 @@ const CLOTH := preload("res://assets/production/kyoryu/kyoryu_cloth.gdshader")
 const INSIDE := preload("res://assets/production/kyoryu/kyoryu_inside.gdshader")
 
 const APART := 0.85              # 作った時の、2人の間（m）
-const FOLD := AABB(Vector3(-0.62, 0.0, -0.66), Vector3(1.24, 0.66, 1.36))      # 畳んだ時の大きさ
 const MIDS := [["MID1", 0.353], ["MID2", 0.671]]
 const NECKS := ["NECK0", "NECK1", "NECK2", "NECK3", "NECK4"]
 const TAILS := ["TAIL0", "TAIL1", "TAIL2", "TAIL3", "TAIL4", "TAIL5"]
@@ -112,6 +111,9 @@ static func dress(mesh: MeshInstance3D) -> void:
 		mesh.set_surface_override_material(s, mat)
 
 
+static var _fold: ArrayMesh = null
+
+
 # 骨の休みの場所と、並び。首としっぽは、次の節の向き。ほかは、前（＋Z）
 static func rests(sk: Skeleton3D) -> Dictionary:
 	var out := {}
@@ -163,21 +165,76 @@ static func thread(sk: Skeleton3D, rest: Dictionary, names: Array, points: Array
 		put(sk, rest, names[i], points[i], across, way, Vector3(thin, thin, long))
 
 
-# 畳んだ恐竜（置いてある時・持っている時の物）。首としっぽを丸めて、目を閉じている
+# 畳んだ恐竜（置いてある時・持っている時の物）。首としっぽを丸めて、目を閉じている。
+# 骨で曲げたままだと、ほかの仕組み（超能力の光など）には、曲げる前の立った形に見える。曲げた姿を、1つの形に焼いておく
 static func folded() -> Node3D:
 	var model: Node3D = MODEL.instantiate()
 	var out := Node3D.new()
 	var sk: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	sk.get_parent().remove_child(sk)
 	sk.owner = null
-	sk.transform = Transform3D.IDENTITY
-	out.add_child(sk)
 	model.free()
-	var mesh: MeshInstance3D = sk.find_children("*", "MeshInstance3D", true, false)[0]
-	mesh.owner = null
+	var from: MeshInstance3D = sk.find_children("*", "MeshInstance3D", true, false)[0]
+	if _fold == null:
+		curl(sk)
+		_fold = _baked(sk, from)
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Folded"
+	mesh.mesh = _fold
+	out.add_child(mesh)
 	dress(mesh)
-	mesh.custom_aabb = FOLD.grow(0.2)
-	sk.ready.connect(curl.bind(sk))          # 骨は、木に入ってから曲げる（入る前に曲げると、画面に出ない）
+	sk.free()
+	return out
+
+
+# いまの骨の形で、点を動かした固いメッシュ
+static func _baked(sk: Skeleton3D, from: MeshInstance3D) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var move: Array[Transform3D] = []
+	var turn: Array[Basis] = []
+	for b in from.skin.get_bind_count():
+		var named := str(from.skin.get_bind_name(b))
+		var bone: int = sk.find_bone(named) if named != "" else from.skin.get_bind_bone(b)
+		var to := sk.get_bone_pose(bone) * from.skin.get_bind_pose(b)          # 親の無い骨だけなので、これが置き場所
+		move.append(to)
+		turn.append(to.basis.inverse().transposed())
+	for s in from.mesh.get_surface_count():
+		var arrays := from.mesh.surface_get_arrays(s)
+		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var up: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var tangents: Variant = arrays[Mesh.ARRAY_TANGENT]
+		var per := bones.size() / maxi(1, at.size())
+		for i in at.size():
+			var p := Vector3.ZERO
+			var n := Vector3.ZERO
+			var t := Vector3.ZERO
+			var old := Vector3.ZERO
+			if tangents != null:
+				old = Vector3(tangents[i * 4], tangents[i * 4 + 1], tangents[i * 4 + 2])
+			for j in per:
+				var w := weights[i * per + j]
+				if w <= 0.0:
+					continue
+				var b := bones[i * per + j]
+				p += move[b] * at[i] * w
+				n += turn[b] * up[i] * w
+				t += move[b].basis * old * w
+			at[i] = p
+			up[i] = n.normalized()
+			if tangents != null:
+				t = (t - t.dot(up[i]) * up[i]).normalized()
+				tangents[i * 4] = t.x
+				tangents[i * 4 + 1] = t.y
+				tangents[i * 4 + 2] = t.z
+		arrays[Mesh.ARRAY_VERTEX] = at
+		arrays[Mesh.ARRAY_NORMAL] = up
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+		arrays[Mesh.ARRAY_BONES] = null
+		arrays[Mesh.ARRAY_WEIGHTS] = null
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.surface_set_material(out.get_surface_count() - 1, from.mesh.surface_get_material(s))
 	return out
 
 

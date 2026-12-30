@@ -69,8 +69,7 @@ func _spawn(kind: String, pos: Vector3, yaw: float) -> RigidBody3D:
 	var root: Node3D = Look.folded() if kind == "nini" else KyoLook.folded()
 	p.visual = root
 	p.add_child(root)
-	# 恐竜は骨で丸めてあるので、メッシュの箱（立った形）は使えない
-	var box: AABB = game.stage.merged_aabb(root) if kind == "nini" else KyoLook.FOLD
+	var box: AABB = game.stage.merged_aabb(root)
 	p.center = box.get_center()
 	p.half = box.size * 0.5
 	p.hold_min = maxf(1.1, p.half.z + 0.95)

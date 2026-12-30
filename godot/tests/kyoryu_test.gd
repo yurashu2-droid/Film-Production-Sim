@@ -86,8 +86,10 @@ func run() -> void:
 	for p: Node in game.props.values():
 		if p is RigidBody3D and p != suit and (p as Node3D).global_position.distance_to(SPOT) < 7.0:
 			(p as Node3D).global_position += Vector3(0, 0, 40)
-	var curled: Skeleton3D = suit.find_children("*", "Skeleton3D", true, false)[0]
-	check(curled.get_bone_global_pose(curled.find_bone("HEAD")).origin.y < 0.6, "on the floor it is curled up")
+	var tall := 0.0
+	for mesh: MeshInstance3D in suit.find_children("*", "MeshInstance3D", true, false):
+		tall = maxf(tall, (suit.global_transform.affine_inverse() * mesh.global_transform * mesh.mesh.get_aabb()).end.y)
+	check(tall > 0.3 and tall < 0.9, "on the floor it is curled up, down to the mesh itself (%.2f m)" % tall)
 
 	# ---- 着る・入る ----
 	stand(me, SPOT)
