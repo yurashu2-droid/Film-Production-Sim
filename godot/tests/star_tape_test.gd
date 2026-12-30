@@ -9,7 +9,7 @@ var failed := false
 
 
 func _initialize() -> void:
-	create_timer(100).timeout.connect(func(): quit(2))
+	create_timer(130).timeout.connect(func(): quit(2))
 	run.call_deferred()
 
 
@@ -143,6 +143,26 @@ func run() -> void:
 	check(tape.level_of(1) == 0, "出発の前に、巻き直した")
 	await frames(460)
 	check(game.find_children("*", "", false, false).filter(func(n: Node) -> bool: return n.get_script() == load("res://scripts/star_strip.gd") or n.get_script() == load("res://scripts/star_burst.gd")).is_empty(), "飛んだテープと煙は、残っていない")
+	# ほかの人のハリウッドの姿も、同じように巻けて、はじける
+	var stars: GDScript = load("res://scripts/star_casts.gd")
+	for base: String in stars.UP:
+		if base == "02":
+			continue
+		tape.pace = 0.0
+		game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find(base))
+		game.host_ev("stars", [{1: [base]}])
+		await frames(20)
+		check(str(me.vis.tag) == stars.UP[base] and tapes() != null and tapes()._ends.size() == 10 and tapes()._body.mesh.get_blend_shape_count() == 10, "%s にも、テープが10本巻いてある" % stars.UP[base])
+		if me.vis.skel.find_bone("HAIR.1") >= 0:
+			check(me.vis.skel.get_node_or_null("HairSway") != null, "%s の長い髪は、遅れてついて来る" % stars.UP[base])
+		for n in range(1, 5):
+			tape.tape[1]["load"] = tape.LOAD[n]
+			await until_level(n, 240)
+		await frames(40)
+		check(tape.level_of(1) == 4 and float(tapes()._x["belly"]) > 0.6 and float(tapes()._x["head"]) > 0.6, "%s も、段が進むとふくらむ" % stars.UP[base])
+		tape.tape[1]["load"] = tape.LOAD[5] + 1.0
+		await frames(20)
+		check(str(me.vis.tag) == base, "%s も、はじけて元の姿に戻る" % stars.UP[base])
 	print("STAR_TAPE_TEST_FAIL" if failed else "STAR_TAPE_TEST_OK")
 	await frames(2)
 	quit(1 if failed else 0)

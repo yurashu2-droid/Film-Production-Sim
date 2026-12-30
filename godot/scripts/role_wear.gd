@@ -62,6 +62,7 @@ const FIT := {
 	"01": {"bone": "FACE", "at": Vector3(0, 2.50, -0.05), "up": Vector3(0, 0.993, -0.12), "a": 0.50, "b": 0.50, "c": 0.43, "dome": 0.3, "cut": [[6322, 408]], "hair": [[2518, 4212]], "tris": 16694},
 	"02": {"bone": "FACE", "at": Vector3(0, 2.13, -0.02), "up": Vector3(0, 0.99, -0.12), "a": 0.39, "b": 0.365, "c": 0.34, "dome": 0.11, "cut": [[7664, 1870]], "tris": 14888},
 	"02H": {"bone": "FACE", "at": Vector3(0, 3.14, 0.0), "up": Vector3(0, 0.99, -0.12), "a": 0.225, "b": 0.255, "c": 0.23, "dome": 0.13, "cut": [[6870, 2132]], "tris": 17984},
+	"01H": {"bone": "FACE", "at": Vector3(0, 3.055, -0.045), "up": Vector3(0, 0.99, -0.12), "a": 0.238, "b": 0.255, "c": 0.23, "dome": 0.165, "cut": [[20148, 408]], "hair": [[15936, 4620]], "tris": 21686},
 	"06": {"bone": "FACE", "at": Vector3(0, 3.13, 0), "up": Vector3(0, 0.99, -0.06), "a": 0.50, "b": 0.44, "c": 0.43, "dome": 0.33, "cut": [[0, 1572]], "tris": 21664},
 }
 # 段ボールの箱の頭に「巻く・かぶる」物は、小さくのせずに、箱の形に合わせて角ばらせる
@@ -70,7 +71,10 @@ const BOX_WRAP := {"bone": "FACE", "at": Vector3(-0.03, 3.05, -0.06), "up": Vect
 const BOX_BAND := {"bone": "FACE", "at": Vector3(-0.03, 2.99, -0.06), "up": Vector3(0, 1, 0), "a": 0.905, "b": 0.725, "c": 0.52, "box": 9.0}
 const BANDS := ["nejiri", "hachimaki", "bandage"]
 # 髪をしまった頭（COVERS の物）
-const BARE := {"01": {"bone": "FACE", "at": Vector3(0, 2.49, -0.03), "up": Vector3(0, 0.993, -0.12), "a": 0.425, "b": 0.42, "c": 0.42}}
+const BARE := {
+	"01": {"bone": "FACE", "at": Vector3(0, 2.49, -0.03), "up": Vector3(0, 0.993, -0.12), "a": 0.425, "b": 0.42, "c": 0.42},
+	"01H": {"bone": "FACE", "at": Vector3(0, 3.06, -0.025), "up": Vector3(0, 0.993, -0.12), "a": 0.180, "b": 0.205, "c": 0.20},
+}
 # 顔まで包む物（忍者の頭巾）の合わせ方。ふちより下を、drop 倍に伸ばし、flare（横・前後）の割合で下へ広げる（首が無くて、体へ広がるキャラ）
 const HOODS := {
 	"M02": {"bone": "BODY", "at": Vector3(0, 2.10, 0.10), "up": Vector3(0, 1, -0.10), "a": 0.50, "b": 0.44, "c": 0.41, "drop": 1.15, "flare": Vector2(0.20, 0.10)},
@@ -79,6 +83,7 @@ const HOODS := {
 	"01": {"bone": "FACE", "at": Vector3(0, 2.48, -0.03), "up": Vector3(0, 0.993, -0.12), "a": 0.43, "b": 0.425, "c": 0.42, "drop": 1.2, "flare": Vector2(0.08, 0.08)},
 	"02": {"bone": "FACE", "at": Vector3(0, 2.13, -0.02), "up": Vector3(0, 0.99, -0.12), "a": 0.40, "b": 0.375, "c": 0.34, "drop": 1.1, "flare": Vector2(0.16, 0.20)},
 	"02H": {"bone": "FACE", "at": Vector3(0, 3.14, 0.0), "up": Vector3(0, 0.99, -0.12), "a": 0.235, "b": 0.27, "c": 0.24, "drop": 1.15, "flare": Vector2(0.02, 0.02)},
+	"01H": {"bone": "FACE", "at": Vector3(0, 3.06, -0.025), "up": Vector3(0, 0.993, -0.12), "a": 0.185, "b": 0.210, "c": 0.205, "drop": 1.15, "flare": Vector2(0.02, 0.02)},
 	"06": {"bone": "FACE", "at": Vector3(0, 3.13, 0), "up": Vector3(0, 0.99, -0.06), "a": 0.535, "b": 0.515, "c": 0.44, "drop": 1.0, "flare": Vector2(0.28, 0.32)},
 }
 # 頭にのせる物の、底の高さ（見本の m）。てっぺんの低い頭では、浮かないように、この底が頭に着くまで下げる
@@ -91,7 +96,7 @@ const ON_BODY := ["card", "bowtie", "corsage", "star", "whistle", "panel", "furo
 const CHEST := {
 	"M02": {"k": 1.25, "w": 0.30, "h": 1.0}, "04": {"k": 0.72, "w": 0.10, "h": 0.55}, "09": {"k": 1.1, "w": 0.25, "h": 0.95},
 	"03": {"k": 0.95, "w": 0.16, "h": 1.0}, "01": {"k": 1.25, "w": 0.27, "h": 1.0}, "02": {"k": 1.25, "w": 0.28, "h": 1.0},
-	"06": {"k": 1.35, "w": 0.28, "h": 1.15}, "02H": {"k": 0.95, "w": 0.18, "h": 1.0},
+	"06": {"k": 1.35, "w": 0.28, "h": 1.15}, "02H": {"k": 0.95, "w": 0.18, "h": 1.0}, "01H": {"k": 0.85, "w": 0.13, "h": 1.0},
 }
 # 小さくて見えにくい物は、大きめに
 const BIGGER := {"whistle": 1.7, "star": 1.35, "corsage": 1.2, "bowtie": 1.15}
@@ -349,6 +354,10 @@ static func _surface(mesh: ArrayMesh, pos: PackedVector3Array, nor: PackedVector
 
 func _take_off_own_hat(holder: Node3D, tag: String, hair: bool) -> void:
 	hair = hair and FIT[tag].has("hair")
+	if "skel" in holder and holder.skel != null:
+		var wrap: Node = load("res://scripts/star_wrap.gd").of(holder)          # ハリウッドの姿は、先にテープを巻く（後から巻くと、脱いだ帽子が戻る）
+		if wrap != null:
+			wrap.hair_away = hair
 	var cut: Array = FIT[tag]["hair" if hair else "cut"]
 	var id := tag + ("髪" if hair else "")
 	if cut.is_empty() or not _stripped.is_empty():
@@ -373,7 +382,15 @@ func _take_off_own_hat(holder: Node3D, tag: String, hair: bool) -> void:
 		a[Mesh.ARRAY_INDEX] = keep
 		var bald := ArrayMesh.new()
 		var eight: bool = (a[Mesh.ARRAY_WEIGHTS] as PackedFloat32Array).size() == (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() * 8
-		bald.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if eight else 0)
+		# ハリウッドの姿の「ふくらむ形」（star_wrap.gd）も、そのまま写す
+		var whole := mi.mesh as ArrayMesh
+		var swell: Array = []
+		if whole != null and whole.get_blend_shape_count() > 0:
+			bald.blend_shape_mode = whole.blend_shape_mode
+			for i in whole.get_blend_shape_count():
+				bald.add_blend_shape(whole.get_blend_shape_name(i))
+			swell = whole.surface_get_blend_shape_arrays(0)
+		bald.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, swell, {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if eight else 0)
 		bald.surface_set_material(0, mi.mesh.surface_get_material(0))
 		bald.custom_aabb = mi.mesh.get_aabb()
 		_bald[id] = [mi.mesh, bald]
@@ -625,6 +642,9 @@ func take_off() -> void:
 	for s: Array in _stripped:
 		if is_instance_valid(s[0]):
 			(s[0] as MeshInstance3D).mesh = s[1]
+			var wrap: Node = s[0].get_parent().get_node_or_null("StarWrap")
+			if wrap != null:
+				wrap.hair_away = false
 	_stripped.clear()
 	set_process(false)
 	if is_inside_tree():

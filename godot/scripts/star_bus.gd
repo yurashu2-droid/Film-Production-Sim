@@ -246,7 +246,7 @@ func actor_at(s: float, from: Vector3) -> Array:
 		return [Vector3(FOOT.x, 0.45 * (1.0 - q) + 1.0 * q * (1.0 - q), lerpf(0.45, FOOT.z, q)), "jump", 0.0]
 	if s < float(k["pose"]):
 		return [FOOT, "idle" if up else "crouch_idle", 0.0]
-	return [FOOT, "hat" if up else "idle", 0.0]
+	return [FOOT, "hat" if up else "idle", 0.0]                 # hat＝決めの動き（人ごと。star_casts.gd の SHOWN_OFF）
 
 
 # 中の人は、外から見えないか

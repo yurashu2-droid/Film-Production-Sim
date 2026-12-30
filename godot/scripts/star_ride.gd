@@ -58,7 +58,7 @@ func update(player: CharacterBody3D) -> void:
 	player.global_position = vehicle.to_global(now[0])
 	player.velocity = Vector3.ZERO
 	player.vis.rotation.y = lerp_angle(player.vis.rotation.y, vehicle.global_rotation.y + float(now[2]), 0.35)
-	player.vis.play(str(now[1]), 0.12)
+	player.vis.play(str(Stars.SHOWN_OFF.get(str(player.vis.tag), now[1])) if str(now[1]) == "hat" else str(now[1]), 0.12)
 	fit(player.vis, bus, (now[0] as Vector3).z)
 
 

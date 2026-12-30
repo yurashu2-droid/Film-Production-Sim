@@ -24,7 +24,7 @@ var failed := false
 
 
 func _initialize() -> void:
-	create_timer(100).timeout.connect(func(): quit(2))
+	create_timer(110).timeout.connect(func(): quit(2))
 	run.call_deferred()
 
 
@@ -46,6 +46,51 @@ func press(on: Array) -> void:
 			Input.action_press(k)
 		else:
 			Input.action_release(k)
+
+
+# ハリウッドの姿で、背より高い台によじ登る。腕の付け根（切り口）が、画面に入らないこと
+func climb() -> void:
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	var form := CollisionShape3D.new()
+	form.shape = BoxShape3D.new()
+	form.shape.size = Vector3(2, 2.3, 4)
+	wall.add_child(form)
+	game.add_child(wall)
+	wall.global_position = Vector3(64.4, 1.15, 16.6)
+	game.host_ev("stars", [{1: ["01", "02"]}])
+	for tag: String in ["01", "02"]:
+		game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find(tag))
+		for i in 6:
+			await physics_frame
+		me.set_first_person(true)
+		me.global_position = Vector3(62.0, 0.05, 16.6)
+		me.velocity = Vector3.ZERO
+		me.aim_yaw = -PI * 0.5
+		me.aim_pitch = -0.05
+		press([])
+		for i in 20:
+			await after.done
+		var bare := 0
+		var held := 0
+		var top := 0.0
+		var t := 0.0
+		while t < 2.2:
+			press((["move_forward"] if t < 0.55 or t > 1.4 else []) + (["jump"] if t > 0.1 and t < 0.25 else []))
+			await after.done
+			t += root.get_process_delta_time()
+			top = maxf(top, me.global_position.y)
+			var doing: String = game.hooks.feature("parkour").doing(1)
+			if not doing in ["hang", "climb"]:
+				continue
+			held += 1
+			for side: String in ["L", "R"]:
+				var at: Vector3 = me.cam.global_transform.affine_inverse() * (me.arms.drawn(side)[0] as Vector3)
+				if at.z < -0.05 and absf(at.y) < -at.z * tan(deg_to_rad(me.cam.fov) * 0.5):
+					bare += 1
+		press([])
+		check(held > 10 and top > 2.0 and bare == 0, "%s：よじ登る間、腕の付け根は画面に入らない（%d コマ中 %d）" % [me.vis.tag, held, bare])
+	wall.queue_free()
 
 
 func run() -> void:
@@ -103,5 +148,6 @@ func run() -> void:
 					last[side] = at
 		press([])
 		check(ran > 5.0 and high < HIGH and fast < FAST, "%s：走って跳んでも、手は画面の下で、ゆっくり動く（いちばん上 %.2f・速さ %.1f：%s）" % [me.vis.tag, high, fast, worst])
+	await climb()
 	print("FP_HANDS_TEST_FAIL" if failed else "FP_HANDS_TEST_OK")
 	quit(1 if failed else 0)

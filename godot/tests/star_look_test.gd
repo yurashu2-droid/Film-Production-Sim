@@ -65,10 +65,10 @@ func run() -> void:
 		a.setup(base)
 		b.setup(up)
 		var missing: Array = []
-		for clip: String in ["idle", "walk", "run", "jump", "crouch_idle", "crouch_walk", "carry_idle", "carry_walk", "onehand_idle", "onehand_walk", "run_start", "run_stop", "step_down", "hat"]:
+		for clip: String in ["idle", "walk", "run", "jump", "crouch_idle", "crouch_walk", "carry_idle", "carry_walk", "onehand_idle", "onehand_walk", "run_start", "run_stop", "step_down"]:
 			if a.has(clip) and not b.has(clip):
 				missing.append(clip)
-		check(missing.is_empty() and b.has("hat"), "%s can do everything %s does %s" % [up, base, missing])
+		check(missing.is_empty() and b.has(Stars.SHOWN_OFF[up]), "%s can do everything %s does, and shows off by the bus %s" % [up, base, missing])
 		var acts: Array = game.performance.ACTION_NAMES.keys().filter(func(clip: String) -> bool: return b.has(clip))
 		check(not acts.is_empty(), "%s has a performance of its own %s" % [up, acts])
 		var wear: GDScript = load("res://scripts/role_wear.gd")

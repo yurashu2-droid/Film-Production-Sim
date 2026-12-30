@@ -36,6 +36,7 @@ var skel: Skeleton3D                    # 本体の骨組み
 var pl: Node3D
 var rows := {}                          # "L"・"R" → {arm, bones, root, hand, idle, last, mode, from, blend}
 const HandProps := preload("res://scripts/hand_props_hide.gd")
+const BEHIND := -0.05                   # つかまる間の、肩の前後の位置（目から。m）
 const GRIP_OUT := 0.85                  # つかまる手の、左右の位置（画面の角を1として）
 var _fixed := Transform3D.IDENTITY      # 骨組み → 体（vis）。伸び縮みを除いた、もとの大きさ
 var _amount := 0.0
@@ -224,7 +225,8 @@ func _shape(row: Dictionary, side: String, mode: String) -> Dictionary:
 	var shift := Transform3D.IDENTITY
 	match mode:
 		"grip":
-			shift = home * _along_edge(pl, side, skel.global_transform * (last[row["hand"]] as Transform3D).origin) * skel.global_transform
+			shift = _along_edge(pl, side, skel.global_transform * (last[row["hand"]] as Transform3D).origin) * skel.global_transform
+			shift = home * _shoulder_back(pl, shift * (last[row["root"]] as Transform3D).origin, shift * (last[row["hand"]] as Transform3D).origin) * shift
 		"act":
 			shift = home * Arms._shift_act(pl, side, row, float(LOW.get(str(vis.tag), 0.0))) * skel.global_transform
 		"move":
@@ -266,6 +268,19 @@ func _along_edge(player: Node3D, side: String, hand: Vector3) -> Transform3D:
 	var way := 1.0 if side == "L" else -1.0
 	var want: float = Arms._corner(player, clampf(from.z, 0.35, 0.9)) * GRIP_OUT
 	return Transform3D(Basis.IDENTITY, frame * Vector3(way * maxf(0.0, want - from.x * way), 0.0, 0.0))
+
+
+# よじ登る途中は、体が前へ倒れて、肩が目より前に出る。そのままだと、腕の付け根の切り口が画面に入る（2026-12-30）。
+# 手は縁に付けたまま、手首のまわりに回して、肩を目の後ろ・下に留める
+func _shoulder_back(player: Node3D, root: Vector3, hand: Vector3) -> Transform3D:
+	var frame := Basis(Vector3.UP, Arms._view_yaw(player) + PI)
+	var eye: Vector3 = (player.cam as Camera3D).global_position
+	var at: Vector3 = frame.inverse() * (root - eye)
+	var kept: Vector3 = eye + frame * Vector3(at.x, minf(at.y, -Arms.DROP), minf(at.z, BEHIND))
+	if kept.distance_to(root) < 0.001 or kept.distance_to(hand) < 0.05 or root.distance_to(hand) < 0.05:
+		return Transform3D.IDENTITY
+	var turn := Basis(Quaternion((root - hand).normalized(), (kept - hand).normalized()))
+	return Transform3D(turn, hand) * Transform3D(Basis.IDENTITY, -hand)
 
 
 # 立ち姿の体（足元が原点、+Z が正面）→ 世界。stir＝手ぶらの時（腕を起こして、揺れも付ける）。肩を目の少し下に置き、腕を前へ起こして、手が画面の下に少し見えるようにする

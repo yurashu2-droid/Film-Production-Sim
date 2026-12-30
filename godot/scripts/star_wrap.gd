@@ -1,5 +1,5 @@
 extends SkeletonModifier3D
-## ハリウッドの姿は、小さいカエルを養生テープで無理やり引きしめて作ってある。その「テープと、はみ出す体」。
+## ハリウッドの姿は、小さい体を養生テープで無理やり引きしめて作ってある。その「テープと、はみ出す体」。
 ##   段（level）：0＝きっちり巻いてある（テープの間が、むにっとはみ出す）→ 1 左腕 → 2 右腕と右脚 → 3 腹 → 4 顔と左脚（ふるえる。残りは背中の×だけ）
 ##   段が進むと、その所のテープがはじけて、端がひらひらし、体が「ぼよん」とふくらむ（ばね。いったん縮んでから、行きすぎて戻る）
 ## 体の絵は tools/build_star_tape.gd が作った、ふくらむ形の入った物に差し替える。頭と手は、骨の大きさで。動きのデータには触らない
@@ -10,11 +10,17 @@ const LEVEL_BANDS := [[], [0, 1], [2, 3], [4, 5], [6, 7]]
 const BONES := {"head": "HEAD", "hand_l": "HAND.L", "hand_r": "HAND.R"}
 const GROW := {"head": 0.34, "hand_l": 0.42, "hand_r": 0.42}      # 骨で大きくする所が、どれだけ大きくなるか
 const LAST := 4
+const HEAD_BAND := 7
 const SPRING := 210.0
 const DAMP := 9.0                    # 弱め：3回くらい、ぼよぼよする
 const SNAP := 0.10                   # テープがはじける秒
 
 var level := 0
+var hair_away := false:                # 髪をしまう衣装の間は、髪の上から留めた頭の帯も隠す（role_wear.gd）
+	set(on):
+		hair_away = on
+		_shown[HEAD_BAND] = 0.0 if on else 1.0
+		_show()
 var vis: Node3D
 var _body: MeshInstance3D
 var _tape: MeshInstance3D
@@ -100,7 +106,32 @@ func _build(body: Node3D) -> void:
 		_pins.append([pin, vis.skel.get_bone_global_rest(vis.skel.find_bone(e["bone"])).affine_inverse()])
 	_was = vis.global_position
 	_ham = _ham_goal()
+	_sway()
 	_show()
+
+
+# 長い髪（HAIR.1〜3）は、頭の動きに遅れてついて来て、行きすぎて戻る。髪の骨が無いキャラには何もしない
+func _sway() -> void:
+	if vis.skel.find_bone("HAIR.1") < 0:
+		return
+	var spring := SpringBoneSimulator3D.new()
+	spring.name = "HairSway"
+	vis.skel.add_child(spring)
+	spring.setting_count = 1
+	spring.set_root_bone_name(0, "HAIR.1")
+	spring.set_end_bone_name(0, "HAIR.3")
+	spring.set_extend_end_bone(0, true)
+	spring.set_end_bone_length(0, 0.2)
+	spring.set_stiffness(0, 10.0)
+	spring.set_drag(0, 0.20)
+	spring.set_gravity(0, 1.5)
+	spring.set_radius(0, 0.11)
+	var back := SpringBoneCollisionCapsule3D.new()      # 背中へめり込まない
+	spring.add_child(back)
+	back.bone_name = "CHEST"
+	back.radius = 0.13
+	back.height = 0.62
+	back.position_offset = Vector3(0, 0.16, 0)
 
 
 # 段を変える。now＝動きを見せずに、その形にする（途中から見た人・見返しの始まり）
@@ -234,14 +265,17 @@ func _show() -> void:
 	for n: int in _snap:
 		if float(_snap[n]) >= SNAP:
 			_shown[n] = float(_ends[n]["cut"])
+	if hair_away:
+		_shown[HEAD_BAND] = 0.0
 	_paint.set_shader_parameter("shown", _shown)
 	var breath := sin(_t * 2.1) * 0.05 + (sin(_t * 47.0) * 0.05 if level >= LAST else 0.0)
 	for name_of: String in _shape:
 		var part := name_of.substr(name_of.find("_") + 1)
 		var x: float = _x[part]
 		var amount: float = maxf(x, -0.3) if name_of.begins_with("full") else (_ham + breath) * clampf(1.0 - x, 0.0, 1.35)
-		_body.set_blend_shape_value(_shape[name_of], amount)
-		_tape.set_blend_shape_value(_shape[name_of], amount)
+		for m: MeshInstance3D in [_body, _tape]:
+			if _shape[name_of] < m.get_blend_shape_count():
+				m.set_blend_shape_value(_shape[name_of], amount)
 	_tape.layers = _body.layers
 	_tape.visible = _body.visible
 	for n: int in _strips:

@@ -9,6 +9,7 @@ const LIFT := 0.014                 # 体から浮かせる厚み
 const PINCH := 0.075                # 食い込みの幅
 
 # キャラごとの表。part＝ふくらむ所。axis＝その真ん中の線、bumps＝[線の上の位置, 幅, ふくらむ量]
+#   within＝線からこの距離より外は、ふくらませず、帯も巻かない（スカートの中の脚。布まで一緒にふくらまないように）
 const CASTS := {
 	"02H": {
 		"parts": {
@@ -32,6 +33,29 @@ const CASTS := {
 			{"back": [Vector2(0.32, 2.65), Vector2(-0.25, 2.22)]},
 		],
 		"head": {"bones": ["HEAD", "FACE", "JAW", "EYE.L", "EYE.R", "LID.L", "LID.R"], "at": Vector3(0, 0, 0.03), "axis": Vector3.UP},
+	},
+	# ドレスの人：ふくらむのは腹（元の姿と同じ、丸い胴）。帯は胸の下と腰、腕は長い手袋の上、脚はスカートから出ているすね。頭は、こめかみを後ろへ引っぱって留める
+	"01H": {
+		"parts": {
+			"belly": {"bones": ["BODY", "CHEST", "THIGH.L", "THIGH.R"], "at": Vector3(0, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.80, 0.30, 0.36]], "front": 0.25},
+			"arm_l": {"bones": ["UPPER_ARM.L", "FOREARM.L", "HAND.L"], "at": Vector3(0, 2.455, 0.0), "axis": Vector3.RIGHT, "bumps": [[0.62, 0.15, 0.13], [1.00, 0.14, 0.12]], "front": 0.0},
+			"arm_r": {"bones": ["UPPER_ARM.R", "FOREARM.R", "HAND.R"], "at": Vector3(0, 2.455, 0.0), "axis": Vector3.LEFT, "bumps": [[0.62, 0.15, 0.13], [1.00, 0.14, 0.12]], "front": 0.0},
+			"leg_l": {"bones": ["THIGH.L", "SHIN.L"], "at": Vector3(0.112, 0, 0.0), "axis": Vector3.UP, "bumps": [[0.55, 0.19, 0.10]], "front": 0.0, "within": 0.15},
+			"leg_r": {"bones": ["THIGH.R", "SHIN.R"], "at": Vector3(-0.112, 0, 0.0), "axis": Vector3.UP, "bumps": [[0.55, 0.19, 0.10]], "front": 0.0, "within": 0.15},
+		},
+		"bands": [
+			{"ring": ["arm_l", 0.62, 0.10, 20.0, 385.0]},
+			{"ring": ["arm_l", 1.00, -0.07, -40.0, 385.0]},
+			{"ring": ["arm_r", 0.66, -0.12, 30.0, 385.0]},
+			{"ring": ["leg_r", 0.60, 0.10, -30.0, 385.0]},
+			{"ring": ["belly", 2.06, 0.06, 40.0, 390.0]},
+			{"ring": ["belly", 1.79, -0.04, -35.0, 390.0]},
+			{"ring": ["leg_l", 0.44, 0.08, 25.0, 385.0]},
+			{"ring": ["head", 2.995, 0.03, 50.0, 260.0]},
+			{"back": [Vector2(-0.15, 2.20), Vector2(0.15, 1.62)]},
+			{"back": [Vector2(0.15, 2.17), Vector2(-0.15, 1.66)]},
+		],
+		"head": {"bones": ["HEAD", "FACE", "JAW", "EYE.L", "EYE.R", "LID.L", "LID.R", "HAIR.1"], "at": Vector3(0, 0, -0.03), "axis": Vector3.UP},
 	},
 }
 const STEPS := 44                   # 帯の長さ方向の分け方
@@ -154,6 +178,8 @@ func _swell(p: Vector3, name: String, kind: String) -> Vector3:
 		size += float(b[2]) * exp(-pow((s - float(b[0])) / float(b[1]), 2.0))
 	size *= 1.0 + float(part["front"]) * out.z                       # 腹は前へ多く出る
 	size *= smoothstep(0.0, 0.10, r)
+	if part.has("within"):
+		size *= 1.0 - smoothstep(float(part["within"]) * 0.75, float(part["within"]), r)
 	if kind == "ham":
 		var cut := _pinch(p, name)
 		return out * (size * 0.52 * (1.0 - cut) - 0.042 * cut * smoothstep(0.05, 0.12, r))
@@ -257,13 +283,19 @@ func _tape(tag: String, kinds: Array, moved: Array) -> void:
 
 
 # その所の骨が付いた三角だけの、当たり
-func _surface(bones: Array) -> Array:
+func _surface(part: Dictionary) -> Array:
+	var bones: Array = part["bones"]
+	var axis: Vector3 = part["axis"]
+	var within: float = part.get("within", INF)
 	var faces := PackedVector3Array()
 	var from := PackedInt32Array()
 	for t in _index.size() / 3:
 		var w := 0.0
 		for q in 3:
 			w += _weight(_index[t * 3 + q], bones)
+			var rel: Vector3 = _vert[_index[t * 3 + q]] - (part["at"] as Vector3)
+			if (rel - axis * rel.dot(axis)).length() > within:
+				w = -9.0
 		if w < 1.4:
 			continue
 		for q in 3:
@@ -288,7 +320,7 @@ func _ring(ring: Array) -> Array:
 	var fore := side.cross(axis).normalized()
 	if fore.z < 0.0:
 		fore = -fore
-	var found := _surface(part["bones"])
+	var found := _surface(part)
 	var tm: TriangleMesh = found[0]
 	var grid: Array = []
 	var far: Array = []
@@ -325,7 +357,7 @@ func _ring(ring: Array) -> Array:
 
 
 func _patch(line: Array) -> Array:
-	var found := _surface(_spec["parts"]["belly"]["bones"])
+	var found := _surface(_spec["parts"]["belly"])
 	var tm: TriangleMesh = found[0]
 	var a: Vector2 = line[0]
 	var b: Vector2 = line[1]
