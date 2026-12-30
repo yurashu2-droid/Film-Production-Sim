@@ -304,9 +304,10 @@ func _show() -> void:
 		(row[0] as Node3D).transform = (row[1] as Transform3D) * Transform3D(Basis.IDENTITY, row[2]) * tilt * Transform3D(Basis.IDENTITY, -(row[2] as Vector3))
 	_tape.layers = _body.layers
 	_tape.visible = _body.visible
+	var inside := vis.has_meta("nini")          # 2人用の着ぐるみの中：体のテープの端は、布の外へ出さない（頭だけ見える）
 	for n: int in _strips:
 		_strips[n].layers = _body.layers
-		_strips[n].visible = vis.is_visible_in_tree() and not (hair_away and n == HEAD_BAND)
+		_strips[n].visible = vis.is_visible_in_tree() and not (hair_away if n == HEAD_BAND else inside)
 
 
 func _process_modification_with_delta(_delta: float) -> void:
