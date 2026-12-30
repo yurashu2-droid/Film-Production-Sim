@@ -8,12 +8,19 @@ extends Node
 ##   ・食べる：後ろの人がどんぶりを口もとへ持って来たら、前の人が F。勢いよく来ると、顔に当たる
 ## だれがどこに入っているかは、ホストが決めて全員に送る（"nini"。本番中は記録に残り、見返しでも着ている）。
 ## 後ろの人の場所は、どの画面でも、前の人の見えている体から決める（scripts/nini_ride.gd）。見た目は scripts/nini_look.gd
+##
+## 着ぐるみは2種類（kind_of()）。どてら（"nini"）のほかに、恐竜（"kyoryu"）：
+##   ・前の人：前足と口。左クリックでつかんだ物は、口でくわえる。手ぶらの F で「がおー」
+##   ・後ろの人：後ろ足としっぽ。左クリックでしっぽを振る。見えるのは、足もとと、おしりのチャックのすき間だけ
+##   ・2人とも自分の足で歩く。間は、伸び縮みする布でつながっている（scripts/kyoryu.gd。見た目は scripts/kyo_look.gd）
 const Prop := preload("res://scripts/prop.gd")
 const Ride := preload("res://scripts/nini_ride.gd")
 const Look := preload("res://scripts/nini_look.gd")
 const Ramen := preload("res://scripts/ramen_bowl.gd")
+const Kyoryu := preload("res://scripts/kyoryu.gd")
+const KyoLook := preload("res://scripts/kyo_look.gd")
 
-const HOME := [[Vector3(68.65, 0.05, 19.65), 0.2]]
+const HOME := [["nini", Vector3(68.65, 0.05, 19.65), 0.2], ["kyoryu", Vector3(67.0, 0.05, 20.3), 0.5]]
 const LOOK_REACH := 3.4
 const DOWN_PITCH := -1.0             # これより下を見ていたら、自分のどてらを見ている
 const MOUTH_REACH := 0.46            # 丼のふちが、口からこれより近ければ食べられる（m）
@@ -23,8 +30,9 @@ const STUCK_SEC := 5.0               # 顔に麺が乗っている秒
 const AIM_STEP := 0.1                # 後ろの人の向きを、記録に残す間かく（秒）
 
 var game: Node
-var parts: Array = []                # どてら（物）
-var pairs: Dictionary = {}           # 着ているどてら：物のID → [前の人, 後ろの人]（正＝参加者の番号 / 負＝−(役の番号+1) / 0＝いない）
+var parts: Array = []                # 着ぐるみ（物）。[どてら, 恐竜]
+var dino: RefCounted                 # 恐竜の、動きの決まり（kyoryu.gd）
+var pairs: Dictionary = {}           # 着ている着ぐるみ：物のID → [前の人, 後ろの人]（正＝参加者の番号 / 負＝−(役の番号+1) / 0＝いない）
 var _before_take := {}
 var _live := {}
 var _playback := false
@@ -38,27 +46,31 @@ var _face_wait := 0.0
 var _last_prop: Dictionary = {}      # 物のID → 前のコマの場所
 var _stuck: Array = []               # 顔に乗っている麺 [[節, 残り秒], ...]
 var _fp_before := false              # 入る前に、一人称だったか
-var _inside := false                 # 自分が後ろに入っているか
+var _inside := false                 # 自分が後ろに入っているか（どてら）
+var _stooping := false               # 　　　　　　　　　　　　（恐竜）
 
 
 func setup() -> void:
 	process_priority = 20                 # 体・腕・カメラが決まってから、どてらを重ねる
+	process_physics_priority = 12         # 人が歩いたあとで、2人の間の布を引っぱる
+	dino = Kyoryu.new(self)
 	for row: Array in HOME:
-		parts.append(_spawn(row[0], float(row[1])))
+		parts.append(_spawn(row[0], row[1], float(row[2])))
 	if Net.is_host() and game.production != null:
 		for p: RigidBody3D in parts:
 			game.production._home_layout[p.pid] = p.get_state()
 
 
-func _spawn(pos: Vector3, yaw: float) -> RigidBody3D:
+func _spawn(kind: String, pos: Vector3, yaw: float) -> RigidBody3D:
 	var p: RigidBody3D = Prop.new()
-	p.kind = "nini"
-	p.label = "特大どてら（2人用）"
-	p.mass = 2.0
-	var root := Look.folded()
+	p.kind = kind
+	p.label = "特大どてら（2人用）" if kind == "nini" else "恐竜の着ぐるみ（2人用）"
+	p.mass = 2.0 if kind == "nini" else 5.0
+	var root: Node3D = Look.folded() if kind == "nini" else KyoLook.folded()
 	p.visual = root
 	p.add_child(root)
-	var box: AABB = game.stage.merged_aabb(root)
+	# 恐竜は骨で丸めてあるので、メッシュの箱（立った形）は使えない
+	var box: AABB = game.stage.merged_aabb(root) if kind == "nini" else KyoLook.FOLD
 	p.center = box.get_center()
 	p.half = box.size * 0.5
 	p.hold_min = maxf(1.1, p.half.z + 0.95)
@@ -99,6 +111,16 @@ func is_back(who: int) -> bool:
 	return who != 0 and pid != 0 and int(pairs[pid][1]) == who
 
 
+# 着ぐるみの種類（"nini"＝どてら / "kyoryu"＝恐竜。着ていなければ ""）
+func kind_of(pid: int) -> String:
+	var p: RigidBody3D = game.props.get(pid)
+	return str(p.kind) if p != null else ""
+
+
+func in_dino(who: int) -> bool:
+	return kind_of(suit_of(who)) == "kyoryu"
+
+
 func partner(who: int) -> int:
 	var pid := suit_of(who)
 	if pid == 0:
@@ -127,10 +149,16 @@ func action(me: Node, click: bool) -> Dictionary:
 	var mine := int(me.peer_id)
 	var held: Node = game.props.get(me.held) if int(me.held) != 0 else null
 	if is_back(mine):
-		return {} if click else {"do": "leave"}
+		if click:
+			return {"do": "tail"} if in_dino(mine) else {}
+		return {"do": "leave"}
 	if is_front(mine):
 		if click:
-			return {"do": "strip", "pid": suit_of(mine)} if float(me.aim_pitch) <= DOWN_PITCH else {"do": "none"}
+			if float(me.aim_pitch) <= DOWN_PITCH and held == null:
+				return {"do": "strip", "pid": suit_of(mine)}
+			return {} if in_dino(mine) else {"do": "none"}          # 恐竜は、口で物をつかめる
+		if in_dino(mine):
+			return {"do": "roar"} if held == null else {}
 		return {"do": "eat"} if _bowl_near(mine) else {}
 	if click:
 		if held != null:
@@ -138,7 +166,7 @@ func action(me: Node, click: bool) -> Dictionary:
 		var worn := _looked(me)
 		return {"do": "strip", "pid": suit_of(worn), "other": true} if worn != 0 and is_front(worn) and int(pairs[suit_of(worn)][1]) == 0 else {}
 	if held != null:
-		if str(held.kind) != "nini":
+		if held not in parts:
 			return {}
 		var to := _looked(me)
 		return {"do": "wear", "pid": int(held.pid), "who": to if to != 0 else mine, "other": to != 0}
@@ -159,6 +187,8 @@ func hook_f(me: Node) -> bool:
 			h_leave.rpc_id(1)
 		"eat":
 			h_eat.rpc_id(1)
+		"roar":
+			h_roar.rpc_id(1)
 		_:
 			return false
 	return true
@@ -169,6 +199,8 @@ func hook_click(me: Node) -> bool:
 	match str(act.get("do", "")):
 		"strip":
 			h_strip.rpc_id(1, int(act["pid"]))
+		"tail":
+			h_tail.rpc_id(1)
 		"none":
 			pass
 		_:
@@ -177,13 +209,15 @@ func hook_click(me: Node) -> bool:
 
 
 func hook_right_click(me: Node) -> bool:
-	return me != null and is_front(int(me.peer_id))
+	return me != null and is_front(int(me.peer_id)) and not in_dino(int(me.peer_id))
 
 
 func hook_hud(me: Node, label: String, _keys: String) -> Dictionary:
 	if game.replaying:
 		return {}
 	var mine := int(me.peer_id)
+	if is_back(mine) and in_dino(mine):
+		return {"label": "", "keys_all": "左クリック しっぽを振る ／ F 恐竜から出る"}
 	if is_back(mine):
 		var held := int(me.held) != 0
 		var out := {"keys_all": ("左クリック 置く" if held else "左クリック つかむ") + " ／ F どてらから出る"}
@@ -191,26 +225,32 @@ func hook_hud(me: Node, label: String, _keys: String) -> Dictionary:
 			out["label"] = "なにか"                 # 布の中からは、何なのか見えない
 		return out
 	var act := action(me, false)
+	var big := kind_of(int(act.get("pid", 0))) == "kyoryu"
+	var named := "恐竜" if big else "どてら"
 	match str(act.get("do", "")):
 		"wear":
 			var put: String = "\n" + str(game.hold_hint())
 			if bool(act["other"]):
-				return {"label": "人", "keys_all": "F どてらを着せる" + put}
-			return {"keys_all": "F どてらを着る" + put}
+				return {"label": "人", "keys_all": "F %sを着せる" % named + put}
+			return {"keys_all": "F %sを着る" % named + put}
 		"enter":
-			return {"label": "どてら", "keys_all": "F 後ろに入る（両手の係）\n左クリック 脱がせる"}
+			return {"label": named, "keys_all": "F 後ろに入る（%s）\n左クリック 脱がせる" % ("後ろ足としっぽの係" if big else "両手の係")}
 		"eat":
 			return {"keys_all": "F 食べる"}
-	if is_front(mine):
+		"roar":
+			return {"keys_all": "F がおー\n真下を見て左クリック　恐竜を脱ぐ" if label == "" else "F がおー ／ 左クリック くわえる"}
+	if is_front(mine) and not in_dino(mine):
 		return {"keys_all": "真下を見て左クリック　どてらを脱ぐ"}
 	return {}
 
 
 # 前の人は、手が布の中（ホスト。h_grab の途中で呼ばれるので、頼んだ人が分かる）
 func hook_grab_block(_p: Node) -> String:
-	if not pairs.is_empty() and Net.is_host() and is_front(Net.sender()):
-		return "手は、どてらの中で使えない"
-	return ""
+	if pairs.is_empty() or not Net.is_host():
+		return ""
+	if in_dino(Net.sender()):
+		return "手は、着ぐるみの中で使えない" if is_back(Net.sender()) else ""
+	return "手は、どてらの中で使えない" if is_front(Net.sender()) else ""
 
 
 # ---- ホスト：決める ----
@@ -230,7 +270,7 @@ func h_wear(pid: int, who: int) -> void:
 	var p: RigidBody3D = game.props.get(pid)
 	var body := body_of(who)
 	var me: Node3D = game.players.get(from)
-	if not _host_ok() or p == null or str(p.kind) != "nini" or int(p.holder) != from or pairs.has(pid) or body == null or me == null or suit_of(who) != 0:
+	if not _host_ok() or p == null or p not in parts or int(p.holder) != from or pairs.has(pid) or body == null or me == null or suit_of(who) != 0:
 		return
 	if who != from and me.global_position.distance_to(body.global_position) > LOOK_REACH + 1.5:
 		return
@@ -242,6 +282,9 @@ func h_wear(pid: int, who: int) -> void:
 			game.host_release(had)
 	game.host_release(p)
 	host_wear(p, who)
+	if str(p.kind) == "kyoryu":
+		_say(from, "だれかがもう1人、後ろに入ると、後ろ足としっぽが動く")
+		return
 	_say(from, "だれかがもう1人、後ろに入ると、手が使える" if who == from else "もう1人が後ろに入ると、手が使える（その人を見て F）")
 
 
@@ -261,6 +304,10 @@ func h_enter(pid: int) -> void:
 	if body == null or _flat(body) or me.vehicle_riding() or me.global_position.distance_to(body.global_position) > LOOK_REACH + 1.5:
 		return
 	host_enter(pid, from)
+	if kind_of(pid) == "kyoryu":
+		_say(from, "あなたは後ろ足としっぽ。前の人の足に合わせて歩こう")
+		_say(int(pairs[pid][0]), "あなたは前足と口。「せーの」で一緒に歩こう")
+		return
 	_say(from, "あなたは両手。前の人の声をたよりに動かそう")
 	_say(int(pairs[pid][0]), "あなたは顔と足。手は、後ろの人に声で頼もう")
 
@@ -284,6 +331,20 @@ func host_leave(pid: int) -> void:
 		game.host_release(had)
 	pairs[pid] = [int(pairs[pid][0]), 0]
 	_changed("leave", int(pairs[pid][0]))
+
+
+@rpc("any_peer", "call_local", "reliable")
+func h_tail() -> void:
+	var from := Net.sender()
+	if _host_ok() and is_back(from) and in_dino(from) and not _flat(game.players[from]):
+		dino.host_swing(suit_of(from))
+
+
+@rpc("any_peer", "call_local", "reliable")
+func h_roar() -> void:
+	var from := Net.sender()
+	if _host_ok() and is_front(from) and in_dino(from):
+		dino.host_roar(suit_of(from))
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -376,6 +437,8 @@ func host_eat(who: int) -> void:
 func _watch_face(delta: float) -> void:
 	_face_wait = maxf(_face_wait - delta, 0.0)
 	for pid: int in pairs:
+		if kind_of(pid) != "nini":
+			continue
 		var back := int(pairs[pid][1])
 		var body := body_of(int(pairs[pid][0]))
 		var pl: Node3D = game.players.get(back)
@@ -422,7 +485,24 @@ func _show_do(what: String, who: int, wet: bool) -> void:
 		"wear", "enter", "leave", "strip":
 			if look != null:
 				look.bump(2.6 if what in ["wear", "enter"] else 1.6)
-	if what in ["eat", "face"] and body.get("_face_t") != null:
+		"tail":
+			Sfx.play("whoosh", vis.global_position + Vector3(0, 0.7, 0))
+			if look != null:
+				look.swing(1.0 if wet else -1.0)
+		"roar":
+			Sfx.play("roar", vis.global_position + Vector3(0, 2.0, 0))
+			vis.set_face("shock")
+			if look != null:
+				look.roar()
+			dino.scare(who)
+		"snap":
+			vis.set_face("shock")
+			if look != null:
+				look.bump(3.4)
+				look.startle()
+			if not game.replaying and pairs.has(suit_of(who)):
+				dino.snap(suit_of(who))
+	if what in ["eat", "face", "roar", "snap"] and body.get("_face_t") != null:
 		body._face_t = 2.2
 
 
@@ -540,13 +620,15 @@ func _physics_process(delta: float) -> void:
 		var front := body_of(int(pairs[pid][0]))
 		if front == null or (int(pairs[pid][0]) > 0 and front.vehicle_riding()):
 			host_strip(pid)
-		elif int(pairs[pid][1]) != 0 and (not game.players.has(int(pairs[pid][1])) or _flat(front)):
+		elif int(pairs[pid][1]) != 0 and (not game.players.has(int(pairs[pid][1])) or _flat(front) or (kind_of(pid) == "kyoryu" and (_flat(game.players[int(pairs[pid][1])]) or game.players[int(pairs[pid][1])].vehicle_riding()))):
 			host_leave(pid)              # 前の人が倒れたら、後ろの人は転がり出る
 	_ride()
+	dino.tick(delta)
+	_stoop(delta)
 	_excuse_props()
 	var me: Node = game.local_player()
-	if me != null and is_front(int(me.peer_id)):
-		me.target = null                 # 手が無いので、何も狙えない
+	if me != null and suit_of(int(me.peer_id)) != 0 and is_front(int(me.peer_id)) != in_dino(int(me.peer_id)):
+		me.target = null                 # 手が無いので、何も狙えない（どてらの前の人・恐竜の後ろの人）
 	if not Net.is_host() or _playback or game.replaying:
 		return
 	_watch_face(delta)
@@ -554,9 +636,30 @@ func _physics_process(delta: float) -> void:
 	if game.state == game.S.TAKE and _aim_t <= 0.0:
 		_aim_t = AIM_STEP
 		for pid: int in pairs:
-			var pl: Node3D = game.players.get(int(pairs[pid][1]))
-			if pl != null:
-				game._rec_events.append([float(game.take_t), "nini_arm", [int(pairs[pid][1]), float(pl.aim_pitch), float(pl.aim_yaw), int(pl.held)]])
+			for who: int in (pairs[pid] if kind_of(pid) == "kyoryu" else [pairs[pid][1]]):          # 恐竜は、首の向きも残す
+				var pl: Node3D = game.players.get(who)
+				if pl != null:
+					game._rec_events.append([float(game.take_t), "nini_arm", [who, float(pl.aim_pitch), float(pl.aim_yaw), int(pl.held)]])
+
+
+# 恐竜の後ろの人の、自分の画面：かがんで、布の中から見る（いつも一人称）
+func _stoop(delta: float) -> void:
+	var me: CharacterBody3D = game.local_player()
+	if me == null or me.head == null or me.arm == null:
+		return
+	var inside: bool = is_back(int(me.peer_id)) and in_dino(int(me.peer_id)) and not game.replaying
+	if inside and not _stooping:
+		_fp_before = me.first_person
+	elif not inside and _stooping:
+		me.set_first_person(_fp_before)
+	_stooping = inside
+	if not inside:
+		return
+	if not me.first_person:
+		me.set_first_person(true)
+	var look: Node3D = _looks.get(suit_of(int(me.peer_id)))
+	var at: Vector3 = look.eye(float(me.aim_yaw), Kyoryu.EYE, delta) if look != null else Vector3(0, Kyoryu.EYE, 0)
+	me.arm.position = me.head.basis.inverse() * (at - Vector3(0, float(me.HEAD_Y), 0))
 
 
 # 後ろの人を、席に付ける・降ろす（全員の画面）
@@ -565,7 +668,7 @@ func _ride() -> void:
 		var pl: CharacterBody3D = game.players[id]
 		var seat: Variant = pl._vehicle_ride
 		var on: bool = seat is Ride and seat.vehicle != null
-		var front: Node3D = body_of(partner(id)) if is_back(id) and not game.replaying else null
+		var front: Node3D = body_of(partner(id)) if is_back(id) and not in_dino(id) and not game.replaying else null
 		if front != null and not (on and seat.vehicle == front):
 			if on:
 				seat.finish(pl)
@@ -610,6 +713,8 @@ func _free_spot(pl: CharacterBody3D, front: Node3D) -> Vector3:
 func _excuse_props() -> void:
 	var want := {}
 	for pid: int in pairs:
+		if kind_of(pid) != "nini":
+			continue
 		var back: Node = game.players.get(int(pairs[pid][1]))
 		var front := body_of(int(pairs[pid][0]))
 		if back != null and front is CollisionObject3D and int(back.held) != 0 and game.props.has(back.held):
@@ -642,11 +747,11 @@ func _changed(what: String = "", who: int = 0) -> void:
 
 
 func hook_events() -> Array:
-	return ["nini", "nini_arm", "nini_do"]
+	return ["nini", "nini_arm", "nini_do", "kyo_hit"]
 
 
 func hook_rec_events() -> Array:
-	return ["nini", "nini_do"]
+	return ["nini", "nini_do", "kyo_hit"]
 
 
 func hook_event(n: String, a: Array) -> void:
@@ -656,6 +761,11 @@ func hook_event(n: String, a: Array) -> void:
 				_apply(a[0])
 		"nini_arm":
 			_aims[int(a[0])] = [float(a[1]), float(a[2]), int(a[3])]
+		"kyo_hit":
+			dino.hit_seen(a[1])
+			var suit: Node3D = _looks.get(suit_of(int(a[0])))
+			if suit != null:
+				suit.bump(1.2)
 		"nini_do":
 			_show_do(str(a[0]), int(a[1]), bool(a[2]))
 
@@ -727,8 +837,8 @@ func _sync_looks() -> void:
 			_looks.erase(pid)
 	for pid: int in pairs:
 		if not _looks.has(pid):
-			var look := Look.new()
-			look.name = "Dotera%d" % pid
+			var look: Node3D = Look.new() if kind_of(pid) == "nini" else KyoLook.new()
+			look.name = "Suit%d" % pid
 			game.add_child(look)
 			_looks[pid] = look
 
@@ -740,7 +850,8 @@ func _sync_bodies() -> void:
 		for k in 2:
 			var body := shown(int(pairs[pid][k])) if int(pairs[pid][k]) != 0 else null
 			if body != null and is_instance_valid(body.vis) and not (body.vis as Node).is_queued_for_deletion():
-				want[body.vis] = "front" if k == 0 else "back"
+				# 恐竜の後ろの人の画面では、目の前に前の人のおしりがある（切り口を見せない）
+				want[body.vis] = "back" if k == 1 else ("seen" if kind_of(pid) == "kyoryu" and _from_within(pid) else "front")
 	for vis: Variant in _dressed.keys():
 		if not is_instance_valid(vis):
 			_dressed.erase(vis)
@@ -755,6 +866,12 @@ func _sync_bodies() -> void:
 			_dressed[vis] = want[vis]
 
 
+# この画面の人が、後ろに入って見ている
+func _from_within(pid: int) -> bool:
+	var me: Node = game.local_player()
+	return me != null and me.is_local and int(me.peer_id) == int(pairs[pid][1]) and not game.replaying
+
+
 func _process(delta: float) -> void:
 	if game == null or (pairs.is_empty() and _dressed.is_empty() and _stuck.is_empty()):
 		return
@@ -767,9 +884,22 @@ func _process(delta: float) -> void:
 		var back := shown(int(pairs[pid][1])) if int(pairs[pid][1]) != 0 else null
 		if look == null or front == null:
 			continue
-		look.follow(front.vis, back.vis if back != null else null, _arm_of(int(pairs[pid][1]), back, delta), delta)
-		var mine: bool = me != null and me.is_local and int(me.peer_id) == int(pairs[pid][1]) and not game.replaying
+		if kind_of(pid) == "nini":
+			look.follow(front.vis, back.vis if back != null else null, _arm_of(int(pairs[pid][1]), back, delta), delta)
+		else:
+			var head := _arm_of(int(pairs[pid][0]), front, delta) if int(pairs[pid][0]) > 0 else {}
+			var arm := {"roof": _roof(front)}
+			if not head.is_empty():
+				arm["front_aim"] = head["aim"]
+				arm["front_prop"] = head["prop"]
+			if back != null:
+				arm["back_aim"] = _arm_of(int(pairs[pid][1]), back, delta)["aim"]
+			look.follow(front.vis, back.vis if back != null else null, arm, delta)
+		var mine := _from_within(pid)
 		look.inside(me.cam if mine else null, Vector2(front.global_position.x, front.global_position.z).length() * 3.2)
+		if kind_of(pid) == "kyoryu":
+			look.see_through(mine)           # 自分の画面だけ、布の内側を抜く（しっぽと、前の人の足は見える）
+			continue
 		look.body.layers = me.SELF_LAYER if mine else 1
 		_veil(front.vis, me.SELF_LAYER if mine else 1)
 	_no_psychic()
@@ -796,9 +926,17 @@ func _no_psychic() -> void:
 	if psychic == null:
 		return
 	for pid: int in pairs:
-		var row: Array = psychic._links.get(int(pairs[pid][1]), [])
+		var row: Array = psychic._links.get(int(pairs[pid][0 if kind_of(pid) == "kyoryu" else 1]), [])
 		if row.size() > 1 and is_instance_valid(row[1]):
 			(row[1] as Node3D).visible = false
+
+
+# 恐竜の頭が、天井に刺さらないように：前の人の上の、天井の高さ
+func _roof(front: Node3D) -> float:
+	var from := front.global_position + Vector3(0, 1.0, 0)
+	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3(0, 3.0, 0), 1)
+	var hit := front.get_world_3d().direct_space_state.intersect_ray(ray)
+	return INF if hit.is_empty() else float((hit["position"] as Vector3).y)
 
 
 func _arm_of(id: int, body: Node3D, delta: float) -> Dictionary:

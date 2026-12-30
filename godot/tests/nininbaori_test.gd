@@ -60,7 +60,7 @@ func run() -> void:
 	game._apply_roster()
 	mate = game.players[2]
 	nini = game.hooks.feature("nininbaori")
-	check(nini != null and nini.parts.size() == 1, "the two-person robe exists")
+	check(nini != null and nini.parts.size() == 2, "the two-person costumes exist")
 	var robe: RigidBody3D = nini.parts[0]
 	var spot := Vector3(75.0, 0.1, 10.0)
 	for p: Node in game.props.values():

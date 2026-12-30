@@ -147,7 +147,7 @@ static func _index(arrays: Array, count: int) -> PackedInt32Array:
 	return out
 
 
-# role："front"（頭と、裾より下）・"back"（裾より下だけ）
+# role："front"（頭と、裾より下）・"back"（裾より下だけ）・"seen"（腕のほかは全部）
 static func _part(tag: String, mesh: MeshInstance3D, full: Mesh, skel: Skeleton3D, role: String) -> ArrayMesh:
 	var key := "%s/%s/%s" % [tag, mesh.name, role]
 	if _cuts.has(key):
@@ -175,6 +175,8 @@ static func _part(tag: String, mesh: MeshInstance3D, full: Mesh, skel: Skeleton3
 				# 首も少し残す（あごを上げた時に、襟の中のからっぽが見えないように）
 				var neck := at[i].y > high - 0.20 and Vector2(at[i].x, at[i].z).length() < 0.20
 				on = on or kind == 2 or (kind == 0 and (neck or (no_head and at[i].y > high - 0.05)))
+			elif role == "seen":
+				on = kind != 1
 			keep[i] = 1 if on else 0
 		var arrays: Array = d["arrays"]
 		var index := _index(arrays, at.size())
@@ -418,6 +420,13 @@ func follow(front: Node3D, back: Node3D, arm: Dictionary, delta: float) -> void:
 
 # 前の人の背骨（胴の骨）の、立ち姿からの傾きと上下を、どてらに写す
 func _place(front: Node3D, foot: Vector3) -> void:
+	var row := spine(front, foot)
+	frame = row[0]
+	_neck = row[1]
+
+
+# [足もと（向き・背骨の傾きつき）, 首が、その傾きよりも動いた分]。恐竜の着ぐるみ（kyo_look.gd）も使う
+static func spine(front: Node3D, foot: Vector3) -> Array:
 	var yaw := Basis(Vector3.UP, front.global_rotation.y)
 	var lean := Basis.IDENTITY
 	var rise := 0.0
@@ -431,13 +440,14 @@ func _place(front: Node3D, foot: Vector3) -> void:
 		lean = Basis(Quaternion.IDENTITY.slerp(moved.get_rotation_quaternion(), 0.85))
 		rise = ((skel.global_transform * pose.origin) - foot).y - rest.origin.y * CastVisual.SCALE
 	var pivot := Vector3(0, 0.40, 0)
-	frame = Transform3D(Basis.IDENTITY, foot + Vector3(0, clampf(rise, -0.6, 0.3), 0) + pivot) * Transform3D(lean, Vector3.ZERO) * Transform3D(yaw, -pivot)
+	var out := Transform3D(Basis.IDENTITY, foot + Vector3(0, clampf(rise, -0.6, 0.3), 0) + pivot) * Transform3D(lean, Vector3.ZERO) * Transform3D(yaw, -pivot)
 	# 走る時の前のめりは、背骨の骨だけでは決まらない（腰・首も動く）。首の骨の、本当の場所まで襟を寄せる
-	_neck = Vector3.ZERO
+	var off := Vector3.ZERO
 	var head := skel.find_bone("HEAD")
 	if head >= 0:
 		var at_rest: Vector3 = front.global_transform.affine_inverse() * (skel.global_transform * skel.get_bone_global_rest(head).origin)
-		_neck = (skel.global_transform * skel.get_bone_global_pose(head).origin - frame * at_rest).limit_length(0.6)
+		off = (skel.global_transform * skel.get_bone_global_pose(head).origin - out * at_rest).limit_length(0.6)
+	return [out, off]
 
 
 func _springs(filled: bool, delta: float) -> void:
