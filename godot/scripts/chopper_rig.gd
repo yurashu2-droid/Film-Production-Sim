@@ -89,7 +89,7 @@ func _rev_sound() -> void:
 	for blip: Array in [[0.06, 0.10, 0.20, 0.8], [0.24, 0.28, 0.40, 1.0], [0.42, 0.52, 0.70, 1.1]]:
 		gas = maxf(gas, float(blip[3]) * smoothstep(blip[0], blip[1], t) * (1.0 - smoothstep(blip[1], blip[2], t)))
 	_motor.pitch_scale = lerpf(0.55, 1.75, clampf(gas, 0.0, 1.1))
-	_motor.volume_db = lerpf(-34.0, -15.0, clampf(gas * 1.6, 0.0, 1.0))
+	_motor.volume_db = lerpf(-26.0, 0.0, clampf(gas * 1.6, 0.0, 1.0))
 	if not _motor.playing:
 		_motor.play()
 	if t > 0.725 and not _thud:
