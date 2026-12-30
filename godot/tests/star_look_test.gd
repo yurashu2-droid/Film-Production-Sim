@@ -79,15 +79,7 @@ func run() -> void:
 		a.queue_free()
 		b.queue_free()
 
-	# ---- まだ姿の無いキャラ ----
-	var plain: String = game.PLAYER_CASTS.filter(func(c: String) -> bool: return not Stars.UP.has(c))[0]
-	game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find(plain))
-	await frames(5)
-	await to_door()
-	check("まだ" in str(look.hook_hud(me, "", "").get("keys_all", "")), "a cast without a star look is told so")
-	look.hook_f(me)
-	await frames(5)
-	check(not look.running(1) and str(me.vis.tag) == plain, "and stays as they are")
+	check(game.PLAYER_CASTS.all(func(c: String) -> bool: return Stars.UP.has(c)), "everyone in the crew has a star look")
 
 	# ---- 着替える ----
 	game.h_select_cast.rpc_id(1, 5)
@@ -185,6 +177,31 @@ func run() -> void:
 		wide = maxf(wide, at.y - still.y)
 	check(str(me.vis.current) == "sweep" and wide > 0.25, "the long coat flies out when he turns to point (%s %.2f)" % [me.vis.current, wide])
 	await frames(60)
+
+	# ---- 監督：首を伸ばす特技はそのまま。カチンコは、決めの動きの間だけ手にある ----
+	game.host_ev("stars", [{1: ["02", "04", "09"]}])
+	game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find("04"))
+	await frames(20)
+	var top: int = me.vis.skel.find_bone("HEAD")
+	var seen := {"y": 0.0}                    # 首は、動きの後から重ねて伸ばすので、描く直前の位置を読む
+	me.vis.skel.skeleton_updated.connect(func() -> void: seen["y"] = me.vis.skel.get_bone_global_pose(top).origin.y)
+	await frames(3)
+	var low: float = seen["y"]
+	check(str(me.vis.tag) == "04H" and game.talent.cast_of(1) == "04", "the director keeps his talent")
+	game.talent.host_neck(1, true)
+	await frames(60)
+	var tall: float = (float(seen["y"]) - low) * me.vis.SCALE
+	check(me.neck > 0.4 and absf(tall - me.neck) < 0.15, "K stretches the long spring neck as well (%.2f m, eyes %.2f m)" % [tall, me.neck])
+	game.talent.host_neck(1, false)
+	await frames(60)
+	check(me.neck < 0.01, "and lets it down again")
+	var clapper: int = me.vis.skel.find_bone("PROP")
+	check(me.vis.skel.get_bone_pose_scale(clapper).x < 0.01, "no clapper in the hand while standing")
+	game.host_ev("perform", [1, Stars.SHOWN_OFF["04H"]])
+	await frames(32)
+	check(str(me.vis.current) == "cue" and me.vis.skel.get_bone_pose_scale(clapper).x > 0.9, "he snaps a clapper shut (%s %.2f)" % [me.vis.current, me.vis.skel.get_bone_pose_scale(clapper).x])
+	await frames(120)
+	check(me.vis.skel.get_bone_pose_scale(clapper).x < 0.01, "and puts it away")
 
 	# ---- ロボット：おなかのランプはそのまま使える。長いフォークは、前に物があると縮む ----
 	game.host_ev("stars", [{1: ["02", "09", "M02"]}])

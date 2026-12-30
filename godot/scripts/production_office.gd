@@ -459,7 +459,7 @@ static func _lot(root: Node3D) -> void:
 	Parts.lamp(root, Vector3(44.0, 2.7, -11.0), 6.5, 1.0)       # 車庫の蛍光灯（拾い物の棚と、休けい所）
 	Parts.lamp(root, Vector3(56.2, 2.6, -11.0), 6.0, 0.9)
 	Parts.lamp(root, Vector3(80.6, 2.5, -2.1), 4.0, 0.9)        # 自販機
-	Parts.lamp(root, Vector3(85.4, 2.2, -5.6), 5.5, 1.0)        # 楽屋の車の戸（出しっぱなしの照明）
+	Parts.lamp(root, Vector3(84.5, 3.0, -6.4), 6.5, 1.5)        # 楽屋の車の戸（出しっぱなしの照明。スタンドの頭の高さ。戸口に置くと、背の高い人の顔が白く飛ぶ）
 	_lamp_post(Vector3(64.0, 0, 6.4), root, true)
 	_lamp_post(Vector3(84.2, 0, 11.0), root, true)
 	_lamp_post(Vector3(70.4, 0, 33.5), root, false)

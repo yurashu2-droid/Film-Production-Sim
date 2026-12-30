@@ -11,7 +11,9 @@ const Wrap := preload("res://scripts/star_wrap.gd")
 const Burst := preload("res://scripts/star_burst.gd")
 const Scrap := preload("res://scripts/star_scrap.gd")
 const Strip := preload("res://scripts/star_strip.gd")
+const NeckStretch := preload("res://scripts/neck_stretch.gd")
 const ROPES := {"06H": Color(0.86, 0.80, 0.68)}      # はじけた時に、体がひもにほどけるキャラと、ひもの色
+const SPRINGS := ["04H"]             # ばねの首：はじけた時に、ボタンが飛び、出て来た小さい体の首が、びよんびよんゆれる
 const GEMS := ["03H"]                # 石の頭：段が進むと、ひびが走り、はじけた時に、かけらになって飛び散る
 # ほどけるひも：[向き（度。0＝前）, 高さ, 長さ, 横の速さ, 上の速さ, 残る秒]。乱数にせず、1本ずつ決める
 const ROPE_THROW := [[12, 1.35, 0.85, 3.6, 3.2, 3.0], [52, 1.10, 0.70, 4.6, 2.2, 2.6], [96, 1.50, 0.80, 3.0, 4.4, 3.2], [140, 1.20, 0.65, 4.2, 2.6, 2.5],
@@ -35,6 +37,7 @@ var winds := {}                    # 誰 → 巻き直してからの秒
 var filmed: Array = []             # この本番で、はじけた時刻
 var _by_take := {}
 var _popped := {}                  # この本番で、はじけた人 → ふだんのキャラ（撮り直しで、もう一度巻く）
+var _cues := {}                    # 誰 → 決めの動きの、前のコマの位置（監督のカチンコが鳴る所を見る）
 var _hats := {}                    # 誰 → [頭に引っかかったテープ, 残りの秒]
 var _air := {}                     # 誰 → 落ちる速さ（着地を見る）
 var _live := {}                    # 見返しに入る前の様子
@@ -290,6 +293,9 @@ func _pop(who: int) -> void:
 	elif str(body.vis.tag) in GEMS:          # 石の頭が砕けて、コートのボタンが飛ぶ
 		Scrap.spawn(game, body.vis, floor_y)
 		Sfx.play("glass_break", mid + Vector3(0, 0.8, 0), 1.0)
+	elif str(body.vis.tag) in SPRINGS:
+		Scrap.spawn(game, body.vis, floor_y)
+		Sfx.play("tape_boing", mid + Vector3(0, 0.8, 0), 3.0)
 	hat.pin = _on_head.bind(body)
 	hat.ball = _head_ball.bind(body)
 	if _hats.has(who) and is_instance_valid(_hats[who][0]):
@@ -364,9 +370,11 @@ func _process(delta: float) -> void:
 			pops.erase(who)
 			continue
 		body.vis.scale = _spring_out(float(pops[who]))
+		_neck_out(body.vis, float(pops[who]))
 		if float(pops[who]) > 0.75:
 			pops.erase(who)
 			body.vis.scale = Vector3.ONE
+	_clappers()
 	for who: int in _hats.keys():
 		var row: Array = _hats[who]
 		row[1] = float(row[1]) - delta
@@ -375,6 +383,32 @@ func _process(delta: float) -> void:
 				row[0].let_go(Vector3(0.6, 0.5, 0.4), 2.2)
 			_hats.erase(who)
 	_jolt(delta)
+
+
+# 監督（SPRINGS）の中から出て来た小さい体：首だけが、しばらくびよんびよんする
+func _neck_out(vis: Node3D, t: float) -> void:
+	if not Stars.up_of(str(vis.tag)) in SPRINGS:
+		return
+	var lift: SkeletonModifier3D = vis.skel.get_node_or_null("PopNeck")
+	if lift == null:
+		lift = NeckStretch.new()
+		lift.name = "PopNeck"
+		lift.bone = vis.skel.find_bone("HEAD")
+		vis.skel.add_child(lift)
+	lift.rise = 0.62 * exp(-3.2 * t) * sin(18.0 * t) if t <= 0.75 else 0.0
+
+
+# 決めの動きで、監督のカチンコが閉じた所で鳴らす（動きのデータの .345 の所。new04h/motions04h.py の SN）
+func _clappers() -> void:
+	for who: int in game.players:
+		var body := _body(who)
+		if body == null or body.get("vis") == null or not str(body.vis.tag) in SPRINGS or str(body.vis.current) != "cue" or body.vis.anim == null or not body.vis.anim.is_playing():
+			_cues.erase(who)
+			continue
+		var at: float = body.vis.anim.current_animation_position / maxf(body.vis.anim.current_animation_length, 0.01)
+		if float(_cues.get(who, at)) < 0.345 and at >= 0.345:
+			Sfx.play("clap", body.global_position + Vector3(0, 1.6, 0), -3.0)
+		_cues[who] = at
 
 
 # 頭のてっぺん（引っかかったテープの、付け根）

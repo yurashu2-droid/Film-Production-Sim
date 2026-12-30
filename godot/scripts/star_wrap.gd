@@ -9,12 +9,13 @@ const LEVEL_PARTS := [[], ["arm_l", "hand_l"], ["arm_r", "hand_r", "leg_r"], ["b
 const LEVEL_BANDS := [[], [0, 1], [2, 3], [4, 5], [6, 7]]
 const BONES := {"head": "HEAD", "hand_l": "HAND.L", "hand_r": "HAND.R"}
 const GROW := {"head": 0.34, "hand_l": 0.42, "hand_r": 0.42}      # 骨で大きくする所が、どれだけ大きくなるか
+const NECK := {"04H": 0.46}         # ばねの首（監督）：頭はふくらまず、首に巻いたテープがはじけると、びよーんと伸びてゆれる。その長さ
 const STIFF := ["M02H"]             # 鉄の体：頭も手もふくらまない。代わりに、板が外れ、フォークが縮み、首が沈む（chopper_rig.gd）
 const LAST := 4
 const CRACK := [0.0, 0.22, 0.48, 0.74, 1.0]      # 段ごとの、石の頭のひび（探偵。star_gem.gdshader）
-const HANG := {"09H": 0.60, "02H": 0.46, "01H": 0.66, "06H": 0.0, "03H": 0.34}             # 腹がふくらんだ時、首から下げた物が前へ出る角度
+const HANG := {"09H": 0.60, "02H": 0.46, "01H": 0.66, "06H": 0.0, "03H": 0.34, "04H": 0.40}             # 腹がふくらんだ時、首から下げた物が前へ出る角度
 const LIFT := {"06H": ["BEARD.1", 0.46]}                          # 腹がふくらんだ時、上に乗って前へ出る骨（あごひげ）と、その角度
-const ELBOW := {"03H": Vector2(-0.68, 0.26)}                    # 立ち姿で帯に手をかけている左腕を、ふくらんだ腹が押し出す角度（前・外）
+const ELBOW := {"03H": Vector2(-0.68, 0.26), "04H": Vector2(-0.30, 0.40)}                    # 立ち姿で帯や腰に手をかけている左腕を、ふくらんだ腹が押し出す角度（前・外）
 # 長いすそ：脚が後ろへ上がったら（大きく跳ぶ・よじ登る）、その側のすそも持ち上げる（脚が背中を突き抜けないように）。[すその骨, 左脚の分, 右脚の分]
 const TRAIN := {"03H": [["COAT1", 0.9, 0.0], ["COAT2", 1.0, 0.6], ["COAT3", 0.6, 1.0], ["COAT4", 0.0, 0.9]]}
 const HEAD_BAND := 7
@@ -167,6 +168,7 @@ const CHAINS := {
 		["COAT2.1", "COAT2.3", 9.0, 0.28, 0.3, 0.05, 0.10], ["COAT3.1", "COAT3.3", 9.0, 0.28, 0.3, 0.05, 0.10],
 		["COAT4.1", "COAT4.3", 9.0, 0.28, 0.3, 0.05, 0.10], ["COAT5.1", "COAT5.3", 9.0, 0.28, 0.3, 0.05, 0.10],
 	],
+	"04H": [["SCARF.1", "SCARF.4", 6.0, 0.24, 1.0, 0.04, 0.12]],      # 監督の、背中へ流した長いえり巻き
 }
 # その時の当たり：[骨, 半径, 長さ, 骨からのずれ]。床は、いつも足元の高さ
 const BUMPERS := {
@@ -175,6 +177,7 @@ const BUMPERS := {
 		["SHIN.L", 0.23, 0.95, Vector3(0, 0.40, 0)], ["SHIN.R", 0.23, 0.95, Vector3(0, 0.40, 0)]],
 	"03H": [["THIGH.L", 0.15, 0.86, Vector3(0, 0.40, 0)], ["THIGH.R", 0.15, 0.86, Vector3(0, 0.40, 0)],
 		["SHIN.L", 0.13, 0.90, Vector3(0, 0.40, 0)], ["SHIN.R", 0.13, 0.90, Vector3(0, 0.40, 0)]],
+	"04H": [["CHEST", 0.16, 0.62, Vector3(0.10, 0.14, 0)], ["THIGH.L", 0.15, 0.86, Vector3(0, 0.36, 0)], ["SHIN.L", 0.12, 0.90, Vector3(0, 0.40, 0)]],
 }
 
 
@@ -415,7 +418,11 @@ func _process_modification_with_delta(_delta: float) -> void:
 		return
 	for part: String in BONES:
 		var bone: int = _bone[part]
-		if bone >= 0 and absf(_x[part]) > 0.001 and not str(vis.tag) in STIFF:
+		if part == "head" and NECK.has(str(vis.tag)):
+			if absf(_x[part]) > 0.001:
+				skel.set_bone_pose_position(bone, skel.get_bone_pose_position(bone) + Vector3(0, float(NECK[str(vis.tag)]) * float(_x[part]), 0))
+				skel.set_bone_pose_rotation(bone, skel.get_bone_pose_rotation(bone) * Quaternion(Vector3.BACK, clampf(float(_v[part]) * 0.035, -0.35, 0.35)))      # 伸び縮みに合わせて、頭が左右へ振れる
+		elif bone >= 0 and absf(_x[part]) > 0.001 and not str(vis.tag) in STIFF:
 			skel.set_bone_pose_scale(bone, skel.get_bone_pose_scale(bone) * (1.0 + float(GROW[part]) * float(_x[part])))
 	if LIFT.has(str(vis.tag)) and float(_x["belly"]) > 0.001:
 		var up: Array = LIFT[str(vis.tag)]

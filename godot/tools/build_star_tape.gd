@@ -10,6 +10,7 @@ const LIFT := 0.014                 # 体から浮かせる厚み
 const PINCH := 0.075                # 食い込みの幅
 
 # キャラごとの表。part＝ふくらむ所。axis＝その真ん中の線、bumps＝[線の上の位置, 幅, ふくらむ量]
+#   also＝帯は巻かないが、ふくらみに押し出される骨（背中に垂れたえり巻き）
 #   firm＝テープが効いている間は、線の上のこの位置から下を、ふくらませない（腰だけ丸くなって、下着のように見えないように）
 #   within＝線からこの距離より外は、ふくらませず、帯も巻かない（スカートの中の脚。布まで一緒にふくらまないように）
 const CASTS := {
@@ -146,6 +147,33 @@ const CASTS := {
 		],
 		"head": {"bones": ["HEAD", "FACE", "JAW"], "at": Vector3(0, 0, 0.03), "axis": Vector3.UP},
 	},
+	# 監督：首は、元のままのばね（じゃばら）。真ん中をテープでぎゅっと巻いて、おとなしくさせてある。ふくらむ胴は、元のたまご形に近い。背中のえり巻きも、腹と一緒に押し出す（飲み込まれないように）
+	"04H": {
+		"rigid": 0.12,                      # ボタン
+		"rings": {
+			"BUTTON.R0": [8684, 144, "BODY"], "BUTTON.L0": [8828, 144, "BODY"], "GAUNTLET.L": [15964, 324, "FOREARM.L"], "GAUNTLET.R": [18034, 324, "FOREARM.R"],
+		},
+		"parts": {
+			"belly": {"bones": ["BODY", "CHEST"], "also": ["SCARF.1", "SCARF.2", "SCARF.3"], "at": Vector3(0, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.86, 0.18, 0.31], [2.08, 0.12, 0.035]], "front": 0.42, "firm": [1.70, 1.86], "within": 0.60},
+			"arm_l": {"bones": ["UPPER_ARM.L", "FOREARM.L", "HAND.L"], "at": Vector3(0, 2.315, 0.0), "axis": Vector3.RIGHT, "bumps": [[0.60, 0.13, 0.12], [0.93, 0.12, 0.11]], "front": 0.0},
+			"arm_r": {"bones": ["UPPER_ARM.R", "FOREARM.R", "HAND.R"], "at": Vector3(0, 2.315, 0.0), "axis": Vector3.LEFT, "bumps": [[0.60, 0.13, 0.12], [0.93, 0.12, 0.11]], "front": 0.0},
+			"leg_l": {"bones": ["THIGH.L", "SHIN.L"], "at": Vector3(0.16, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.28, 0.17, 0.07], [0.58, 0.16, 0.05]], "front": 0.0},
+			"leg_r": {"bones": ["THIGH.R", "SHIN.R"], "at": Vector3(-0.16, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.28, 0.17, 0.07], [0.58, 0.16, 0.05]], "front": 0.0},
+		},
+		"bands": [
+			{"ring": ["arm_l", 0.625, 0.08, 20.0, 385.0]},
+			{"ring": ["arm_l", 0.895, -0.06, -40.0, 385.0]},
+			{"ring": ["arm_r", 0.64, -0.08, 30.0, 385.0]},
+			{"ring": ["leg_r", 1.26, 0.06, -30.0, 385.0]},
+			{"ring": ["belly", 1.862, 0.05, 40.0, 390.0]},
+			{"ring": ["belly", 2.15, -0.04, -35.0, 390.0]},
+			{"ring": ["leg_l", 0.60, 0.05, 25.0, 385.0]},
+			{"ring": ["head", 2.93, 0.05, 40.0, 390.0]},
+			{"back": [Vector2(-0.24, 2.32), Vector2(0.13, 1.99)]},
+			{"back": [Vector2(0.13, 2.32), Vector2(-0.24, 1.99)]},
+		],
+		"head": {"bones": ["HEAD", "FACE", "JAW", "CHEST"], "at": Vector3(0.118, 0, 0.013), "axis": Vector3.UP},
+	},
 	# ロボット（三輪のロングチョッパー）：鉄なので、食い込まない（hard）。ふくらむのは、板の下の黒い胴だけ。脚の代わりに、フォークの継ぎ目を巻く
 	#   板が外れてぶら下がる・フォークが縮む・首が沈む動きは、chopper_rig.gd
 	"M02H": {
@@ -230,7 +258,7 @@ func _make(tag: String) -> void:
 		var shift := PackedVector3Array()
 		shift.resize(_vert.size())
 		for i in _vert.size():
-			var w := _weight(i, parts[k[0]]["bones"])
+			var w := _weight(i, (parts[k[0]]["bones"] as Array) + (parts[k[0]].get("also", []) as Array))
 			if w < 0.001:
 				continue
 			var p := _vert[i]

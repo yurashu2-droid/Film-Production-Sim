@@ -174,7 +174,7 @@ func run() -> void:
 		check(str(me.vis.tag) == base, "%s も、はじけて元の姿に戻る" % stars.UP[base])
 		if ResourceLoader.exists("res://assets/cast/cast%s_scrap.res" % stars.UP[base]):
 			var scraps := func() -> Array: return game.get_children().filter(func(n: Node) -> bool: return n.get_script() == load("res://scripts/star_scrap.gd"))
-			var parts: int = {"M02H": 8, "06H": 20, "03H": 15}[stars.UP[base]]       # 装甲板と前輪／毛ひもの輪と帯／石のかけらとボタン
+			var parts: int = {"M02H": 8, "06H": 20, "03H": 15, "04H": 4}[stars.UP[base]]       # 装甲板と前輪／毛ひもの輪と帯／石のかけらとボタン／ボタンと手袋の口
 			check(scraps.call().size() == 1 and scraps.call()[0].get_child_count() == parts, "%s は、部品が %d 個、外れて飛ぶ" % [stars.UP[base], parts])
 			await frames(300)
 			check(scraps.call().is_empty(), "外れた部品は、最後に残らない")

@@ -1329,7 +1329,7 @@ func _process(delta: float) -> void:
 		var vis: Node3D = pl.vis
 		if vis == null or not is_instance_valid(vis) or vis.skel == null:
 			continue
-		_show_neck(pl, vis, vis.tag == NECK and shown_neck(who), delta)
+		_show_neck(pl, vis, Stars.base_of(vis.tag) == NECK and shown_neck(who), delta)
 		if Stars.base_of(vis.tag) == BOX_HEAD:
 			_show_stowed(vis, shown_stowed(who))
 		elif Stars.base_of(vis.tag) == ROBOT:
@@ -1350,7 +1350,7 @@ func _show_neck(pl: Node, vis: Node3D, on: bool, delta: float) -> void:
 		pl.set_neck(move_toward(pl.neck, goal, delta * Talents.NECK_SPEED))
 	var lift: SkeletonModifier3D = vis.skel.get_node_or_null("TalentNeck")
 	if lift == null:
-		if pl.neck <= 0.0 or vis.tag != NECK:
+		if pl.neck <= 0.0 or Stars.base_of(vis.tag) != NECK:
 			return
 		lift = NeckStretch.new()
 		lift.name = "TalentNeck"

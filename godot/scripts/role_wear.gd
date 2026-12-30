@@ -66,6 +66,7 @@ const FIT := {
 	"09H": {"bone": "FACE", "at": Vector3(0, 3.215, -0.03), "up": Vector3(0.05, 1, -0.03), "a": 0.20, "b": 0.19, "c": 0.19, "dome": 0.015, "cut": [[1970, 264]], "tris": 15394, "keep": ["shades", "headset", "nejiri", "hachimaki"]},
 	"M02H": {"bone": "HEAD", "at": Vector3(0, 2.692, -0.505), "up": Vector3(0, 1, 0.07), "a": 0.205, "b": 0.18, "c": 0.19, "dome": 0.012, "cut": [[10433, 696]], "tris": 19815, "keep": ["shades", "headset", "nejiri", "hachimaki"]},
 	"03H": {"bone": "FACE", "at": Vector3(-0.064, 3.379, 0.04), "up": Vector3(-0.509, 0.861, 0), "a": 0.285, "b": 0.195, "c": 0.253, "dome": 0.033, "cut": [[0, 1384]], "tris": 14360},
+	"04H": {"bone": "FACE", "at": Vector3(-0.181, 3.666, 0.05), "up": Vector3(-0.356, 0.927, 0), "a": 0.219, "b": 0.187, "c": 0.196, "dome": 0.127, "cut": [[1332, 1144]], "tris": 19668},
 	"06H": {"bone": "FACE", "at": Vector3(0, 3.528, 0.10), "up": Vector3(0, 0.99, -0.06), "a": 0.315, "b": 0.29, "c": 0.26, "dome": 0.198, "cut": [[0, 1128]], "hair": [[6088, 1520]], "tris": 21128},
 	"06": {"bone": "FACE", "at": Vector3(0, 3.13, 0), "up": Vector3(0, 0.99, -0.06), "a": 0.50, "b": 0.44, "c": 0.43, "dome": 0.33, "cut": [[0, 1572]], "tris": 21664},
 }
@@ -97,6 +98,7 @@ const HOODS := {
 	"02H": {"bone": "FACE", "at": Vector3(0, 3.14, 0.0), "up": Vector3(0, 0.99, -0.12), "a": 0.235, "b": 0.27, "c": 0.24, "drop": 1.15, "flare": Vector2(0.02, 0.02)},
 	"01H": {"bone": "FACE", "at": Vector3(0, 3.06, -0.025), "up": Vector3(0, 0.993, -0.12), "a": 0.185, "b": 0.210, "c": 0.205, "drop": 1.15, "flare": Vector2(0.02, 0.02)},
 	"03H": {"bone": "FACE", "at": Vector3(-0.04, 3.382, 0.04), "up": Vector3(0.078, 0.997, 0), "a": 0.335, "b": 0.235, "c": 0.401, "drop": 1.25, "flare": Vector2(0.0, 0.0)},
+	"04H": {"bone": "FACE", "at": Vector3(-0.181, 3.663, 0.06), "up": Vector3(-0.356, 0.927, 0), "a": 0.274, "b": 0.265, "c": 0.242, "drop": 1.0, "flare": Vector2(-0.05, 0.0)},
 	"06H": {"bone": "FACE", "at": Vector3(0, 3.528, 0.10), "up": Vector3(0, 0.99, -0.06), "a": 0.345, "b": 0.335, "c": 0.264, "drop": 1.0, "flare": Vector2(0.28, 0.32)},
 	"06": {"bone": "FACE", "at": Vector3(0, 3.13, 0), "up": Vector3(0, 0.99, -0.06), "a": 0.535, "b": 0.515, "c": 0.44, "drop": 1.0, "flare": Vector2(0.28, 0.32)},
 }
@@ -112,6 +114,7 @@ const CHEST := {
 	"03": {"k": 0.95, "w": 0.16, "h": 1.0}, "01": {"k": 1.25, "w": 0.27, "h": 1.0}, "02": {"k": 1.25, "w": 0.28, "h": 1.0},
 	"06": {"k": 1.35, "w": 0.28, "h": 1.15}, "02H": {"k": 0.95, "w": 0.18, "h": 1.0}, "01H": {"k": 0.85, "w": 0.13, "h": 1.0}, "09H": {"k": 0.90, "w": 0.16, "h": 1.0},
 	"M02H": {"k": 0.95, "w": 0.17, "h": 1.0}, "06H": {"k": 1.20, "w": 0.33, "h": 1.0}, "03H": {"k": 0.90, "w": 0.17, "h": 1.0},
+	"04H": {"k": 0.80, "w": -0.17, "h": 0.72},          # えり巻きの短い端が左の胸に下がるので、飾りは右の胸へ
 }
 # 小さくて見えにくい物は、大きめに
 # 長いあごひげのキャラ：首まわりの物は、ひげの上に付ける（体に付けると、横を向いた時に、ひげの下へもぐる）
@@ -174,7 +177,7 @@ func _build(holder: Node3D, color: Color) -> void:
 		var made: Array = _chest_parts(item, tag, color) if on_body else [[_seat_of(fit, item), _shape(item, tag, fit), true]]
 		for m: Array in made:
 			_put(hook, m[0], m[1], bool(m[2]), color, delay, item)
-		if skel != null and item in ["card", "whistle"]:
+		if skel != null and (item in ["card", "whistle"] or item.begins_with("necktie")):
 			var wrap: Node = load("res://scripts/star_wrap.gd").of(holder)
 			if wrap != null:                    # ハリウッドの姿：腹が出たら、首から下げた物も、腹に乗って前へ出る
 				var neck: float = BodyTable.TABLE[tag]["neck"]
@@ -455,7 +458,7 @@ func _chest_parts(item: String, tag: String, color: Color) -> Array:
 	var x := pin.x * float(c["w"])
 	var y := neck - pin.y * float(c["h"])
 	if item == "card" and _has_tie():
-		x = -float(c["w"]) * 0.75 if tag != "04" else -0.06             # ネクタイとならべる時は、少し横へ
+		x = {"04": -0.06, "04H": -0.13}.get(tag, -float(c["w"]) * 0.75)             # ネクタイとならべる時は、少し横へ
 	var front := item != "furoshiki"
 	var span := 0.05 * k
 	var z := _skin(tag, x, y, front)
