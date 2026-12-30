@@ -42,9 +42,7 @@ func finish(player: CharacterBody3D) -> void:
 		player.global_position = vehicle.to_global(bus.FOOT)      # 途中でやめても、壁の中に残らない
 		player.vis.rotation.y = vehicle.global_rotation.y
 	vehicle = null
-	player.vis.visible = true
-	player.vis.scale = Vector3.ONE
-	_paddle(player, true)
+	plain(player.vis)
 	player.collision_layer = _layer
 	player.collision_mask = _mask
 	player.velocity = Vector3.ZERO
@@ -61,13 +59,24 @@ func update(player: CharacterBody3D) -> void:
 	player.velocity = Vector3.ZERO
 	player.vis.rotation.y = lerp_angle(player.vis.rotation.y, vehicle.global_rotation.y + float(now[2]), 0.35)
 	player.vis.play(str(now[1]), 0.12)
-	player.vis.visible = not bus.inside(bus.t)
-	player.vis.scale = bus.squeeze_at(bus.t) if Stars.base_of(player.vis.tag) == player.vis.tag else Vector3.ONE
-	_paddle(player, (now[0] as Vector3).z > 1.75)
+	fit(player.vis, bus, (now[0] as Vector3).z)
+
+
+# 戸口を通る間の見た目（見返しの体にも使う）。z＝車から見た、奥と手前
+static func fit(vis: Node3D, mover: Node3D, z: float) -> void:
+	vis.visible = not mover.inside(mover.t)
+	vis.scale = mover.squeeze_at(mover.t) if Stars.base_of(str(vis.tag)) == str(vis.tag) else Vector3.ONE
+	_paddle(vis, z > 1.75)
+
+
+static func plain(vis: Node3D) -> void:
+	vis.visible = true
+	vis.scale = Vector3.ONE
+	_paddle(vis, true)
 
 
 # 背中の札（特技「止まれ！」）は、戸口を通る間はしまう（壁を抜けて見えるので）
-static func _paddle(player: CharacterBody3D, on: bool) -> void:
-	var rack: Node3D = player.vis.skel.get_node_or_null("TalentPaddle")
+static func _paddle(vis: Node3D, on: bool) -> void:
+	var rack: Node3D = vis.skel.get_node_or_null("TalentPaddle")
 	if rack != null:
 		rack.visible = on

@@ -113,6 +113,7 @@ script_case nininbaori 90 'NININBAORI_TEST_OK' nininbaori_test.gd --fixed-fps 60
 script_case kyoryu 90 'KYORYU_TEST_OK' kyoryu_test.gd --fixed-fps 60
 # The dressing-room bus and the actors' star looks (scripts/features/star_look.gd).
 script_case star-look 90 'STAR_LOOK_TEST_OK' star_look_test.gd --fixed-fps 60
+script_case star-look-take 120 'STAR_LOOK_TAKE_TEST_OK' star_look_take_test.gd --fixed-fps 60
 script_case cargo-packing 40 'CARGO_PACKING_TEST_OK' cargo_packing_test.gd
 script_case cargo-adhesive 40 'CARGO_ADHESIVE_TEST_OK' cargo_adhesive_test.gd
 script_case handling-physics 120 'HANDLING_PHYSICS_TEST_OK' handling_physics_test.gd

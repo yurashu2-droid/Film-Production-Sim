@@ -13,6 +13,7 @@ const LOOK := 0.80                 # 戸を見ている、とみなす向き（�
 var game: Node
 var stars := {}                    # 誰 → [ハリウッドの姿にしたキャラ（ふだんのタグ）…]
 var _runs := {}                    # 誰 → {place, bus, ride, up, base, done}
+var _films := {}                   # 見返しの中で車に入っている人：誰 → {place, bus, up, base}
 var _cam: Camera3D
 
 
@@ -168,8 +169,14 @@ func _begin(who: int, at: Vector3, up: bool) -> void:
 	var bus: Node3D = Bus.of(place)
 	bus.start(up)
 	var pl: CharacterBody3D = game.players.get(who)
-	if game.replaying or pl == null:
-		return                             # 見返し：体は記録どおりに動く。車だけを動かす
+	if game.replaying:
+		# 見返し：体は記録どおりに動く。車と、体の見え方だけを動かす
+		var body := _film_body(who)
+		if body != null:
+			_films[who] = {"place": place, "bus": bus, "up": up, "base": Stars.base_of(str(body.vis.tag))}
+		return
+	if pl == null:
+		return
 	var ride := Ride.new()
 	ride.begin(pl, place, bus)
 	_runs[who] = {"place": place, "bus": bus, "ride": ride, "up": up, "base": cast_of(who), "done": false}
@@ -203,8 +210,34 @@ func _process(_delta: float) -> void:
 			_end(who)
 		elif pl.is_local:
 			_shoot(run["place"], bus)
-	if not game.replaying:
+	if game.replaying:
+		for who: int in _films.keys():
+			_film(who)
+	else:
 		_apply()
+
+
+# 見返しで動いている体（試写会では人形）
+func _film_body(who: int) -> Node3D:
+	return (game.replay_doubles as Dictionary).get(who, game.players.get(who))
+
+
+# 見返しの体は、1コマ目の姿のまま動く（main.gd の replay_casts）ので、中で着替えた所で、ここで替える
+func _film(who: int) -> void:
+	var film: Dictionary = _films[who]
+	var body := _film_body(who)
+	if body == null or not is_instance_valid(film["bus"]):
+		_films.erase(who)
+		return
+	var bus: Node3D = film["bus"]
+	var want: String = Stars.up_of(film["base"]) if film["up"] else str(film["base"])
+	if (bus.t < 0.0 or bus.t >= float(Bus.T[film["up"]]["swap"])) and body.has_method("set_cast") and str(body.vis.tag) != want and Stars.base_of(str(body.vis.tag)) == str(film["base"]):
+		body.set_cast(want)
+	if bus.t < 0.0:
+		_films.erase(who)
+		Ride.plain(body.vis)
+	else:
+		Ride.fit(body.vis, bus, (film["place"] as Node3D).to_local(body.global_position).z)
 
 
 func _swap(who: int) -> void:
@@ -247,6 +280,13 @@ func _end(who: int) -> void:
 
 
 func _stop_all() -> void:
+	for who: int in _films.keys():
+		var body := _film_body(who)
+		if body != null:
+			Ride.plain(body.vis)
+		if is_instance_valid(_films[who]["bus"]):
+			_films[who]["bus"].stop()
+	_films.clear()
 	for who: int in _runs.keys():
 		var bus: Variant = _runs[who]["bus"]
 		if is_instance_valid(bus):

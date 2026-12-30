@@ -77,7 +77,12 @@ func client_run() -> void:
 	check(bool(reply["running"]), "the host goes in")
 	await rejoin()
 	check(await until(func() -> bool: return tags()[0] == "02H", LATE), "a late joiner sees the host's star look %s" % [tags()])
-	await wait(7.0)      # ホストが出てくるまで
+	# ホストが出てくるまで（返事を聞きながら待つ）
+	for i in 40:
+		reply = await request("snapshot")
+		if int(reply["view"]["busy"]) == 0:
+			break
+		await wait(0.4)
 	reply = await request("snapshot")
 	check(str(reply["view"]["tags"][0]) == "02H" and int(reply["view"]["busy"]) == 0, "the host is dressed and out")
 	check(str(tags()[0]) == "02H" and game.players[1].vis.visible, "and still looks so for the late joiner")
