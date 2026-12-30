@@ -398,7 +398,7 @@ func _neck_out(vis: Node3D, t: float) -> void:
 	lift.rise = 0.62 * exp(-3.2 * t) * sin(18.0 * t) if t <= 0.75 else 0.0
 
 
-# 決めの動きで、監督のカチンコが閉じた所で鳴らす（動きのデータの .345 の所。new04h/motions04h.py の SN）
+# 決めの動きで、監督のカチンコが閉じた所で鳴らす（動きのデータの .345 の所。音の頭に 0.03 秒の無音があるので、その分早く。new04h/motions04h.py の SN）
 func _clappers() -> void:
 	for who: int in game.players:
 		var body := _body(who)
@@ -406,8 +406,8 @@ func _clappers() -> void:
 			_cues.erase(who)
 			continue
 		var at: float = body.vis.anim.current_animation_position / maxf(body.vis.anim.current_animation_length, 0.01)
-		if float(_cues.get(who, at)) < 0.345 and at >= 0.345:
-			Sfx.play("clap", body.global_position + Vector3(0, 1.6, 0), 8.0)
+		if float(_cues.get(who, at)) < 0.335 and at >= 0.335:
+			Sfx.play("clapper", body.global_position + Vector3(0, 1.6, 0), -2.0)
 		_cues[who] = at
 
 

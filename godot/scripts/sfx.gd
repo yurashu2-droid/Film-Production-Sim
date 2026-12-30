@@ -91,6 +91,7 @@ func resynthesize() -> void:
 	_streams.clear()
 	_synth_sfx()
 	_streams.merge(SAMPLED_SFX, true)
+	_streams["clapper"] = _led_in(SAMPLED_SFX["clap"], 0.03)
 	_takes.clear()
 	for sound: String in SAMPLE_NAMES:
 		for dir: String in SAMPLE_DIRS:
@@ -141,6 +142,16 @@ func get_stream(sound: String) -> AudioStreamWAV:
 
 func current_music() -> String:
 	return _music_name
+
+
+# 頭に短い無音を足した写し。再生の出だしの 0.01 秒は、エンジンが音量をなめらかに上げるので、
+# そこに「カッ」が固まっている音は頭が削れて、こもって小さく聞こえる（カチンコで -2dB が -21dB になっていた）
+func _led_in(from: AudioStreamWAV, sec: float) -> AudioStreamWAV:
+	var out: AudioStreamWAV = from.duplicate()
+	var quiet := PackedByteArray()
+	quiet.resize(int(from.mix_rate * sec) * (4 if from.stereo else 2))      # 16 ビット
+	out.data = quiet + from.data
+	return out
 
 
 func play(sound: String, position: Variant = null, volume_db: float = 0.0) -> void:

@@ -1,6 +1,6 @@
 extends SceneTree
 
-const ONESHOTS: Array[String] = ["explosion", "explosion_fizzle", "clap", "pickup", "drop", "fix", "unfix",
+const ONESHOTS: Array[String] = ["explosion", "explosion_fizzle", "clap", "clapper", "pickup", "drop", "fix", "unfix",
 	"ui_ok", "ui_fail", "cue", "countdown", "countdown_go", "success_fanfare", "thump"]
 const MUSIC: Array[String] = ["music_confession", "music_reunion", "music_tension"]
 
