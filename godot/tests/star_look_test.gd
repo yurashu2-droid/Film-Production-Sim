@@ -133,6 +133,29 @@ func run() -> void:
 	await frames(4)
 	check(str(me.vis.tag) == "02H", "back to the frog: the star look is kept")
 
+	# ---- 段ボール頭：頭の道具箱は、小さい箱でも使える ----
+	game.host_ev("stars", [{1: ["02", "09"]}])
+	game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find("09"))
+	await frames(4)
+	var small: Array = game.props.values().filter(func(p: Node) -> bool: return p is RigidBody3D and game.talent.stow_refusal(1, p) == "")
+	check(str(me.vis.tag) == "09H" and game.talent.cast_of(1) == "09" and small.size() >= 3, "the box head keeps its talent (%d props fit)" % small.size())
+	for i in 3:
+		var one: RigidBody3D = small[i]
+		one.restore([me.global_position + me.flat_forward() * 0.9 + Vector3(0, 0.5, 0), Quaternion.IDENTITY, false])
+		await frames(2)
+		game.talent.host_stow(1, one)
+		await frames(4)
+	check(game.talent.stowed_of(1).size() == 3, "three things go into the small box")
+	var rack: Node3D = me.vis.skel.get_node_or_null("TalentStow")
+	check(rack != null and rack.get_child_count() == 3, "three things stick out of the small box")
+	var lid: float = me.vis.skel.to_global(Vector3(0, 3.21, 0)).y
+	check(absf(game.talent.head_top(me).y - lid) < 0.12, "they are taken from the lid, not from the cardboard fringe above it (%.2f / %.2f)" % [game.talent.head_top(me).y, lid])
+	game.talent.host_spill(1)
+	await frames(3)
+	check(rack.get_child_count() == 0, "and out again")
+	game.h_select_cast.rpc_id(1, 5)
+	await frames(4)
+
 	# ---- 見返し ----
 	check(game.hooks.records("star"), "the bus is recorded")
 	var here := me.global_position

@@ -28,6 +28,7 @@ const DAMP := 0.5
 const LAND := 0.24              # 着地の速さを、手の沈みの勢いにする割合
 const TURN := 0.012             # 見回す速さ1ラジアン/秒あたりの遅れ（ラジアン）
 const TURN_MOST := 0.05
+const BUSY_LEFT := ["09H"]       # 立ち姿で、左手を服に添えているキャラ（自分の画面では、右手と同じ形で下ろす）
 # 太い腕のキャラは、立っているだけで画面を広くふさぐ。手の場所を下げて、写る広さをそろえる（m）
 const LOW := {"01": 0.09, "02": 0.05, "M02": 0.0}
 
@@ -105,7 +106,18 @@ func _standing() -> Array[Transform3D]:
 	for i in skel.get_bone_count():
 		var parent := skel.get_bone_parent(i)
 		out.append(out[parent] * local[i] if parent >= 0 else local[i])
+	if BUSY_LEFT.has(vis.tag):
+		_copy_right(out)
 	return out
+
+
+# 左腕を、右腕の鏡写しにする（骨の向きの決まりが左右で違う分は、最初の姿勢どうしの差で直す）
+func _copy_right(pose: Array[Transform3D]) -> void:
+	var flip := Transform3D(Basis.from_scale(Vector3(-1, 1, 1)), Vector3.ZERO)
+	for i in skel.get_bone_count():
+		var twin := skel.find_bone(String(skel.get_bone_name(i)).trim_suffix(".L") + ".R")
+		if Arms._is_arm(skel, i, "L") and twin >= 0:
+			pose[i] = flip * pose[twin] * (flip * skel.get_bone_global_rest(twin)).affine_inverse() * skel.get_bone_global_rest(i)
 
 
 # 毎コマ（player.gd の _process から）：見せ方と、手の揺れを進める

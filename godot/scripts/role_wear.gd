@@ -63,12 +63,19 @@ const FIT := {
 	"02": {"bone": "FACE", "at": Vector3(0, 2.13, -0.02), "up": Vector3(0, 0.99, -0.12), "a": 0.39, "b": 0.365, "c": 0.34, "dome": 0.11, "cut": [[7664, 1870]], "tris": 14888},
 	"02H": {"bone": "FACE", "at": Vector3(0, 3.14, 0.0), "up": Vector3(0, 0.99, -0.12), "a": 0.225, "b": 0.255, "c": 0.23, "dome": 0.13, "cut": [[6870, 2132]], "tris": 17984},
 	"01H": {"bone": "FACE", "at": Vector3(0, 3.055, -0.045), "up": Vector3(0, 0.99, -0.12), "a": 0.238, "b": 0.255, "c": 0.23, "dome": 0.165, "cut": [[20148, 408]], "hair": [[15936, 4620]], "tris": 21686},
+	"09H": {"bone": "FACE", "at": Vector3(0, 3.215, -0.03), "up": Vector3(0.05, 1, -0.03), "a": 0.20, "b": 0.19, "c": 0.19, "dome": 0.015, "cut": [[1970, 264]], "tris": 15394, "keep": ["shades", "headset", "nejiri", "hachimaki"]},
 	"06": {"bone": "FACE", "at": Vector3(0, 3.13, 0), "up": Vector3(0, 0.99, -0.06), "a": 0.50, "b": 0.44, "c": 0.43, "dome": 0.33, "cut": [[0, 1572]], "tris": 21664},
 }
 # 段ボールの箱の頭に「巻く・かぶる」物は、小さくのせずに、箱の形に合わせて角ばらせる
-const BOX_WRAP := {"bone": "FACE", "at": Vector3(-0.03, 3.05, -0.06), "up": Vector3(0, 1, 0), "a": 0.905, "b": 0.725, "c": 0.26, "box": 9.0, "cut": [], "tris": 0}
+const BOX_WRAP := {
+	"09": {"bone": "FACE", "at": Vector3(-0.03, 3.05, -0.06), "up": Vector3(0, 1, 0), "a": 0.905, "b": 0.725, "c": 0.26, "round": 0.36, "box": 9.0},
+	"09H": {"bone": "FACE", "at": Vector3(-0.003, 3.164, -0.02), "up": Vector3(0, 1, 0), "a": 0.237, "b": 0.196, "c": 0.105, "round": 0.146, "box": 9.0},
+}
 # 箱の頭に巻く帯：細いまま伸ばすと糸のように見えるので、幅を広く取る
-const BOX_BAND := {"bone": "FACE", "at": Vector3(-0.03, 2.99, -0.06), "up": Vector3(0, 1, 0), "a": 0.905, "b": 0.725, "c": 0.52, "box": 9.0}
+const BOX_BAND := {
+	"09": {"bone": "FACE", "at": Vector3(-0.03, 2.99, -0.06), "up": Vector3(0, 1, 0), "a": 0.905, "b": 0.725, "c": 0.52, "round": 0.36, "box": 9.0},
+	"09H": {"bone": "FACE", "at": Vector3(-0.003, 3.14, -0.02), "up": Vector3(0, 1, 0), "a": 0.237, "b": 0.196, "c": 0.21, "round": 0.146, "box": 9.0},
+}
 const BANDS := ["nejiri", "hachimaki", "bandage"]
 # 髪をしまった頭（COVERS の物）
 const BARE := {
@@ -96,7 +103,7 @@ const ON_BODY := ["card", "bowtie", "corsage", "star", "whistle", "panel", "furo
 const CHEST := {
 	"M02": {"k": 1.25, "w": 0.30, "h": 1.0}, "04": {"k": 0.72, "w": 0.10, "h": 0.55}, "09": {"k": 1.1, "w": 0.25, "h": 0.95},
 	"03": {"k": 0.95, "w": 0.16, "h": 1.0}, "01": {"k": 1.25, "w": 0.27, "h": 1.0}, "02": {"k": 1.25, "w": 0.28, "h": 1.0},
-	"06": {"k": 1.35, "w": 0.28, "h": 1.15}, "02H": {"k": 0.95, "w": 0.18, "h": 1.0}, "01H": {"k": 0.85, "w": 0.13, "h": 1.0},
+	"06": {"k": 1.35, "w": 0.28, "h": 1.15}, "02H": {"k": 0.95, "w": 0.18, "h": 1.0}, "01H": {"k": 0.85, "w": 0.13, "h": 1.0}, "09H": {"k": 0.90, "w": 0.16, "h": 1.0},
 }
 # 小さくて見えにくい物は、大きめに
 const BIGGER := {"whistle": 1.7, "star": 1.35, "corsage": 1.2, "bowtie": 1.15}
@@ -145,7 +152,7 @@ func _build(holder: Node3D, color: Color) -> void:
 		tag = "01"                              # 表に無いキャラ（紹介動画の依頼主など）
 	var delay := 0.0
 	for item: String in items:
-		if not ON_BODY.has(item) and skel != null:
+		if not ON_BODY.has(item) and skel != null and item not in FIT[tag].get("keep", []):
 			_take_off_own_hat(holder, tag, COVERS.has(item))
 	for item: String in items:
 		var on_body := ON_BODY.has(item)
@@ -155,6 +162,11 @@ func _build(holder: Node3D, color: Color) -> void:
 		var made: Array = _chest_parts(item, tag, color) if on_body else [[_seat_of(fit, item), _shape(item, tag, fit), true]]
 		for m: Array in made:
 			_put(hook, m[0], m[1], bool(m[2]), color, delay, item)
+		if skel != null and item in ["card", "whistle"]:
+			var wrap: Node = load("res://scripts/star_wrap.gd").of(holder)
+			if wrap != null:                    # ハリウッドの姿：腹が出たら、首から下げた物も、腹に乗って前へ出る
+				var neck: float = BodyTable.TABLE[tag]["neck"]
+				wrap.hang(hook, Vector3(0, neck, _skin(tag, 0.0, neck - 0.05)))
 		delay += GAP
 	if skel != null:
 		top *= 1.0 / UNIT
@@ -189,15 +201,15 @@ static func _fit_for(item: String, tag: String) -> Dictionary:
 	var fit := _fit_shape(item, tag)
 	if item == "bandage":                # 頭に巻き付ける物は、てっぺんの丸みに沿わせる（浮いた輪に見えないように）
 		fit = fit.duplicate()
-		fit["c"] = 0.36 if fit.has("box") else maxf(float(fit.get("dome", 0.17)) * 1.15, float(fit["a"]) * 0.55)
+		fit["c"] = float(fit["round"]) if fit.has("box") else maxf(float(fit.get("dome", 0.17)) * 1.15, float(fit["a"]) * 0.55)
 	return fit
 
 
 static func _fit_shape(item: String, tag: String) -> Dictionary:
 	if tag == "":
 		return PANEL_SEAT
-	if tag == "09" and WRAPS.has(item):
-		return BOX_BAND if BANDS.has(item) else BOX_WRAP
+	if BOX_WRAP.has(tag) and WRAPS.has(item):
+		return BOX_BAND[tag] if BANDS.has(item) else BOX_WRAP[tag]
 	if HOODS.has(tag) and item == "ninja":
 		return HOODS[tag]
 	if BARE.has(tag) and COVERS.has(item):
@@ -353,11 +365,12 @@ static func _surface(mesh: ArrayMesh, pos: PackedVector3Array, nor: PackedVector
 # ---- 自前の帽子を脱ぐ ----
 
 func _take_off_own_hat(holder: Node3D, tag: String, hair: bool) -> void:
+	var covered: bool = hair and (FIT[tag].has("hair") or BOX_WRAP.has(tag))          # 頭をおおう物の下では、はがれた頭のテープも隠す
 	hair = hair and FIT[tag].has("hair")
 	if "skel" in holder and holder.skel != null:
 		var wrap: Node = load("res://scripts/star_wrap.gd").of(holder)          # ハリウッドの姿は、先にテープを巻く（後から巻くと、脱いだ帽子が戻る）
-		if wrap != null:
-			wrap.hair_away = hair
+		if wrap != null and covered:
+			wrap.hair_away = true
 	var cut: Array = FIT[tag]["hair" if hair else "cut"]
 	var id := tag + ("髪" if hair else "")
 	if cut.is_empty() or not _stripped.is_empty():

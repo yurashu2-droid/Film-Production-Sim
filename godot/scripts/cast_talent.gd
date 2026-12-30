@@ -40,6 +40,8 @@ const HAIR_STORED := -(1 << 30)      # しまってある毛の束の stored_in�
 const SLOT_AT := [Vector3(0.46, 0.0, 0.04), Vector3(-0.02, 0.0, -0.14), Vector3(-0.48, 0.0, 0.06)]
 const SLOT_LEAN := [-0.26, 0.05, 0.24]
 const SLOT_TURN := [-0.5, 0.2, 0.6]
+# ハリウッドの姿の、小さい箱：top＝箱の上の面（前髪のふたは数えない）、wide＝並べる幅、back＝前髪の後ろへ下げる、size＝見える物の大きさ
+const SMALL_BOX := {"09H": {"top": 3.21, "wide": 0.30, "back": 0.05, "size": 0.80}}
 
 var game: Node
 var stowed := {}          # 参加者のID → しまってある物のID（古い順。最後が、次に出る物）
@@ -283,6 +285,8 @@ func head_top(pl: Node) -> Vector3:
 
 # 頭のてっぺんの高さ（キャラの素材の大きさで。体のメッシュのいちばん上）
 func _head_top_y(vis: Node3D) -> float:
+	if SMALL_BOX.has(vis.tag):
+		return float(SMALL_BOX[vis.tag]["top"])
 	if vis.has_meta("talent_top"):
 		return float(vis.get_meta("talent_top"))
 	var top := 0.0
@@ -1320,7 +1324,7 @@ func _process(delta: float) -> void:
 		if vis == null or not is_instance_valid(vis) or vis.skel == null:
 			continue
 		_show_neck(pl, vis, vis.tag == NECK and shown_neck(who), delta)
-		if vis.tag == BOX_HEAD:
+		if Stars.base_of(vis.tag) == BOX_HEAD:
 			_show_stowed(vis, shown_stowed(who))
 		elif vis.tag == ROBOT:
 			_show_lamp(vis, shown_lamp(who))
@@ -1397,15 +1401,16 @@ func _show_stowed(vis: Node3D, list: Array) -> void:
 		old.queue_free()
 	var rest: Transform3D = vis.skel.get_bone_global_rest(vis.skel.find_bone("HEAD"))
 	var unit: float = 1.0 / vis.SCALE          # キャラの素材は縮めて使っているので、その分を戻す
+	var small: Dictionary = SMALL_BOX.get(vis.tag, {})
 	for i in mini(list.size(), SLOT_AT.size()):
 		var prop: Node3D = game.props.get(list[i])
 		if prop == null or prop.visual == null:
 			continue
 		var longest: float = maxf(prop.half.x, maxf(prop.half.y, prop.half.z)) * 2.0
-		var rate: float = Talents.stow_show_size(prop.half) / maxf(longest, 0.01)
+		var rate: float = Talents.stow_show_size(prop.half) * float(small.get("size", 1.0)) / maxf(longest, 0.01)
 		var tall: float = prop.half.y * 2.0 * rate
 		# 下の3分の1くらいを頭に沈めて、顔を出しているように見せる
-		var at: Vector3 = SLOT_AT[i] + Vector3(0, _head_top_y(vis) + (tall * 0.5 - minf(tall * 0.3, 0.11)) * unit, 0)
+		var at: Vector3 = SLOT_AT[i] * float(small.get("wide", 1.0)) + Vector3(0, _head_top_y(vis) + (tall * 0.5 - minf(tall * 0.3, 0.11)) * unit, -float(small.get("back", 0.0)))
 		var slot := Node3D.new()
 		slot.transform = rest.affine_inverse() * Transform3D((Basis(Vector3.UP, SLOT_TURN[i]) * Basis(Vector3.BACK, SLOT_LEAN[i])).scaled(Vector3.ONE * unit), at)
 		rack.add_child(slot)

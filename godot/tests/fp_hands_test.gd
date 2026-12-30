@@ -58,8 +58,8 @@ func climb() -> void:
 	wall.add_child(form)
 	game.add_child(wall)
 	wall.global_position = Vector3(64.4, 1.15, 16.6)
-	game.host_ev("stars", [{1: ["01", "02"]}])
-	for tag: String in ["01", "02"]:
+	game.host_ev("stars", [{1: ["01", "02", "09"]}])
+	for tag: String in ["01", "02", "09"]:
 		game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find(tag))
 		for i in 6:
 			await physics_frame
@@ -71,6 +71,8 @@ func climb() -> void:
 		press([])
 		for i in 20:
 			await after.done
+		var pair := [seen("L"), seen("R")]
+		check(pair[0].x < -0.5 and pair[1].x > 0.5 and absf(pair[0].x + pair[1].x) < 0.5, "%s のハリウッドの姿も、立っている時は左右の角に手がある %s" % [tag, pair])
 		var bare := 0
 		var held := 0
 		var top := 0.0

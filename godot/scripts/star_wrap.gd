@@ -10,6 +10,7 @@ const LEVEL_BANDS := [[], [0, 1], [2, 3], [4, 5], [6, 7]]
 const BONES := {"head": "HEAD", "hand_l": "HAND.L", "hand_r": "HAND.R"}
 const GROW := {"head": 0.34, "hand_l": 0.42, "hand_r": 0.42}      # 骨で大きくする所が、どれだけ大きくなるか
 const LAST := 4
+const HANG := {"09H": 0.60, "02H": 0.46, "01H": 0.66}             # 腹がふくらんだ時、首から下げた物が前へ出る角度
 const HEAD_BAND := 7
 const SPRING := 210.0
 const DAMP := 9.0                    # 弱め：3回くらい、ぼよぼよする
@@ -42,6 +43,8 @@ var _was := Vector3.ZERO
 var _speed := 0.0
 var _t := 0.0
 
+var _hung: Array = []                # 首から下げた物：[置き場所, 元の置き方, 首の前の場所]
+
 signal popped_out(part: String)          # その所が、ふくらみ始めた（音を鳴らす人へ）
 
 
@@ -61,6 +64,12 @@ static func of(body: Node3D) -> SkeletonModifier3D:
 	body.skel.add_child(made)
 	made.call("_build", body)
 	return made
+
+
+# 首から下げた物を、腹のふくらみに乗せる（首の前を支点に、下を前へ振り出す）
+func hang(hook: Node3D, neck: Vector3) -> void:
+	_hung.append([hook, hook.transform, neck])
+	_show()
 
 
 func _build(body: Node3D) -> void:
@@ -110,10 +119,18 @@ func _build(body: Node3D) -> void:
 	_show()
 
 
+# 髪のゆれ方：硬さ、止まりやすさ、重さ、太さ、先の長さ。髪が短くて背中に届かなければ、当たりも要らない
+const SWAY := {
+	"01H": {"stiff": 10.0, "drag": 0.20, "gravity": 1.5, "radius": 0.11, "tip": 0.2, "back": true},
+	"09H": {"stiff": 26.0, "drag": 0.16, "gravity": 0.0, "radius": 0.02, "tip": 0.1, "back": false},      # 段ボールの前髪：硬くて、びよんと戻る
+}
+
+
 # 長い髪（HAIR.1〜3）は、頭の動きに遅れてついて来て、行きすぎて戻る。髪の骨が無いキャラには何もしない
 func _sway() -> void:
 	if vis.skel.find_bone("HAIR.1") < 0:
 		return
+	var how: Dictionary = SWAY.get(str(vis.tag), SWAY["01H"])
 	var spring := SpringBoneSimulator3D.new()
 	spring.name = "HairSway"
 	vis.skel.add_child(spring)
@@ -121,11 +138,13 @@ func _sway() -> void:
 	spring.set_root_bone_name(0, "HAIR.1")
 	spring.set_end_bone_name(0, "HAIR.3")
 	spring.set_extend_end_bone(0, true)
-	spring.set_end_bone_length(0, 0.2)
-	spring.set_stiffness(0, 10.0)
-	spring.set_drag(0, 0.20)
-	spring.set_gravity(0, 1.5)
-	spring.set_radius(0, 0.11)
+	spring.set_end_bone_length(0, how["tip"])
+	spring.set_stiffness(0, how["stiff"])
+	spring.set_drag(0, how["drag"])
+	spring.set_gravity(0, how["gravity"])
+	spring.set_radius(0, how["radius"])
+	if not how["back"]:
+		return
 	var back := SpringBoneCollisionCapsule3D.new()      # 背中へめり込まない
 	spring.add_child(back)
 	back.bone_name = "CHEST"
@@ -276,6 +295,13 @@ func _show() -> void:
 		for m: MeshInstance3D in [_body, _tape]:
 			if _shape[name_of] < m.get_blend_shape_count():
 				m.set_blend_shape_value(_shape[name_of], amount)
+	for i in range(_hung.size() - 1, -1, -1):
+		var row: Array = _hung[i]
+		if not is_instance_valid(row[0]):
+			_hung.remove_at(i)
+			continue
+		var tilt := Transform3D(Basis(Vector3.RIGHT, -float(HANG.get(str(vis.tag), 0.5)) * maxf(float(_x["belly"]), 0.0)), Vector3.ZERO)
+		(row[0] as Node3D).transform = (row[1] as Transform3D) * Transform3D(Basis.IDENTITY, row[2]) * tilt * Transform3D(Basis.IDENTITY, -(row[2] as Vector3))
 	_tape.layers = _body.layers
 	_tape.visible = _body.visible
 	for n: int in _strips:

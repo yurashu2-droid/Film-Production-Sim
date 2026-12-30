@@ -154,7 +154,7 @@ func run() -> void:
 		await frames(20)
 		check(str(me.vis.tag) == stars.UP[base] and tapes() != null and tapes()._ends.size() == 10 and tapes()._body.mesh.get_blend_shape_count() == 10, "%s にも、テープが10本巻いてある" % stars.UP[base])
 		if me.vis.skel.find_bone("HAIR.1") >= 0:
-			check(me.vis.skel.get_node_or_null("HairSway") != null, "%s の長い髪は、遅れてついて来る" % stars.UP[base])
+			check(me.vis.skel.get_node_or_null("HairSway") != null, "%s の髪は、遅れてついて来る" % stars.UP[base])
 		for n in range(1, 5):
 			tape.tape[1]["load"] = tape.LOAD[n]
 			await until_level(n, 240)
@@ -163,6 +163,7 @@ func run() -> void:
 		tape.tape[1]["load"] = tape.LOAD[5] + 1.0
 		await frames(20)
 		check(str(me.vis.tag) == base, "%s も、はじけて元の姿に戻る" % stars.UP[base])
+		await frames(110)                    # 飛び出した体が、着地するまで（次の人が、着地ではじけないように）
 	print("STAR_TAPE_TEST_FAIL" if failed else "STAR_TAPE_TEST_OK")
 	await frames(2)
 	quit(1 if failed else 0)

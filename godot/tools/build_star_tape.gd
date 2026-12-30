@@ -9,6 +9,7 @@ const LIFT := 0.014                 # 体から浮かせる厚み
 const PINCH := 0.075                # 食い込みの幅
 
 # キャラごとの表。part＝ふくらむ所。axis＝その真ん中の線、bumps＝[線の上の位置, 幅, ふくらむ量]
+#   firm＝テープが効いている間は、線の上のこの位置から下を、ふくらませない（腰だけ丸くなって、下着のように見えないように）
 #   within＝線からこの距離より外は、ふくらませず、帯も巻かない（スカートの中の脚。布まで一緒にふくらまないように）
 const CASTS := {
 	"02H": {
@@ -57,6 +58,30 @@ const CASTS := {
 		],
 		"head": {"bones": ["HEAD", "FACE", "JAW", "EYE.L", "EYE.R", "LID.L", "LID.R", "HAIR.1"], "at": Vector3(0, 0, -0.03), "axis": Vector3.UP},
 	},
+	# 段ボール頭：ふくらむのは下腹（元の、たまごの体）。頭は箱の横から後ろへ巻く（目と、角の口は、よける）
+	"09H": {
+		"rigid": 0.10,                      # これより小さい部品（ボタン・留め金）は、伸ばさずに、そのまま押し出す
+		"parts": {
+			"belly": {"bones": ["BODY", "CHEST"], "at": Vector3(0, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.90, 0.17, 0.27], [2.06, 0.15, 0.10]], "front": 0.45, "firm": [1.74, 1.96]},
+			"arm_l": {"bones": ["UPPER_ARM.L", "FOREARM.L", "HAND.L"], "at": Vector3(0, 2.485, 0.0), "axis": Vector3.RIGHT, "bumps": [[0.57, 0.14, 0.13], [1.01, 0.13, 0.13]], "front": 0.0},
+			"arm_r": {"bones": ["UPPER_ARM.R", "FOREARM.R", "HAND.R"], "at": Vector3(0, 2.485, 0.0), "axis": Vector3.LEFT, "bumps": [[0.57, 0.14, 0.13], [1.01, 0.13, 0.13]], "front": 0.0},
+			"leg_l": {"bones": ["THIGH.L", "SHIN.L"], "at": Vector3(0.128, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.18, 0.18, 0.045], [0.77, 0.10, 0.06]], "front": 0.0},
+			"leg_r": {"bones": ["THIGH.R", "SHIN.R"], "at": Vector3(-0.128, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.18, 0.18, 0.045], [0.77, 0.10, 0.06]], "front": 0.0},
+		},
+		"bands": [
+			{"ring": ["arm_l", 0.585, 0.08, 20.0, 385.0]},
+			{"ring": ["arm_l", 1.02, -0.07, -40.0, 385.0]},
+			{"ring": ["arm_r", 0.585, -0.08, 30.0, 385.0]},
+			{"ring": ["leg_r", 1.27, 0.10, -30.0, 385.0]},
+			{"ring": ["belly", 2.17, 0.06, 40.0, 390.0]},
+			{"ring": ["belly", 1.94, -0.04, -35.0, 390.0]},
+			{"ring": ["leg_l", 0.80, 0.08, 25.0, 385.0]},
+			{"ring": ["head", 3.09, 0.03, 68.0, 224.0]},
+			{"back": [Vector2(-0.22, 2.50), Vector2(0.20, 2.08)]},
+			{"back": [Vector2(0.22, 2.47), Vector2(-0.20, 2.11)]},
+		],
+		"head": {"bones": ["HEAD", "FACE", "JAW"], "at": Vector3(0, 0, 0.0), "axis": Vector3.UP},
+	},
 }
 const STEPS := 44                   # 帯の長さ方向の分け方
 const ROWS := 3
@@ -98,6 +123,7 @@ func _make(tag: String) -> void:
 		for kind: String in ["ham", "full"]:
 			kinds.append([part, kind])
 			shapes.add_blend_shape("%s_%s" % [kind, part])
+	var solid := _solid_centers(float(_spec.get("rigid", 0.0)))
 	var moved: Array = []                 # 形ごとの、頂点の動き
 	var blends: Array = []
 	for k: Array in kinds:
@@ -110,6 +136,11 @@ func _make(tag: String) -> void:
 			if w < 0.001:
 				continue
 			var p := _vert[i]
+			if solid.has(i):
+				var push := _swell(solid[i], k[0], k[1]) * w * 1.05       # 伸びた布に、めり込まないように
+				shift[i] = push
+				pos[i] = p + push
+				continue
 			var d := _swell(p, k[0], k[1]) * w
 			if d.length() < 0.00001:
 				continue
@@ -131,6 +162,37 @@ func _make(tag: String) -> void:
 	ResourceSaver.save(shapes, "res://assets/cast/cast%s_swell.res" % tag, ResourceSaver.FLAG_COMPRESS)
 	_tape(tag, kinds, moved)
 	model.free()
+
+
+# 小さくて固い部品の、頂点 → その部品の真ん中（つながった三角のかたまりごと）
+func _solid_centers(size: float) -> Dictionary:
+	var out := {}
+	if size <= 0.0:
+		return out
+	var same := {}                        # 同じ所にある頂点（絵の継ぎ目で分かれている）は、ひとつと数える
+	var up: Array = []                    # 関数の中から書きかえるので、ふつうの Array
+	up.resize(_vert.size())
+	for i in _vert.size():
+		var key := (_vert[i] * 20000.0).round()
+		up[i] = int(same.get_or_add(key, i))
+	var root := func(i: int) -> int:
+		while up[i] != i:
+			up[i] = up[up[i]]
+			i = up[i]
+		return i
+	for t in _index.size() / 3:
+		var a: int = root.call(_index[t * 3])
+		for q in [1, 2]:
+			up[root.call(_index[t * 3 + q])] = a
+	var box := {}
+	for i in _vert.size():
+		var r: int = root.call(i)
+		box[r] = (box[r] as AABB).expand(_vert[i]) if box.has(r) else AABB(_vert[i], Vector3.ZERO)
+	for i in _vert.size():
+		var b: AABB = box[root.call(i)]
+		if b.get_longest_axis_size() < size:
+			out[i] = b.get_center()
+	return out
 
 
 func _weight(i: int, bones: Array) -> float:
@@ -181,6 +243,8 @@ func _swell(p: Vector3, name: String, kind: String) -> Vector3:
 	if part.has("within"):
 		size *= 1.0 - smoothstep(float(part["within"]) * 0.75, float(part["within"]), r)
 	if kind == "ham":
+		if part.has("firm"):
+			size *= smoothstep(float(part["firm"][0]), float(part["firm"][1]), s)
 		var cut := _pinch(p, name)
 		return out * (size * 0.52 * (1.0 - cut) - 0.042 * cut * smoothstep(0.05, 0.12, r))
 	return out * size
