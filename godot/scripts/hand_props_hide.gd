@@ -5,9 +5,12 @@ extends SkeletonModifier3D
 ## 段ボール頭（09）の手の紙は、使い道が無いので、いつも外しておく（2026-10-24 ユーザー）
 const BONES := ["PROP", "CLAP"]
 const ALWAYS_HIDE := ["09"]
+# 小道具が動きの中で出たり消えたりするキャラ（モップの王様のハリウッドの姿：大木づちを、マントの後ろから出す）。大きさは、動きのデータに任せる
+const KEYED := ["06H"]
 
 var hidden := false
 var always := false             # 物を持っていなくても外す
+var keyed := false
 var _bones: PackedInt32Array = PackedInt32Array()
 
 
@@ -18,6 +21,7 @@ func setup(skel: Skeleton3D) -> void:
 	while up != null:
 		if "tag" in up and up.get("tag") is String:
 			always = str(up.get("tag")) in ALWAYS_HIDE
+			keyed = str(up.get("tag")) in KEYED
 			break
 		up = up.get_parent()
 	for name: String in BONES:
@@ -32,7 +36,7 @@ func has_props() -> bool:
 
 func _process_modification() -> void:
 	var s := get_skeleton()
-	if s == null:
+	if s == null or (keyed and not hidden and not always):
 		return
 	for b: int in _bones:
 		s.set_bone_pose_scale(b, Vector3.ONE * 0.001 if hidden or always else Vector3.ONE)

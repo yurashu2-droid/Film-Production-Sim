@@ -10,6 +10,11 @@ const Stars := preload("res://scripts/star_casts.gd")
 const Wrap := preload("res://scripts/star_wrap.gd")
 const Burst := preload("res://scripts/star_burst.gd")
 const Scrap := preload("res://scripts/star_scrap.gd")
+const Strip := preload("res://scripts/star_strip.gd")
+const ROPES := {"06H": Color(0.86, 0.80, 0.68)}      # はじけた時に、体がひもにほどけるキャラと、ひもの色
+# ほどけるひも：[向き（度。0＝前）, 高さ, 長さ, 横の速さ, 上の速さ, 残る秒]。乱数にせず、1本ずつ決める
+const ROPE_THROW := [[12, 1.35, 0.85, 3.6, 3.2, 3.0], [52, 1.10, 0.70, 4.6, 2.2, 2.6], [96, 1.50, 0.80, 3.0, 4.4, 3.2], [140, 1.20, 0.65, 4.2, 2.6, 2.5],
+	[188, 1.45, 0.90, 2.6, 4.9, 3.3], [226, 1.05, 0.70, 4.4, 2.0, 2.4], [268, 1.40, 0.80, 3.2, 4.0, 3.1], [312, 1.15, 0.75, 4.8, 2.4, 2.7], [338, 0.80, 0.60, 2.4, 5.4, 3.4]]
 const LOAD := [0.0, 26.0, 44.0, 62.0, 77.0, 90.0]      # 段が進む負担（立っているだけなら、秒と同じ）。最後が、はじける所
 const RUN := 0.7                   # 走っている間、足す分
 const LAND := 1.6                  # 1回の着地
@@ -276,6 +281,9 @@ func _pop(who: int) -> void:
 	if Wrap.STIFF.has(str(body.vis.tag)):     # 鉄の体：外側の板と前輪が、外れて飛ぶ
 		Scrap.spawn(game, body.vis, floor_y)
 		_clank(mid, 0.0)
+	elif ROPES.has(str(body.vis.tag)):       # 毛ひもで組んだ筋肉とよろい：輪が抜けて飛び、ひもが、いっぺんにほどける
+		Scrap.spawn(game, body.vis, floor_y)
+		_unravel(body, floor_y)
 	hat.pin = _on_head.bind(body)
 	hat.ball = _head_ball.bind(body)
 	if _hats.has(who) and is_instance_valid(_hats[who][0]):
@@ -294,6 +302,25 @@ func _pop(who: int) -> void:
 			body.velocity.y = 6.4             # 小さい体が、上へ飛び出す
 			_shake = 1.3
 	pops[who] = 0.0
+
+
+# ほどけた毛ひもが、体のまわりから四方へ飛んで、床にくたっと落ちる
+func _unravel(body: Node3D, floor_y: float) -> void:
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = ROPES[str(body.vis.tag)]
+	paint.roughness = 1.0
+	paint = Scrap.near_clear(paint)
+	var face := Basis(Vector3.UP, body.vis.global_rotation.y)
+	for i in ROPE_THROW.size():
+		var row: Array = ROPE_THROW[i]
+		var a := deg_to_rad(float(row[0]))
+		var out := face * Vector3(sin(a), 0, cos(a))
+		var at: Vector3 = body.global_position + out * 0.24
+		var rope: MeshInstance3D = Strip.new()
+		game.add_child(rope)
+		rope.loose_rope(at + Vector3(0, float(row[1]) + float(row[2]) * 0.5, 0), at + Vector3(0, float(row[1]) - float(row[2]) * 0.5, 0), 0.036, paint, i)
+		rope.ground(floor_y)
+		rope.let_go(out * float(row[3]) + Vector3(0, float(row[4]), 0), float(row[5]))
 
 
 # ---- 全員：見た目 ----

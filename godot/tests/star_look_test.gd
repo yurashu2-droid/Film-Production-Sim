@@ -156,6 +156,20 @@ func run() -> void:
 	await frames(3)
 	check(rack.get_child_count() == 0, "and out again")
 
+	# ---- 毛ひもの王様：頭の毛はそのまま使える。大木づちは、見せる動きの間だけ手にある ----
+	game.host_ev("stars", [{1: ["02", "06", "09"]}])
+	game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find("06"))
+	await frames(10)
+	var tufts: Node3D = me.vis.skel.get_node_or_null("TalentTufts")
+	check(str(me.vis.tag) == "06H" and game.talent.cast_of(1) == "06" and tufts != null and tufts.get_child_count() == 1, "the king keeps his talent: tufts grow from the small crown")
+	var hammer: int = me.vis.skel.find_bone("PROP")
+	check(me.vis.skel.get_bone_pose_scale(hammer).x < 0.01, "no hammer in the hand while standing")
+	game.host_ev("perform", [1, Stars.SHOWN_OFF["06H"]])
+	await frames(60)
+	check(str(me.vis.current) == "plant" and me.vis.skel.get_bone_pose_scale(hammer).x > 0.9, "the hammer comes out from behind the cape (%s %.2f)" % [me.vis.current, me.vis.skel.get_bone_pose_scale(hammer).x])
+	await frames(180)
+	check(me.vis.skel.get_bone_pose_scale(hammer).x < 0.01, "and is gone again")
+
 	# ---- ロボット：おなかのランプはそのまま使える。長いフォークは、前に物があると縮む ----
 	game.host_ev("stars", [{1: ["02", "09", "M02"]}])
 	game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find("M02"))

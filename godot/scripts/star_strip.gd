@@ -7,9 +7,11 @@ const DRAG := 0.955                  # 薄いので、空気でよく止まる
 const CURL := 0.13                   # くせ：1節ごとに、この角度だけ巻く
 const STIFF := 0.16
 const WIDTH := 0.075
+const SIDES := 6
 
 var pin: Callable                    # () -> [位置, はがれていく向き, 幅の向き, 外向き]。空なら、離れて飛んでいる
 var ball: Callable                   # () -> [中心, 半径]。この中には入らない（頭に引っかかったテープ用）
+var thick := 0.0                     # 0 より大きければ、平たいテープでなく、この太さの丸いひもに描く（ほどけた毛ひも）
 var life := -1.0                     # 飛んでからの残り（秒）。負＝まだ付いている
 var _p := PackedVector3Array()
 var _q := PackedVector3Array()       # 1つ前の位置
@@ -116,10 +118,52 @@ var _ground := 0.0
 
 
 func ground(y: float) -> void:
-	_ground = y + 0.012
+	_ground = y + maxf(0.012, thick)
+
+
+# 体から離れて、いきなり飛ぶひも（burst）。from から to まで、まっすぐ伸びた所から
+func loose_rope(from: Vector3, to: Vector3, radius: float, material: Material, seed_value: int) -> void:
+	thick = radius
+	var way := to - from
+	setup(func() -> Array: return [from, way.normalized(), way.cross(Vector3.UP + Vector3(0.01, 0, 0)).normalized(), Vector3.UP], way.length(), material, 0.0, seed_value)
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+func _draw_rope() -> void:
+	_mesh.clear_surfaces()
+	var show := 1.0 if life < 0.0 or life > 0.55 else smoothstep(0.0, 0.55, life)
+	var line: Array = []                 # なめらかにつなぐ
+	for i in (POINTS - 1) * 3 + 1:
+		var k := mini(i / 3, POINTS - 2)
+		line.append(_p[POINTS / 2].lerp(_p[k].cubic_interpolate(_p[k + 1], _p[maxi(k - 1, 0)], _p[mini(k + 2, POINTS - 1)], float(i) / 3.0 - k), show))
+	var w := _across
+	var ring: Array = []
+	for i in line.size():
+		var along: Vector3 = ((line[mini(i + 1, line.size() - 1)] as Vector3) - (line[maxi(i - 1, 0)] as Vector3)).normalized()
+		w = (w - along * w.dot(along)).normalized()
+		if not w.is_normalized():
+			w = Vector3.RIGHT.cross(along).normalized() if absf(along.x) < 0.9 else Vector3.UP
+		ring.append([w, along.cross(w).normalized()])
+	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in line.size() - 1:
+		for s in SIDES:
+			for c: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1)]:
+				var n := i + c.x
+				var a := TAU * float(s + c.y) / SIDES
+				var out: Vector3 = (ring[n][0] as Vector3) * cos(a) + (ring[n][1] as Vector3) * sin(a)
+				# 撚り目：こぶが斜めに走る。両端は、丸く細る
+				var end := minf(float(n), float(line.size() - 1 - n))
+				var r := thick * (1.0 + 0.16 * cos(3.0 * a + 1.5 * n)) * (0.35 if end < 0.5 else 1.0) * lerpf(0.4, 1.0, show)
+				_mesh.surface_set_normal(out)
+				_mesh.surface_set_uv(Vector2(float(n) * 0.33, a / TAU))
+				_mesh.surface_add_vertex((line[n] as Vector3) + out * r)
+	_mesh.surface_end()
 
 
 func _draw() -> void:
+	if thick > 0.0:
+		_draw_rope()
+		return
 	_mesh.clear_surfaces()
 	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	# 消える時は、端から巻き取られるように短くなる

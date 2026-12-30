@@ -1337,7 +1337,7 @@ func _process(delta: float) -> void:
 		elif Stars.base_of(vis.tag) == HALT and Talents.ready(HALT):
 			# 背中の赤い札：使える間は立っている。使うと倒れて、ゆっくり起き上がる
 			Looks.show_paddle(vis, halt_ready(who))
-		elif vis.tag == HAIR and Talents.ready(HAIR):
+		elif Stars.base_of(vis.tag) == HAIR and Talents.ready(HAIR):
 			# 頭の房：毛の残りの長さだけ生えている
 			Looks.show_tufts(vis, Talents.hair_tufts(shown_hair_left(who)))
 	_show_shawls()

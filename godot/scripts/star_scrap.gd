@@ -2,6 +2,7 @@ extends Node3D
 ## ロボットのハリウッドの姿（M02H）がはじけた時、外れて飛ぶ部品（features/star_tape.gd の _pop）。
 ##   装甲板・下のフォーク：外へ飛ぶ → 床で一度はねる → 平らに寝る
 ##   前輪：ひとりで前へ転がっていく → おそくなってふらつく → くるくる回りながら、ぱたんと倒れる
+##   毛ひもの輪（王様のハリウッドの姿 06H）：腕・すねから、1本ずつ外へ抜けて飛び、床で小さくはねて、ぺたんと寝る
 ##   どれも、最後にひと回りふくらんでから、きゅっと縮んで消える（かけらは残さない）
 ## 部品の形は tools/build_star_tape.gd が、体の絵から骨ごとに切り出しておく（castM02H_scrap.res）
 # 飛ばし方：骨 → [横（体の右が −、左が ＋）, 前, 上, 回る速さ, 残る秒]。乱数にせず、1つずつ決める
@@ -10,6 +11,13 @@ const THROW := {
 	"PANEL.BL": [3.0, -0.9, 2.7, 8.0, 2.5], "PANEL.BR": [-3.1, -0.4, 3.2, -6.5, 2.8],
 	"PAD.L": [2.1, -1.6, 5.2, 11.0, 3.1], "PAD.R": [-2.3, -1.9, 4.2, -10.0, 2.6],
 	"FORK.2": [1.0, 2.6, 2.4, 5.0, 2.9],
+	"PAD.L0": [2.0, 0.9, 5.4, 7.0, 2.9], "PAD.L1": [3.1, -0.8, 4.2, -8.0, 2.6], "PAD.L2": [3.9, 1.5, 3.0, 6.0, 2.4],
+	"PAD.R0": [-1.7, -1.2, 5.8, -7.0, 3.0], "PAD.R1": [-3.3, 0.9, 4.0, 8.0, 2.7], "PAD.R2": [-3.8, -1.4, 2.8, -6.0, 2.3],
+	"CUFF.L0": [2.6, 2.4, 3.9, 9.0, 2.7], "CUFF.L1": [4.3, 0.3, 2.6, -7.0, 2.4], "CUFF.L2": [3.4, -2.3, 3.4, 8.0, 2.5],
+	"CUFF.R0": [-2.4, 2.7, 4.4, -9.0, 2.8], "CUFF.R1": [-4.5, -0.2, 2.3, 7.0, 2.3], "CUFF.R2": [-3.0, -2.6, 3.6, -8.0, 2.6],
+	"SHIN.L0": [1.6, 2.9, 2.7, 6.0, 2.5], "SHIN.L2": [2.9, 1.9, 2.0, -5.0, 2.3], "SHIN.L4": [2.2, -1.8, 1.6, 5.0, 2.2],
+	"SHIN.R0": [-1.4, 3.1, 3.0, -6.0, 2.6], "SHIN.R2": [-3.1, 1.6, 1.8, 5.0, 2.4], "SHIN.R4": [-2.0, -2.0, 1.7, -5.0, 2.1],
+	"BELT": [0.5, 1.3, 6.4, 5.0, 3.2], "BUCKLE": [-0.7, 3.4, 3.8, 12.0, 2.9],
 }
 const FALL := 13.0
 const ROLL := 3.4                  # 前輪が転がり出す速さ（m/秒）
@@ -20,6 +28,7 @@ const WHEEL_LIFE := 3.9
 var _bits: Array = []
 var _age := 0.0
 var _floor := 0.0
+var _hard := true               # 鉄の部品（床で鳴る）
 
 
 static func spawn(parent: Node, vis: Node3D, floor_y: float) -> Node3D:
@@ -32,20 +41,32 @@ static func spawn(parent: Node, vis: Node3D, floor_y: float) -> Node3D:
 	return fx
 
 
+# カメラのすぐ前に来た破片は透かす（自分の画面で、目の前をふさがないように）
+static func near_clear(from: Material) -> Material:
+	var paint := from.duplicate() as BaseMaterial3D
+	if paint == null:
+		return from
+	paint.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+	paint.distance_fade_min_distance = 0.45
+	paint.distance_fade_max_distance = 1.0
+	return paint
+
+
 func _build(vis: Node3D, set_of: Resource, floor_y: float) -> void:
 	_floor = floor_y
+	_hard = str(vis.tag) == "M02H"
 	var skel: Skeleton3D = vis.skel
 	var skin_of: Material
 	for m: MeshInstance3D in skel.find_children("*", "MeshInstance3D", false, false):
 		if m.skin != null and skin_of == null and not (String(m.name).ends_with("_glass") or String(m.name).ends_with("_screen")):
-			skin_of = m.get_active_material(0)
+			skin_of = near_clear(m.get_active_material(0))
 	var face := vis.global_basis.orthonormalized()
 	var parts: Dictionary = set_of.get_meta("parts")
 	for bone_name: String in parts:
-		var bone := skel.find_bone(bone_name)
+		var row: Dictionary = parts[bone_name]
+		var bone := skel.find_bone(str(row.get("bone", bone_name)))
 		if bone < 0:
 			continue
-		var row: Dictionary = parts[bone_name]
 		var x: Transform3D = skel.global_transform * skel.get_bone_global_pose(bone) * skel.get_bone_global_rest(bone).affine_inverse() * Transform3D(Basis.IDENTITY, row["at"])
 		var body := MeshInstance3D.new()
 		body.mesh = row["mesh"]
@@ -158,5 +179,5 @@ func _roll(bit: Dictionary, delta: float) -> void:
 
 func _clank(at: Vector3, db: float) -> void:
 	var sound: Node = get_node_or_null("/root/Sfx")
-	if sound != null and sound.has_sound("robot_land"):
+	if _hard and sound != null and sound.has_sound("robot_land"):
 		sound.play("robot_land", at, db)

@@ -198,6 +198,11 @@ static func _hair_material() -> StandardMaterial3D:
 	return mat
 
 
+const SELF_LAYER := 1 << 12      # player.gd と同じ
+# ハリウッドの姿（頭が小さい）での、房の大きさと、前後の場所
+const TUFT_AT := {"06H": {"size": 0.6, "fore": 0.10}}
+
+
 # 頭の房。lengths＝房それぞれの長さ（0〜1。cast_talents.gd の hair_tufts）。変わったときだけ作り直す
 static func show_tufts(vis: Node3D, lengths: Array) -> void:
 	var key: Array = lengths.map(func(v: float) -> int: return int(round(v * 8.0)))
@@ -218,8 +223,12 @@ static func show_tufts(vis: Node3D, lengths: Array) -> void:
 	for mesh: MeshInstance3D in vis.skel.find_children("*", "MeshInstance3D", true, false):
 		if mesh.skin != null:
 			top = maxf(top, mesh.get_aabb().end.y)
+	# 自分の画面では、自分の頭の房は見せない（作り直すたびに、一瞬だけ目の前をふさいでいた）
+	var who := vis.get_parent()
+	var seen: int = SELF_LAYER if who != null and who.get("first_person") == true else 1
 	var root := Node3D.new()
-	root.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(0, top - 0.62, 0))
+	var small: Dictionary = TUFT_AT.get(vis.tag, {"size": 1.0, "fore": 0.0})
+	root.transform = rest.affine_inverse() * Transform3D(Basis.from_scale(Vector3.ONE * float(small["size"])), Vector3(0, top - 0.62 * float(small["size"]), float(small["fore"])))
 	rack.add_child(root)
 	var mat := _hair_material()
 	for i in key.size():
@@ -242,6 +251,7 @@ static func show_tufts(vis: Node3D, lengths: Array) -> void:
 			ball.rings = 5
 			bead.mesh = ball
 			bead.material_override = mat
+			bead.layers = seen
 			# 弧：はじめは上へ、だんだん外へ倒れて、下へ垂れる。
 			# いちばん高い所でも、もとの頭のてっぺん（冠の羽根）を越えない（視点の照準に、頭がかからないように）
 			var lean: float = t * 2.5

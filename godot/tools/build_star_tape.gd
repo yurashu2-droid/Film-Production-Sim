@@ -83,6 +83,39 @@ const CASTS := {
 		],
 		"head": {"bones": ["HEAD", "FACE", "JAW"], "at": Vector3(0, 0, 0.0), "axis": Vector3.UP},
 	},
+	# 毛ひもの王様：毛ひもを巻いて、筋肉とよろいにしてある。ふくらむのは下腹（帯の上）。胸で交差したひもは、ふくらませない
+	"06H": {
+		"rigid": 0.30,
+		# はじけた時に、ほどけて飛ぶ輪（三角形の始まり, 数, 付いている骨）。並びは output/chara/new06h/p2.py が出す
+		"rings": {
+			"PAD.L0": [14992, 150, "UPPER_ARM.L"], "PAD.L1": [15142, 150, "UPPER_ARM.L"], "PAD.L2": [15292, 150, "UPPER_ARM.L"], "CUFF.L0": [15442, 130, "FOREARM.L"],
+			"CUFF.L1": [15572, 130, "FOREARM.L"], "CUFF.L2": [15702, 130, "FOREARM.L"], "SHIN.L0": [12436, 120, "SHIN.L"], "SHIN.L2": [12676, 120, "SHIN.L"],
+			"SHIN.L4": [12916, 120, "SHIN.L"], "PAD.R0": [16854, 150, "UPPER_ARM.R"], "PAD.R1": [17004, 150, "UPPER_ARM.R"], "PAD.R2": [17154, 150, "UPPER_ARM.R"],
+			"CUFF.R0": [17304, 130, "FOREARM.R"], "CUFF.R1": [17434, 130, "FOREARM.R"], "CUFF.R2": [17564, 130, "FOREARM.R"], "SHIN.R0": [13420, 120, "SHIN.R"],
+			"SHIN.R2": [13660, 120, "SHIN.R"], "SHIN.R4": [13900, 120, "SHIN.R"], "BELT": [9756, 208, "BODY"], "BUCKLE": [9964, 180, "BODY"],
+		},
+		"parts": {
+			"belly": {"bones": ["BODY", "CHEST"], "at": Vector3(0, 0, 0.0), "axis": Vector3.UP, "bumps": [[2.23, 0.17, 0.21], [2.12, 0.08, 0.05]], "front": 0.45, "firm": [1.90, 2.08], "within": 0.62},
+			"arm_l": {"bones": ["UPPER_ARM.L", "FOREARM.L", "HAND.L"], "at": Vector3(0, 2.70, 0.0), "axis": Vector3.RIGHT, "bumps": [[0.98, 0.12, 0.10], [1.27, 0.13, 0.11]], "front": 0.0},
+			"arm_r": {"bones": ["UPPER_ARM.R", "FOREARM.R", "HAND.R"], "at": Vector3(0, 2.70, 0.0), "axis": Vector3.LEFT, "bumps": [[0.98, 0.12, 0.10], [1.27, 0.13, 0.11]], "front": 0.0},
+			"leg_l": {"bones": ["THIGH.L", "SHIN.L"], "at": Vector3(0.24, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.12, 0.14, 0.07], [0.60, 0.20, 0.06]], "front": 0.0, "within": 0.32},
+			"leg_r": {"bones": ["THIGH.R", "SHIN.R"], "at": Vector3(-0.24, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.12, 0.14, 0.07], [0.60, 0.20, 0.06]], "front": 0.0, "within": 0.32},
+		},
+		"bands": [
+			{"ring": ["arm_l", 1.03, 0.05, 20.0, 385.0]},
+			{"ring": ["arm_l", 1.235, -0.04, -40.0, 385.0]},
+			{"ring": ["arm_r", 1.235, -0.05, 30.0, 385.0]},
+			{"ring": ["leg_r", 1.06, 0.06, -30.0, 385.0]},
+			{"ring": ["belly", 2.33, 0.05, 40.0, 390.0]},
+			{"ring": ["belly", 2.17, -0.05, -35.0, 390.0]},
+			{"ring": ["leg_l", 1.08, 0.05, 25.0, 385.0]},
+			{"ring": ["head", 3.30, 0.03, 68.0, 224.0]},
+			{"back": [Vector2(-0.25, 1.86), Vector2(0.23, 1.40)]},
+			{"back": [Vector2(0.25, 1.83), Vector2(-0.23, 1.43)]},
+		],
+		"cape": ["CAPE0.1", "CAPE0.2", "CAPE0.3", "CAPE1.1", "CAPE1.2", "CAPE1.3", "CAPE2.1", "CAPE2.2", "CAPE2.3", "CAPE3.1", "CAPE3.2", "CAPE3.3"],      # 背中の×は、マントに貼る
+		"head": {"bones": ["HEAD", "FACE", "JAW", "HAIR.1", "HAIR.2"], "at": Vector3(0, 0, 0.10), "axis": Vector3.UP},
+	},
 	# ロボット（三輪のロングチョッパー）：鉄なので、食い込まない（hard）。ふくらむのは、板の下の黒い胴だけ。脚の代わりに、フォークの継ぎ目を巻く
 	#   板が外れてぶら下がる・フォークが縮む・首が沈む動きは、chopper_rig.gd
 	"M02H": {
@@ -123,8 +156,10 @@ var _spec: Dictionary
 
 
 func _initialize() -> void:
+	var only := OS.get_cmdline_user_args()      # -- 06H のように書くと、その人の分だけ
 	for tag: String in CASTS:
-		_make(tag)
+		if only.is_empty() or tag in only:
+			_make(tag)
 	print("STAR_TAPE_OK")
 	quit()
 
@@ -191,7 +226,7 @@ func _make(tag: String) -> void:
 	shapes.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, blends)
 	ResourceSaver.save(shapes, "res://assets/cast/cast%s_swell.res" % tag, ResourceSaver.FLAG_COMPRESS)
 	_tape(tag, kinds, moved)
-	if _spec.has("scrap"):
+	if _spec.has("scrap") or _spec.has("rings"):
 		_scrap(tag, arrays)
 	model.free()
 
@@ -201,12 +236,16 @@ func _scrap(tag: String, arrays: Array) -> void:
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var tangent: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
 	var parts := {}
-	for bone: String in _spec["scrap"]:
+	var rings: Dictionary = _spec.get("rings", {})
+	for bone: String in (_spec["scrap"] if _spec.has("scrap") else rings.keys()):
 		var seen := {}
 		var from: Array[int] = []
 		var index := PackedInt32Array()
 		for t in _index.size() / 3:
-			if _weight(_index[t * 3], [bone]) + _weight(_index[t * 3 + 1], [bone]) + _weight(_index[t * 3 + 2], [bone]) < 2.4:
+			if rings.has(bone):
+				if t < int(rings[bone][0]) or t >= int(rings[bone][0]) + int(rings[bone][1]):
+					continue
+			elif _weight(_index[t * 3], [bone]) + _weight(_index[t * 3 + 1], [bone]) + _weight(_index[t * 3 + 2], [bone]) < 2.4:
 				continue
 			for q in 3:
 				var i := _index[t * 3 + q]
@@ -239,7 +278,7 @@ func _scrap(tag: String, arrays: Array) -> void:
 		out[Mesh.ARRAY_INDEX] = index
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
-		parts[bone] = {"mesh": mesh, "at": at}
+		parts[bone] = {"mesh": mesh, "at": at, "bone": rings[bone][2] if rings.has(bone) else bone}
 		print("SCRAP ", bone, " ", index.size() / 3, " ", box.size)
 	var holder := Resource.new()
 	holder.set_meta("parts", parts)
@@ -503,7 +542,7 @@ func _ring(ring: Array) -> Array:
 
 
 func _patch(line: Array) -> Array:
-	var found := _surface(_spec["parts"]["belly"])
+	var found := _surface({"bones": _spec["cape"], "at": Vector3.ZERO, "axis": Vector3.UP} if _spec.has("cape") else _spec["parts"]["belly"])
 	var tm: TriangleMesh = found[0]
 	var a: Vector2 = line[0]
 	var b: Vector2 = line[1]
@@ -515,7 +554,7 @@ func _patch(line: Array) -> Array:
 		var rs: Array = []
 		for row in ROWS:
 			var q := a.lerp(b, float(i) / STEPS) + across * (float(row) / (ROWS - 1) - 0.5)
-			var hit: Dictionary = tm.intersect_ray(Vector3(q.x, q.y, -0.9), Vector3.BACK)
+			var hit: Dictionary = tm.intersect_ray(Vector3(q.x, q.y, -1.6 if _spec.has("cape") else -0.9), Vector3.BACK)
 			if hit.is_empty():
 				push_error("背中の帯が体に当たらない %s %d" % [line, i])
 				hit = {"position": Vector3(q.x, q.y, -0.2), "normal": Vector3.FORWARD, "face_index": 0}

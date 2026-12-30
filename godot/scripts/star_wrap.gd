@@ -11,7 +11,8 @@ const BONES := {"head": "HEAD", "hand_l": "HAND.L", "hand_r": "HAND.R"}
 const GROW := {"head": 0.34, "hand_l": 0.42, "hand_r": 0.42}      # 骨で大きくする所が、どれだけ大きくなるか
 const STIFF := ["M02H"]             # 鉄の体：頭も手もふくらまない。代わりに、板が外れ、フォークが縮み、首が沈む（chopper_rig.gd）
 const LAST := 4
-const HANG := {"09H": 0.60, "02H": 0.46, "01H": 0.66}             # 腹がふくらんだ時、首から下げた物が前へ出る角度
+const HANG := {"09H": 0.60, "02H": 0.46, "01H": 0.66, "06H": 0.0}             # 腹がふくらんだ時、首から下げた物が前へ出る角度
+const LIFT := {"06H": ["BEARD.1", 0.46]}                          # 腹がふくらんだ時、上に乗って前へ出る骨（あごひげ）と、その角度
 const HEAD_BAND := 7
 const SPRING := 210.0
 const DAMP := 9.0                    # 弱め：3回くらい、ぼよぼよする
@@ -133,8 +134,52 @@ const SWAY := {
 }
 
 
+# 何本もゆれる体（毛ひもの王様）：[最初の骨, 最後の骨, 硬さ, 止まりやすさ, 重さ, 太さ, 先の長さ]。動きのデータの形を目標に、遅れて追いかける
+const CHAINS := {
+	"06H": [
+		["HAIR.1", "HAIR.3", 9.0, 0.22, 1.6, 0.10, 0.22], ["BEARD.1", "BEARD.2", 9.0, 0.20, 1.4, 0.07, 0.25],
+		["CAPE0.1", "CAPE0.4", 5.0, 0.34, 1.6, 0.05, 0.10], ["CAPE1.1", "CAPE1.4", 5.0, 0.34, 1.6, 0.05, 0.10],
+		["CAPE2.1", "CAPE2.4", 5.0, 0.34, 1.6, 0.05, 0.10], ["CAPE3.1", "CAPE3.4", 5.0, 0.34, 1.6, 0.05, 0.10],
+	],
+}
+# その時の当たり：[骨, 半径, 長さ, 骨からのずれ]。床は、いつも足元の高さ
+const BUMPERS := {
+	"06H": [["CHEST", 0.30, 0.95, Vector3(0, 0.36, 0.03)], ["BODY", 0.30, 0.70, Vector3(0, 0.05, 0.02)],
+		["THIGH.L", 0.24, 0.90, Vector3(0, 0.38, 0)], ["THIGH.R", 0.24, 0.90, Vector3(0, 0.38, 0)],
+		["SHIN.L", 0.23, 0.95, Vector3(0, 0.40, 0)], ["SHIN.R", 0.23, 0.95, Vector3(0, 0.40, 0)]],
+}
+
+
+func _sway_many(rows: Array) -> void:
+	var spring := SpringBoneSimulator3D.new()
+	spring.name = "HairSway"
+	vis.skel.add_child(spring)
+	spring.setting_count = rows.size()
+	for i in rows.size():
+		var row: Array = rows[i]
+		spring.set_root_bone_name(i, row[0])
+		spring.set_end_bone_name(i, row[1])
+		spring.set_extend_end_bone(i, true)
+		spring.set_end_bone_length(i, row[6])
+		spring.set_stiffness(i, row[2])
+		spring.set_drag(i, row[3])
+		spring.set_gravity(i, row[4])
+		spring.set_radius(i, row[5])
+	for b: Array in BUMPERS.get(str(vis.tag), []):
+		var body := SpringBoneCollisionCapsule3D.new()
+		spring.add_child(body)
+		body.bone_name = b[0]
+		body.radius = b[1]
+		body.height = b[2]
+		body.position_offset = b[3]
+	spring.add_child(SpringBoneCollisionPlane3D.new())
+
+
 # 長い髪（HAIR.1〜3）は、頭の動きに遅れてついて来て、行きすぎて戻る。髪の骨が無いキャラには何もしない
 func _sway() -> void:
+	if CHAINS.has(str(vis.tag)):
+		_sway_many(CHAINS[str(vis.tag)])
+		return
 	if vis.skel.find_bone("HAIR.1") < 0:
 		return
 	var how: Dictionary = SWAY.get(str(vis.tag), SWAY["01H"])
@@ -325,6 +370,10 @@ func _process_modification_with_delta(_delta: float) -> void:
 		var bone: int = _bone[part]
 		if bone >= 0 and absf(_x[part]) > 0.001 and not str(vis.tag) in STIFF:
 			skel.set_bone_pose_scale(bone, skel.get_bone_pose_scale(bone) * (1.0 + float(GROW[part]) * float(_x[part])))
+	if LIFT.has(str(vis.tag)) and float(_x["belly"]) > 0.001:
+		var up: Array = LIFT[str(vis.tag)]
+		var beard := skel.find_bone(up[0])
+		skel.set_bone_pose_rotation(beard, skel.get_bone_pose_rotation(beard) * Quaternion(Vector3.RIGHT, float(up[1]) * float(_x["belly"])))
 	if level >= LAST and int(_bone["body"]) >= 0:
 		# もう持たない：体じゅうが、ぶるぶる
 		var shake := Vector3(sin(_t * 71.0), 0.0, cos(_t * 63.0)) * 0.012

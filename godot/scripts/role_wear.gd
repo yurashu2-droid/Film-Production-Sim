@@ -65,6 +65,7 @@ const FIT := {
 	"01H": {"bone": "FACE", "at": Vector3(0, 3.055, -0.045), "up": Vector3(0, 0.99, -0.12), "a": 0.238, "b": 0.255, "c": 0.23, "dome": 0.165, "cut": [[20148, 408]], "hair": [[15936, 4620]], "tris": 21686},
 	"09H": {"bone": "FACE", "at": Vector3(0, 3.215, -0.03), "up": Vector3(0.05, 1, -0.03), "a": 0.20, "b": 0.19, "c": 0.19, "dome": 0.015, "cut": [[1970, 264]], "tris": 15394, "keep": ["shades", "headset", "nejiri", "hachimaki"]},
 	"M02H": {"bone": "HEAD", "at": Vector3(0, 2.692, -0.505), "up": Vector3(0, 1, 0.07), "a": 0.205, "b": 0.18, "c": 0.19, "dome": 0.012, "cut": [[10433, 696]], "tris": 19815, "keep": ["shades", "headset", "nejiri", "hachimaki"]},
+	"06H": {"bone": "FACE", "at": Vector3(0, 3.528, 0.10), "up": Vector3(0, 0.99, -0.06), "a": 0.315, "b": 0.29, "c": 0.26, "dome": 0.198, "cut": [[0, 1128]], "hair": [[6088, 1520]], "tris": 21128},
 	"06": {"bone": "FACE", "at": Vector3(0, 3.13, 0), "up": Vector3(0, 0.99, -0.06), "a": 0.50, "b": 0.44, "c": 0.43, "dome": 0.33, "cut": [[0, 1572]], "tris": 21664},
 }
 # 段ボールの箱の頭に「巻く・かぶる」物は、小さくのせずに、箱の形に合わせて角ばらせる
@@ -94,6 +95,7 @@ const HOODS := {
 	"02": {"bone": "FACE", "at": Vector3(0, 2.13, -0.02), "up": Vector3(0, 0.99, -0.12), "a": 0.40, "b": 0.375, "c": 0.34, "drop": 1.1, "flare": Vector2(0.16, 0.20)},
 	"02H": {"bone": "FACE", "at": Vector3(0, 3.14, 0.0), "up": Vector3(0, 0.99, -0.12), "a": 0.235, "b": 0.27, "c": 0.24, "drop": 1.15, "flare": Vector2(0.02, 0.02)},
 	"01H": {"bone": "FACE", "at": Vector3(0, 3.06, -0.025), "up": Vector3(0, 0.993, -0.12), "a": 0.185, "b": 0.210, "c": 0.205, "drop": 1.15, "flare": Vector2(0.02, 0.02)},
+	"06H": {"bone": "FACE", "at": Vector3(0, 3.528, 0.10), "up": Vector3(0, 0.99, -0.06), "a": 0.345, "b": 0.335, "c": 0.264, "drop": 1.0, "flare": Vector2(0.28, 0.32)},
 	"06": {"bone": "FACE", "at": Vector3(0, 3.13, 0), "up": Vector3(0, 0.99, -0.06), "a": 0.535, "b": 0.515, "c": 0.44, "drop": 1.0, "flare": Vector2(0.28, 0.32)},
 }
 # 頭にのせる物の、底の高さ（見本の m）。てっぺんの低い頭では、浮かないように、この底が頭に着くまで下げる
@@ -107,9 +109,11 @@ const CHEST := {
 	"M02": {"k": 1.25, "w": 0.30, "h": 1.0}, "04": {"k": 0.72, "w": 0.10, "h": 0.55}, "09": {"k": 1.1, "w": 0.25, "h": 0.95},
 	"03": {"k": 0.95, "w": 0.16, "h": 1.0}, "01": {"k": 1.25, "w": 0.27, "h": 1.0}, "02": {"k": 1.25, "w": 0.28, "h": 1.0},
 	"06": {"k": 1.35, "w": 0.28, "h": 1.15}, "02H": {"k": 0.95, "w": 0.18, "h": 1.0}, "01H": {"k": 0.85, "w": 0.13, "h": 1.0}, "09H": {"k": 0.90, "w": 0.16, "h": 1.0},
-	"M02H": {"k": 0.95, "w": 0.17, "h": 1.0},
+	"M02H": {"k": 0.95, "w": 0.17, "h": 1.0}, "06H": {"k": 1.20, "w": 0.33, "h": 1.0},
 }
 # 小さくて見えにくい物は、大きめに
+# 長いあごひげのキャラ：首まわりの物は、ひげの上に付ける（体に付けると、横を向いた時に、ひげの下へもぐる）
+const ON_BEARD := {"06H": "BEARD.1"}
 const BIGGER := {"whistle": 1.7, "star": 1.35, "corsage": 1.2, "bowtie": 1.15}
 # 胸の物の置き場所：x（w の何倍か）、首もとからの下がり（モデルの寸法 × h）
 const PIN := {"card": Vector2(0, 0.46), "bowtie": Vector2(0, 0.0), "corsage": Vector2(1, 0.22), "star": Vector2(1, 0.20), "whistle": Vector2(0, 0.42), "panel": Vector2(0, 0.42), "furoshiki": Vector2(0, 0.30)}
@@ -162,6 +166,8 @@ func _build(holder: Node3D, color: Color) -> void:
 		var on_body := ON_BODY.has(item)
 		var fit := _fit_for(item, tag if skel != null else "")
 		var bone := "" if skel == null else ("BODY" if on_body else str(fit["bone"]))
+		if on_body and ON_BEARD.has(tag) and (item in ["card", "whistle", "bowtie"] or item.begins_with("necktie")):
+			bone = ON_BEARD[tag]
 		var hook := _hook(skel, bone)
 		var made: Array = _chest_parts(item, tag, color) if on_body else [[_seat_of(fit, item), _shape(item, tag, fit), true]]
 		for m: Array in made:
