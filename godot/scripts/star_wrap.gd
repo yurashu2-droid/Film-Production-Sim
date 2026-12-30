@@ -280,7 +280,7 @@ func _show() -> void:
 	_tape.visible = _body.visible
 	for n: int in _strips:
 		_strips[n].layers = _body.layers
-		_strips[n].visible = vis.is_visible_in_tree()
+		_strips[n].visible = vis.is_visible_in_tree() and not (hair_away and n == HEAD_BAND)
 
 
 func _process_modification_with_delta(_delta: float) -> void:
