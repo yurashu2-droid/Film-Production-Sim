@@ -163,6 +163,11 @@ func run() -> void:
 		tape.tape[1]["load"] = tape.LOAD[5] + 1.0
 		await frames(20)
 		check(str(me.vis.tag) == base, "%s も、はじけて元の姿に戻る" % stars.UP[base])
+		if ResourceLoader.exists("res://assets/cast/cast%s_scrap.res" % stars.UP[base]):
+			var scraps := func() -> Array: return game.get_children().filter(func(n: Node) -> bool: return n.get_script() == load("res://scripts/star_scrap.gd"))
+			check(scraps.call().size() == 1 and scraps.call()[0].get_child_count() == 8, "%s は、装甲板と前輪が外れて飛ぶ" % stars.UP[base])
+			await frames(300)
+			check(scraps.call().is_empty(), "外れた部品は、最後に残らない")
 		await frames(110)                    # 飛び出した体が、着地するまで（次の人が、着地ではじけないように）
 	print("STAR_TAPE_TEST_FAIL" if failed else "STAR_TAPE_TEST_OK")
 	await frames(2)

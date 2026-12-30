@@ -60,13 +60,15 @@ func setup(cast_tag: String, model_path := "") -> void:
 	_hand_props.setup(skel)
 	_setup_grounding()
 	skel.skeleton_updated.connect(_update_grounding)
+	if tag == "M02H":
+		preload("res://scripts/chopper_rig.gd").attach(self)
 	play("idle")
 	_blink = randf_range(1.0, 4.0)
 
 
 # 書き出された動きは全部の骨を含んでいるので、体の動きから顔の骨を、表情から体の骨を外して重ねられるようにする
 func _setup_face() -> void:
-	if tag == "M02":
+	if tag in ["M02", "M02H"]:
 		face_anim = preload("res://scripts/robot_screen_face.gd").new()
 		add_child(face_anim)
 		face_anim.setup(_model)
@@ -248,8 +250,8 @@ func set_face(f: String) -> void:
 		return
 	face = f
 	if face_anim and face_anim.has_animation(f):
-		face_anim.play(f, 0.0 if tag == "M02" else 0.12)
-		if tag == "M02":
+		face_anim.play(f, 0.0 if tag in ["M02", "M02H"] else 0.12)
+		if tag in ["M02", "M02H"]:
 			face_anim.advance(0.0) # アトラスの状態間は混ぜず、先頭コマへ切り替える。
 		_blinking = 0.0
 

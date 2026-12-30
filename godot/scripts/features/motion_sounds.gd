@@ -63,7 +63,7 @@ func _step_sounds(pl: Node, delta: float) -> void:
 	st[1] += delta
 	_feet[pl] = st
 	var vis: Node3D = pl.vis
-	var robot: bool = vis.tag == "M02"
+	var robot: bool = vis.tag in ["M02", "M02H"]
 	var base: String = vis.current.trim_prefix("carry_").trim_prefix("onehand_")
 	if robot:
 		_roll_sound(pl, delta, not pl.vehicle_riding(), base != "jump")

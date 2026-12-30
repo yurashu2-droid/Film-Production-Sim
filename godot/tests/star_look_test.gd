@@ -73,19 +73,21 @@ func run() -> void:
 		check(not acts.is_empty(), "%s has a performance of its own %s" % [up, acts])
 		var wear: GDScript = load("res://scripts/role_wear.gd")
 		check(wear.FIT.has(up) and wear.CHEST.has(up) and load("res://scripts/role_wear_body.gd").TABLE.has(up), "%s has its own fit for the role costumes" % up)
-		check(b.height > a.height * 1.2, "%s is much taller (%.2f / %.2f m)" % [up, b.height, a.height])
+		# 元のロボットは頭の骨が無く、身長が決め打ち（1.6m）なので、低い物差しで比べる
+		check(b.height > a.height * (1.2 if a.skel.find_bone("HEAD") >= 0 else 1.0), "%s is taller (%.2f / %.2f m)" % [up, b.height, a.height])
 		check(Stars.base_of(up) == base and Stars.base_of(base) == base, "%s belongs to %s" % [up, base])
 		a.queue_free()
 		b.queue_free()
 
 	# ---- まだ姿の無いキャラ ----
-	game.h_select_cast.rpc_id(1, 0)
+	var plain: String = game.PLAYER_CASTS.filter(func(c: String) -> bool: return not Stars.UP.has(c))[0]
+	game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find(plain))
 	await frames(5)
 	await to_door()
 	check("まだ" in str(look.hook_hud(me, "", "").get("keys_all", "")), "a cast without a star look is told so")
 	look.hook_f(me)
 	await frames(5)
-	check(not look.running(1) and str(me.vis.tag) == "M02", "and stays as they are")
+	check(not look.running(1) and str(me.vis.tag) == plain, "and stays as they are")
 
 	# ---- 着替える ----
 	game.h_select_cast.rpc_id(1, 5)
@@ -153,6 +155,39 @@ func run() -> void:
 	game.talent.host_spill(1)
 	await frames(3)
 	check(rack.get_child_count() == 0, "and out again")
+
+	# ---- ロボット：おなかのランプはそのまま使える。長いフォークは、前に物があると縮む ----
+	game.host_ev("stars", [{1: ["02", "09", "M02"]}])
+	game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find("M02"))
+	await frames(4)
+	me.global_position = Vector3(62.0, 0.05, 16.6)      # 前が開いている所で
+	me.velocity = Vector3.ZERO
+	me.vis.rotation.y = 0.0
+	await frames(20)
+	var rig: Node = me.vis.skel.get_node_or_null("ChopperRig")
+	check(str(me.vis.tag) == "M02H" and game.talent.cast_of(1) == "M02" and rig != null, "the robot keeps its talent")
+	game.talent.host_lamp(1, true)
+	await frames(4)
+	var lamp: SpotLight3D = me.vis.get_node_or_null("TalentLamp")
+	var glass := me.vis.find_child("castM02H_game_glass", true, false) as MeshInstance3D
+	check(lamp != null and lamp.visible and glass != null and glass.material_override != null, "the headlight in the belly lights up")
+	var ahead: Vector3 = game.talent.lamp_origin(me) + game.talent.lamp_dir(me) * 1.0
+	check(game.talent.lamp_light(me.get_world_3d().direct_space_state, ahead) > 0.05, "and counts as light on a face")
+	game.talent.host_lamp(1, false)
+	await frames(30)
+	var open: float = rig._x
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(2, 2, 0.2)
+	wall.add_child(shape)
+	game.add_child(wall)
+	wall.global_transform = Transform3D((me.vis as Node3D).global_basis.orthonormalized(), me.global_position + (me.vis as Node3D).global_basis.z.normalized() * 1.15 + Vector3.UP)
+	await frames(40)
+	var pressed: float = rig._x
+	wall.queue_free()
+	await frames(90)
+	check(pressed > open + 0.3 and rig._x < pressed - 0.2, "the long fork shrinks before a wall and springs back (%.2f, %.2f, %.2f)" % [open, pressed, rig._x])
 	game.h_select_cast.rpc_id(1, 5)
 	await frames(4)
 

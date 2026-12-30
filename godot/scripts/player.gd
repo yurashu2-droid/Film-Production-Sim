@@ -716,7 +716,7 @@ func _update_running_dust(delta: float, running: bool) -> void:
 		_dust_contacts = [true, true]
 		_wheel_dust_distance = 0.0
 		return
-	if vis.tag == "M02":
+	if vis.tag in ["M02", "M02H"]:
 		# 車輪のキャラは足の代わりに移動距離で小さく巻き上げる。
 		_wheel_dust_distance += Vector2(velocity.x, velocity.z).length() * delta
 		if _wheel_dust_distance >= 1.3:

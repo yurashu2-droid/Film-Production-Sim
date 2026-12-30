@@ -9,6 +9,7 @@ extends Node
 const Stars := preload("res://scripts/star_casts.gd")
 const Wrap := preload("res://scripts/star_wrap.gd")
 const Burst := preload("res://scripts/star_burst.gd")
+const Scrap := preload("res://scripts/star_scrap.gd")
 const LOAD := [0.0, 26.0, 44.0, 62.0, 77.0, 90.0]      # 段が進む負担（立っているだけなら、秒と同じ）。最後が、はじける所
 const RUN := 0.7                   # 走っている間、足す分
 const LAND := 1.6                  # 1回の着地
@@ -16,7 +17,8 @@ const HIT := 7.0                   # ぶつかった時
 const WIND := 0.9                  # 巻き直しにかかる秒
 const NEAR := 2.4                  # 仲間に巻ける近さ（m）
 const HAT := 7                     # 頭に引っかかる1本（帯の番号）
-const POSES := ["ACTION"]          # ぶるぶるの時にすると、はじける動き
+const POSES := ["ACTION", "POSE"]  # ぶるぶるの時にすると、はじける動き（決めポーズ。POSE はロボット）
+const NECK := 1.62                 # 頭の骨が無い体（はじけて戻ったロボット）で、頭とみなす所の下の端
 
 var game: Node
 var look: Node                     # 着替えの仕組み（star_look.gd）
@@ -235,8 +237,15 @@ func _slip(who: int, level: int) -> void:
 	var at: Vector3 = body.global_position + Vector3(0, 1.2, 0)
 	Sfx.play("tape_rip", at, 2.0)
 	Wrap.of(body.vis).set_level(level)
+	if Wrap.STIFF.has(str(body.vis.tag)):     # 板のねじが外れて、ぶら下がる
+		_clank(at, -5.0)
 	if body == game.local_player():
 		_shake = maxf(_shake, 0.35 + 0.15 * level)
+
+
+func _clank(at: Vector3, db: float) -> void:
+	if Sfx.has_sound("robot_land"):
+		Sfx.play("robot_land", at, db)
 
 
 func _tight(who: int) -> void:
@@ -264,6 +273,9 @@ func _pop(who: int) -> void:
 	var strips: Array = Wrap.of(body.vis).burst(game, floor_y)
 	var hat: MeshInstance3D = strips.pop_at(HAT)          # 1本だけ、頭に引っかかって残る
 	Burst.spawn(game, body.global_position, strips, who)
+	if Wrap.STIFF.has(str(body.vis.tag)):     # 鉄の体：外側の板と前輪が、外れて飛ぶ
+		Scrap.spawn(game, body.vis, floor_y)
+		_clank(mid, 0.0)
 	hat.pin = _on_head.bind(body)
 	hat.ball = _head_ball.bind(body)
 	if _hats.has(who) and is_instance_valid(_hats[who][0]):
@@ -337,8 +349,7 @@ func _on_head(body: Node3D) -> Array:
 	if not is_instance_valid(body) or body.get("vis") == null or not is_instance_valid(body.vis) or body.vis.skel == null:
 		return [Vector3.ZERO, Vector3.RIGHT, Vector3.BACK, Vector3.UP]
 	var skel: Skeleton3D = body.vis.skel
-	var bone: int = skel.find_bone("HEAD")
-	var x: Transform3D = skel.global_transform * skel.get_bone_global_pose(bone)
+	var x := _head_at(skel)
 	var top := _top_of(body.vis)
 	var b := x.basis.orthonormalized()
 	# 帽子のつばの上から、顔の前へ垂れる
@@ -349,9 +360,19 @@ func _head_ball(body: Node3D) -> Array:
 	if not is_instance_valid(body) or body.get("vis") == null or not is_instance_valid(body.vis) or body.vis.skel == null:
 		return [Vector3.ZERO, 0.0]
 	var skel: Skeleton3D = body.vis.skel
-	var x: Transform3D = skel.global_transform * skel.get_bone_global_pose(skel.find_bone("HEAD"))
+	var x := _head_at(skel)
 	var top := _top_of(body.vis)
 	return [x * Vector3(0.0, top * 0.42, 0.08), top * 0.62 * x.basis.get_scale().y]
+
+
+# 頭の置き方。頭の骨が無い体は、胴の骨から、顔の下の所を出す
+static func _head_at(skel: Skeleton3D) -> Transform3D:
+	var head := skel.find_bone("HEAD")
+	if head >= 0:
+		return skel.global_transform * skel.get_bone_global_pose(head)
+	var body := skel.find_bone("BODY")
+	var rest := skel.get_bone_global_rest(body)
+	return skel.global_transform * skel.get_bone_global_pose(body) * rest.affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(0, NECK, 0))
 
 
 # 頭の骨から、てっぺんまで（素材の大きさで）
@@ -362,7 +383,8 @@ func _top_of(vis: Node3D) -> float:
 		for m: MeshInstance3D in skel.find_children("*", "MeshInstance3D", false, false):
 			if m.skin != null:
 				top = maxf(top, m.get_aabb().end.y)
-		_tops[vis.tag] = top - skel.get_bone_global_rest(skel.find_bone("HEAD")).origin.y
+		var head := skel.find_bone("HEAD")
+		_tops[vis.tag] = top - (skel.get_bone_global_rest(head).origin.y if head >= 0 else NECK)
 	return float(_tops[vis.tag])
 
 

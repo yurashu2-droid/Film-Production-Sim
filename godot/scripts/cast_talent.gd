@@ -297,7 +297,13 @@ func _head_top_y(vis: Node3D) -> float:
 
 
 func lamp_origin(pl: Node) -> Vector3:
-	return (pl.vis as Node3D).global_transform * Talents.LAMP_AT
+	var at := _lamp_at(pl.vis)
+	at.z = Talents.LAMP_AT.z          # 採点は、体の中から測る（壁にくっついた時に、壁の向こうを照らしたことにしない）
+	return (pl.vis as Node3D).global_transform * at
+
+
+func _lamp_at(vis: Node3D) -> Vector3:
+	return Talents.LAMP_AT if vis.tag == ROBOT else Talents.LAMP_AT_STAR
 
 
 func lamp_dir(pl: Node) -> Vector3:
@@ -309,7 +315,7 @@ func lamp_light(space: PhysicsDirectSpaceState3D, point: Vector3) -> float:
 	var sum := 0.0
 	for who: int in lamps:
 		var pl: Node = game.players.get(who)
-		if pl == null or pl.vis.tag != ROBOT:
+		if pl == null or Stars.base_of(pl.vis.tag) != ROBOT:
 			continue
 		var from: Vector3 = lamp_origin(pl)
 		var to: Vector3 = point - from
@@ -1326,7 +1332,7 @@ func _process(delta: float) -> void:
 		_show_neck(pl, vis, vis.tag == NECK and shown_neck(who), delta)
 		if Stars.base_of(vis.tag) == BOX_HEAD:
 			_show_stowed(vis, shown_stowed(who))
-		elif vis.tag == ROBOT:
+		elif Stars.base_of(vis.tag) == ROBOT:
 			_show_lamp(vis, shown_lamp(who))
 		elif Stars.base_of(vis.tag) == HALT and Talents.ready(HALT):
 			# 背中の赤い札：使える間は立っている。使うと倒れて、ゆっくり起き上がる
@@ -1452,7 +1458,7 @@ func _show_lamp(vis: Node3D, on: bool) -> void:
 	if light == null and on:
 		light = SpotLight3D.new()
 		light.name = "TalentLamp"
-		light.position = Talents.LAMP_AT
+		light.position = _lamp_at(vis)
 		light.rotation = Vector3(Talents.LAMP_TILT, PI, 0)      # 素材の正面は +Z。少し上向き
 		light.spot_range = Talents.LAMP_RANGE + 1.5
 		light.spot_angle = Talents.LAMP_ANGLE + 8.0      # 見た目は少し広げて、足元の先の床にも届かせる
@@ -1474,7 +1480,7 @@ func _show_lamp(vis: Node3D, on: bool) -> void:
 		light.add_child(glow_light)
 	if light != null:
 		light.visible = on
-	var glass := vis.find_child("castM02_game_glass", true, false) as MeshInstance3D
+	var glass := vis.find_child("castM02*_game_glass", true, false) as MeshInstance3D
 	if glass == null:
 		return
 	if not on:

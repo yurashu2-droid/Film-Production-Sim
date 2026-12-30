@@ -9,6 +9,7 @@ const LEVEL_PARTS := [[], ["arm_l", "hand_l"], ["arm_r", "hand_r", "leg_r"], ["b
 const LEVEL_BANDS := [[], [0, 1], [2, 3], [4, 5], [6, 7]]
 const BONES := {"head": "HEAD", "hand_l": "HAND.L", "hand_r": "HAND.R"}
 const GROW := {"head": 0.34, "hand_l": 0.42, "hand_r": 0.42}      # 骨で大きくする所が、どれだけ大きくなるか
+const STIFF := ["M02H"]             # 鉄の体：頭も手もふくらまない。代わりに、板が外れ、フォークが縮み、首が沈む（chopper_rig.gd）
 const LAST := 4
 const HANG := {"09H": 0.60, "02H": 0.46, "01H": 0.66}             # 腹がふくらんだ時、首から下げた物が前へ出る角度
 const HEAD_BAND := 7
@@ -66,6 +67,11 @@ static func of(body: Node3D) -> SkeletonModifier3D:
 	return made
 
 
+# その所が、どれだけゆるんでいるか（0〜1。ばねで行きすぎる）
+func loose(part: String) -> float:
+	return float(_x.get(part, 0.0))
+
+
 # 首から下げた物を、腹のふくらみに乗せる（首の前を支点に、下を前へ振り出す）
 func hang(hook: Node3D, neck: Vector3) -> void:
 	_hung.append([hook, hook.transform, neck])
@@ -76,7 +82,7 @@ func _build(body: Node3D) -> void:
 	vis = body
 	var tag := str(vis.tag)
 	for m: MeshInstance3D in vis.skel.find_children("*", "MeshInstance3D", false, false):
-		if m.skin != null and m.mesh != null and m.mesh.get_surface_count() > 0:
+		if m.skin != null and m.mesh != null and m.mesh.get_surface_count() > 0 and not (String(m.name).ends_with("_glass") or String(m.name).ends_with("_screen")):
 			_body = m
 			break
 	var swell: ArrayMesh = load("res://assets/cast/cast%s_swell.res" % tag)
@@ -123,6 +129,7 @@ func _build(body: Node3D) -> void:
 const SWAY := {
 	"01H": {"stiff": 10.0, "drag": 0.20, "gravity": 1.5, "radius": 0.11, "tip": 0.2, "back": true},
 	"09H": {"stiff": 26.0, "drag": 0.16, "gravity": 0.0, "radius": 0.02, "tip": 0.1, "back": false},      # 段ボールの前髪：硬くて、びよんと戻る
+	"M02H": {"stiff": 34.0, "drag": 0.10, "gravity": 0.0, "radius": 0.02, "tip": 0.1, "back": false},     # ばねに乗ったサドルのリーゼント：こきざみに、びよびよ
 }
 
 
@@ -136,7 +143,7 @@ func _sway() -> void:
 	vis.skel.add_child(spring)
 	spring.setting_count = 1
 	spring.set_root_bone_name(0, "HAIR.1")
-	spring.set_end_bone_name(0, "HAIR.3")
+	spring.set_end_bone_name(0, "HAIR.3" if vis.skel.find_bone("HAIR.3") >= 0 else "HAIR.2")
 	spring.set_extend_end_bone(0, true)
 	spring.set_end_bone_length(0, how["tip"])
 	spring.set_stiffness(0, how["stiff"])
@@ -316,7 +323,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 		return
 	for part: String in BONES:
 		var bone: int = _bone[part]
-		if bone >= 0 and absf(_x[part]) > 0.001:
+		if bone >= 0 and absf(_x[part]) > 0.001 and not str(vis.tag) in STIFF:
 			skel.set_bone_pose_scale(bone, skel.get_bone_pose_scale(bone) * (1.0 + float(GROW[part]) * float(_x[part])))
 	if level >= LAST and int(_bone["body"]) >= 0:
 		# もう持たない：体じゅうが、ぶるぶる

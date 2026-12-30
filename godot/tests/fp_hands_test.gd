@@ -58,8 +58,8 @@ func climb() -> void:
 	wall.add_child(form)
 	game.add_child(wall)
 	wall.global_position = Vector3(64.4, 1.15, 16.6)
-	game.host_ev("stars", [{1: ["01", "02", "09"]}])
-	for tag: String in ["01", "02", "09"]:
+	game.host_ev("stars", [{1: ["01", "02", "09", "M02"]}])
+	for tag: String in ["01", "02", "09", "M02"]:
 		game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find(tag))
 		for i in 6:
 			await physics_frame

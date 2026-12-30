@@ -15,7 +15,7 @@ const CLIPS := [
 
 func setup(model: Node3D) -> void:
 	name = "RobotScreenFace"
-	var display := model.find_child("castM02_game_screen", true, false) as MeshInstance3D
+	var display := model.find_child("castM02*_game_screen", true, false) as MeshInstance3D      # M02 と、ハリウッドの姿の M02H
 	assert(display != null)
 	var source := display.get_active_material(0) as StandardMaterial3D
 	assert(source != null and source.emission_texture != null)

@@ -3,6 +3,7 @@ extends SceneTree
 ##   godot --headless --path godot --script res://tools/build_star_tape.gd
 ## 書き出す物（どちらも、体と同じ骨で動く）：
 ##   assets/cast/cast02H_swell.res  体と同じ絵に、ふくらむ形を足した物（ham_* ＝テープの間だけはみ出す / full_* ＝テープが切れて、まんまる）
+##   assets/cast/castM02H_scrap.res はじけた時に外れて飛ぶ部品（表の scrap にある骨の分だけ、体の絵から切り出す）
 ##   assets/cast/cast02H_tape.res   巻いたテープ。UV2 = [帯の番号, 帯の始まり 0 → 終わり 1]。はがれた端を付ける所は meta "ends"
 const TAPE_W := 0.105               # テープの幅（素材の大きさで。約 6.5cm）
 const LIFT := 0.014                 # 体から浮かせる厚み
@@ -82,6 +83,32 @@ const CASTS := {
 		],
 		"head": {"bones": ["HEAD", "FACE", "JAW"], "at": Vector3(0, 0, 0.0), "axis": Vector3.UP},
 	},
+	# ロボット（三輪のロングチョッパー）：鉄なので、食い込まない（hard）。ふくらむのは、板の下の黒い胴だけ。脚の代わりに、フォークの継ぎ目を巻く
+	#   板が外れてぶら下がる・フォークが縮む・首が沈む動きは、chopper_rig.gd
+	"M02H": {
+		"rigid": 0.75,
+		"scrap": ["PANEL.CL", "PANEL.CR", "PANEL.BL", "PANEL.BR", "PAD.L", "PAD.R", "FORK.2", "WHEEL.F"],      # はじけた時に、外れて飛ぶ部品（star_scrap.gd）
+		"parts": {
+			"belly": {"bones": ["BODY", "PANEL.CL", "PANEL.CR", "PANEL.BL", "PANEL.BR"], "at": Vector3(0, 0, -0.50), "axis": Vector3.UP, "bumps": [[1.06, 0.19, 0.20]], "front": 0.25, "hard": true},
+			"arm_l": {"bones": ["UPPER_ARM.L", "FOREARM.L", "HAND.L"], "at": Vector3(0, 1.775, -0.56), "axis": Vector3.RIGHT, "bumps": [], "front": 0.0, "hard": true},
+			"arm_r": {"bones": ["UPPER_ARM.R", "FOREARM.R", "HAND.R"], "at": Vector3(0, 1.775, -0.56), "axis": Vector3.LEFT, "bumps": [], "front": 0.0, "hard": true},
+			"leg_l": {"bones": ["FORK.1", "FORK.2"], "at": Vector3(0.122, 0.50, 1.76), "axis": Vector3(0, 0.64966, -0.76023), "bumps": [], "front": 0.0, "hard": true, "reach": 0.105},
+			"leg_r": {"bones": ["FORK.1", "FORK.2"], "at": Vector3(-0.122, 0.50, 1.76), "axis": Vector3(0, 0.64966, -0.76023), "bumps": [], "front": 0.0, "hard": true, "reach": 0.105},
+		},
+		"bands": [
+			{"ring": ["arm_l", 0.80, 0.05, 20.0, 385.0]},
+			{"ring": ["arm_l", 1.19, -0.05, -40.0, 385.0]},
+			{"ring": ["arm_r", 1.17, -0.06, 30.0, 385.0]},
+			{"ring": ["leg_r", 0.98, 0.05, -30.0, 385.0]},
+			{"ring": ["belly", 1.31, 0.05, 40.0, 390.0]},
+			{"ring": ["belly", 1.86, -0.05, -35.0, 390.0]},
+			{"ring": ["leg_l", 0.72, 0.05, 25.0, 385.0]},
+			{"ring": ["head", 2.41, 0.03, 68.0, 224.0]},
+			{"back": [Vector2(-0.26, 1.78), Vector2(0.24, 1.40)]},
+			{"back": [Vector2(0.25, 1.74), Vector2(-0.23, 1.43)]},
+		],
+		"head": {"bones": ["HEAD"], "at": Vector3(0, 0, -0.52), "axis": Vector3.UP},
+	},
 }
 const STEPS := 44                   # 帯の長さ方向の分け方
 const ROWS := 3
@@ -105,7 +132,10 @@ func _initialize() -> void:
 func _make(tag: String) -> void:
 	_spec = CASTS[tag]
 	var model: Node = (load("res://assets/cast/cast%s_game.glb" % tag) as PackedScene).instantiate()
-	var body: MeshInstance3D = model.find_children("*", "MeshInstance3D", true, false)[0]
+	var body: MeshInstance3D
+	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if body == null and not (String(m.name).ends_with("_glass") or String(m.name).ends_with("_screen")):      # ロボットの、顔の画面とランプのガラスは別の絵
+			body = m
 	var arrays: Array = (body.mesh as ArrayMesh).surface_get_arrays(0)
 	_vert = arrays[Mesh.ARRAY_VERTEX]
 	_nor = arrays[Mesh.ARRAY_NORMAL]
@@ -161,7 +191,59 @@ func _make(tag: String) -> void:
 	shapes.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, blends)
 	ResourceSaver.save(shapes, "res://assets/cast/cast%s_swell.res" % tag, ResourceSaver.FLAG_COMPRESS)
 	_tape(tag, kinds, moved)
+	if _spec.has("scrap"):
+		_scrap(tag, arrays)
 	model.free()
+
+
+# 骨ごとの部品を、真ん中を原点にした、動かない絵にして書き出す
+func _scrap(tag: String, arrays: Array) -> void:
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var tangent: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+	var parts := {}
+	for bone: String in _spec["scrap"]:
+		var seen := {}
+		var from: Array[int] = []
+		var index := PackedInt32Array()
+		for t in _index.size() / 3:
+			if _weight(_index[t * 3], [bone]) + _weight(_index[t * 3 + 1], [bone]) + _weight(_index[t * 3 + 2], [bone]) < 2.4:
+				continue
+			for q in 3:
+				var i := _index[t * 3 + q]
+				if not seen.has(i):
+					seen[i] = from.size()
+					from.append(i)
+				index.append(seen[i])
+		var box := AABB(_vert[from[0]], Vector3.ZERO)
+		for i in from:
+			box = box.expand(_vert[i])
+		var at := box.get_center()
+		var out: Array = []
+		out.resize(Mesh.ARRAY_MAX)
+		var pos := PackedVector3Array()
+		var nor := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		var tan_ := PackedFloat32Array()
+		for i in from:
+			pos.append(_vert[i] - at)
+			nor.append(_nor[i])
+			uvs.append(uv[i])
+			if not tangent.is_empty():
+				for k in 4:
+					tan_.append(tangent[i * 4 + k])
+		out[Mesh.ARRAY_VERTEX] = pos
+		out[Mesh.ARRAY_NORMAL] = nor
+		out[Mesh.ARRAY_TEX_UV] = uvs
+		if not tan_.is_empty():
+			out[Mesh.ARRAY_TANGENT] = tan_
+		out[Mesh.ARRAY_INDEX] = index
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+		parts[bone] = {"mesh": mesh, "at": at}
+		print("SCRAP ", bone, " ", index.size() / 3, " ", box.size)
+	var holder := Resource.new()
+	holder.set_meta("parts", parts)
+	ResourceSaver.save(holder, "res://assets/cast/cast%s_scrap.res" % tag, ResourceSaver.FLAG_COMPRESS)
 
 
 # 小さくて固い部品の、頂点 → その部品の真ん中（つながった三角のかたまりごと）
@@ -246,7 +328,7 @@ func _swell(p: Vector3, name: String, kind: String) -> Vector3:
 		if part.has("firm"):
 			size *= smoothstep(float(part["firm"][0]), float(part["firm"][1]), s)
 		var cut := _pinch(p, name)
-		return out * (size * 0.52 * (1.0 - cut) - 0.042 * cut * smoothstep(0.05, 0.12, r))
+		return out * (size * 0.52 * (1.0 - cut) - (0.0 if part.get("hard", false) else 0.042 * cut * smoothstep(0.05, 0.12, r)))
 	return out * size
 
 
@@ -396,7 +478,7 @@ func _ring(ring: Array) -> Array:
 		for row in ROWS:
 			var s: float = float(ring[1]) + float(ring[2]) * out.dot(side) + TAPE_W * (float(row) / (ROWS - 1) - 0.5)
 			var mid: Vector3 = (part["at"] as Vector3) + axis * s
-			var hit: Dictionary = tm.intersect_ray(mid + out * 0.75, -out)
+			var hit: Dictionary = tm.intersect_ray(mid + out * float(part.get("reach", 0.75)), -out)      # reach＝となりの物に当たらない近さから
 			if hit.is_empty():
 				push_error("帯が体に当たらない %s %d" % [ring, i])
 				hit = {"position": mid + out * 0.2, "normal": out, "face_index": 0}

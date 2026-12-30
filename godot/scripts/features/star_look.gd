@@ -90,7 +90,7 @@ func hook_hud(me: Node, _label: String, _keys: String) -> Dictionary:
 		return {"label": "楽屋", "keys_all": "使用中"}
 	var mine := cast_of(int(me.peer_id))
 	if Stars.up_of(mine) == "":
-		return {"label": "楽屋", "keys_all": "ハリウッドの衣装は、まだドレスの人・カエル警察・段ボール頭の分だけ"}
+		return {"label": "楽屋", "keys_all": "ハリウッドの衣装は、まだドレスの人・カエル警察・段ボール頭・ロボットの分だけ"}
 	return {"label": "楽屋", "keys_all": "F ふだんの姿に戻る" if starred(int(me.peer_id)) else "F ハリウッドの姿に着替える"}
 
 
