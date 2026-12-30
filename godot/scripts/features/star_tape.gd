@@ -407,7 +407,7 @@ func _clappers() -> void:
 			continue
 		var at: float = body.vis.anim.current_animation_position / maxf(body.vis.anim.current_animation_length, 0.01)
 		if float(_cues.get(who, at)) < 0.345 and at >= 0.345:
-			Sfx.play("clap", body.global_position + Vector3(0, 1.6, 0), -3.0)
+			Sfx.play("clap", body.global_position + Vector3(0, 1.6, 0), 8.0)
 		_cues[who] = at
 
 
