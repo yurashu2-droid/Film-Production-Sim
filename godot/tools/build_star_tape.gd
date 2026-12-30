@@ -116,6 +116,36 @@ const CASTS := {
 		"cape": ["CAPE0.1", "CAPE0.2", "CAPE0.3", "CAPE1.1", "CAPE1.2", "CAPE1.3", "CAPE2.1", "CAPE2.2", "CAPE2.3", "CAPE3.1", "CAPE3.2", "CAPE3.3"],      # 背中の×は、マントに貼る
 		"head": {"bones": ["HEAD", "FACE", "JAW", "HAIR.1", "HAIR.2"], "at": Vector3(0, 0, 0.10), "axis": Vector3.UP},
 	},
+	# 石の頭の探偵：ふくらむのは下腹（帯の上）。コートのすその中の脚は、少しだけ。頭の帯は、別の絵（紫水晶）に巻く
+	"03H": {
+		"rigid": 0.09,                      # ボタン・留め金
+		"rings": {
+			"BUTTON.L0": [7286, 80, "CHEST"], "BUTTON.L1": [7366, 80, "CHEST"], "BUTTON.L2": [7446, 80, "BODY"],
+			"BUTTON.R0": [7762, 80, "CHEST"], "BUTTON.R1": [7842, 80, "CHEST"], "BUTTON.R2": [7922, 80, "BODY"],
+		},
+		# 石が割れる時の、かけらの真ん中。shaders/star_gem.gdshader の SEED と同じ数字（ひびの通りに割れる）
+		"shards": [Vector3(0.102, 3.409, 0.043), Vector3(-0.036, 3.019, -0.072), Vector3(-0.137, 3.117, 0.050), Vector3(0.116, 3.081, -0.011), Vector3(0.004, 3.274, 0.005), Vector3(0.040, 3.318, 0.146), Vector3(0.136, 2.933, 0.063), Vector3(0.028, 3.067, 0.133), Vector3(-0.014, 2.889, 0.053)],
+		"parts": {
+			"belly": {"bones": ["BODY", "CHEST"], "at": Vector3(0, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.93, 0.19, 0.29], [2.13, 0.14, 0.09]], "front": 0.50, "firm": [1.97, 2.12], "within": 0.55},
+			"arm_l": {"bones": ["UPPER_ARM.L", "FOREARM.L", "HAND.L"], "at": Vector3(0, 2.53, 0.0), "axis": Vector3.RIGHT, "bumps": [[0.58, 0.14, 0.12], [1.00, 0.12, 0.11]], "front": 0.0},
+			"arm_r": {"bones": ["UPPER_ARM.R", "FOREARM.R", "HAND.R"], "at": Vector3(0, 2.53, 0.0), "axis": Vector3.LEFT, "bumps": [[0.58, 0.14, 0.12], [1.00, 0.12, 0.11]], "front": 0.0},
+			"leg_l": {"bones": ["THIGH.L", "SHIN.L"], "at": Vector3(0.14, 0, 0.0), "axis": Vector3.UP, "bumps": [[0.50, 0.15, 0.035]], "front": 0.0, "within": 0.24},
+			"leg_r": {"bones": ["THIGH.R", "SHIN.R"], "at": Vector3(-0.14, 0, 0.0), "axis": Vector3.UP, "bumps": [[0.50, 0.15, 0.035]], "front": 0.0, "within": 0.24},
+		},
+		"bands": [
+			{"ring": ["arm_l", 0.585, 0.08, 20.0, 385.0]},
+			{"ring": ["arm_l", 0.985, -0.06, -40.0, 385.0]},
+			{"ring": ["arm_r", 0.60, -0.08, 30.0, 385.0]},
+			{"ring": ["leg_r", 0.60, 0.05, -30.0, 385.0]},
+			{"ring": ["belly", 2.34, 0.06, 40.0, 390.0]},
+			{"ring": ["belly", 2.12, -0.04, -35.0, 390.0]},
+			{"ring": ["leg_l", 0.48, 0.05, 25.0, 385.0]},
+			{"ring": ["head", 3.02, 0.03, 68.0, 224.0]},
+			{"back": [Vector2(-0.23, 2.52), Vector2(0.21, 2.10)]},
+			{"back": [Vector2(0.23, 2.49), Vector2(-0.21, 2.13)]},
+		],
+		"head": {"bones": ["HEAD", "FACE", "JAW"], "at": Vector3(0, 0, 0.03), "axis": Vector3.UP},
+	},
 	# ロボット（三輪のロングチョッパー）：鉄なので、食い込まない（hard）。ふくらむのは、板の下の黒い胴だけ。脚の代わりに、フォークの継ぎ目を巻く
 	#   板が外れてぶら下がる・フォークが縮む・首が沈む動きは、chopper_rig.gd
 	"M02H": {
@@ -168,8 +198,11 @@ func _make(tag: String) -> void:
 	_spec = CASTS[tag]
 	var model: Node = (load("res://assets/cast/cast%s_game.glb" % tag) as PackedScene).instantiate()
 	var body: MeshInstance3D
+	var gem: MeshInstance3D               # 石の頭（探偵）
 	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		if body == null and not (String(m.name).ends_with("_glass") or String(m.name).ends_with("_screen")):      # ロボットの、顔の画面とランプのガラスは別の絵
+		if String(m.name).ends_with("_gem"):
+			gem = m
+		elif body == null and not (String(m.name).ends_with("_glass") or String(m.name).ends_with("_screen")):      # ロボットの、顔の画面とランプのガラスは別の絵
 			body = m
 	var arrays: Array = (body.mesh as ArrayMesh).surface_get_arrays(0)
 	_vert = arrays[Mesh.ARRAY_VERTEX]
@@ -225,17 +258,99 @@ func _make(tag: String) -> void:
 		blends.append(b)
 	shapes.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, blends)
 	ResourceSaver.save(shapes, "res://assets/cast/cast%s_swell.res" % tag, ResourceSaver.FLAG_COMPRESS)
+	if gem != null:                       # 頭の帯は、石の面に巻く：石の三角を、体の後ろに続ける（体の絵そのものには足さない）
+		_add_gem(gem, moved)
 	_tape(tag, kinds, moved)
 	if _spec.has("scrap") or _spec.has("rings"):
-		_scrap(tag, arrays)
+		_scrap(tag, arrays, _shards(gem) if gem != null else {})
 	model.free()
 
 
+func _add_gem(gem: MeshInstance3D, moved: Array) -> void:
+	var a: Array = (gem.mesh as ArrayMesh).surface_get_arrays(0)
+	var first := _vert.size()
+	var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	_vert.append_array(pos)
+	_nor.append_array(a[Mesh.ARRAY_NORMAL])
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	for i in bones.size():
+		_bones.append(maxi(_names.find(String(gem.skin.get_bind_name(bones[i]))), 0))
+	_weights.append_array(a[Mesh.ARRAY_WEIGHTS])
+	for i in (a[Mesh.ARRAY_INDEX] as PackedInt32Array):
+		_index.append(first + i)
+	for s in moved.size():
+		var shift: PackedVector3Array = moved[s]
+		shift.resize(_vert.size())
+		moved[s] = shift
+
+
+# 石のかけら：石の面と、かけらの種どうしの真ん中の面で囲まれた所を、1つずつ形にする
+func _shards(gem: MeshInstance3D) -> Dictionary:
+	var a: Array = (gem.mesh as ArrayMesh).surface_get_arrays(0)
+	var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var mid := Vector3.ZERO
+	for p in pos:
+		mid += p / pos.size()
+	var walls: Array[Plane] = []
+	for t in ix.size() / 3:
+		var wall := Plane(pos[ix[t * 3]], pos[ix[t * 3 + 1]], pos[ix[t * 3 + 2]])
+		if wall.normal.length() < 0.5:
+			continue
+		if wall.is_point_over(mid):
+			wall = -wall
+		var known := false
+		for w in walls:
+			known = known or (w.normal.dot(wall.normal) > 0.9995 and absf(w.d - wall.d) < 0.002)
+		if not known:
+			walls.append(wall)
+	var out := {}
+	var seeds: Array = _spec["shards"]
+	for n in seeds.size():
+		var around: Array[Plane] = walls.duplicate()
+		for k in seeds.size():
+			if k != n:
+				var way: Vector3 = ((seeds[k] as Vector3) - (seeds[n] as Vector3)).normalized()
+				around.append(Plane(way, ((seeds[k] as Vector3) + (seeds[n] as Vector3)) * 0.5))
+		var corners := Geometry3D.compute_convex_mesh_points(around)
+		var box := AABB(corners[0], Vector3.ZERO)
+		for p in corners:
+			box = box.expand(p)
+		var at := box.get_center()
+		var v := PackedVector3Array()
+		var nor := PackedVector3Array()
+		for wall in around:
+			var ring: Array[Vector3] = []
+			for p in corners:
+				if absf(wall.distance_to(p)) < 0.0004 and not ring.any(func(q: Vector3) -> bool: return q.distance_to(p) < 0.0004):
+					ring.append(p)
+			if ring.size() < 3:
+				continue
+			var heart := Vector3.ZERO
+			for p in ring:
+				heart += p / ring.size()
+			var x := (ring[0] - heart).normalized()
+			var y := wall.normal.cross(x)
+			ring.sort_custom(func(p: Vector3, q: Vector3) -> bool: return atan2((p - heart).dot(y), (p - heart).dot(x)) > atan2((q - heart).dot(y), (q - heart).dot(x)))
+			for i in range(1, ring.size() - 1):
+				for p: Vector3 in [ring[0], ring[i], ring[i + 1]]:
+					v.append(p - at)
+					nor.append(wall.normal)
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = v
+		arrays[Mesh.ARRAY_NORMAL] = nor
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out["GEM%d" % n] = {"mesh": mesh, "at": at, "bone": "FACE", "gem": true}
+		print("SHARD ", n, " ", v.size() / 3, " ", box.size)
+	return out
+
+
 # 骨ごとの部品を、真ん中を原点にした、動かない絵にして書き出す
-func _scrap(tag: String, arrays: Array) -> void:
+func _scrap(tag: String, arrays: Array, parts: Dictionary) -> void:
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var tangent: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
-	var parts := {}
 	var rings: Dictionary = _spec.get("rings", {})
 	for bone: String in (_spec["scrap"] if _spec.has("scrap") else rings.keys()):
 		var seen := {}

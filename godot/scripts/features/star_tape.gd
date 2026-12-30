@@ -12,6 +12,7 @@ const Burst := preload("res://scripts/star_burst.gd")
 const Scrap := preload("res://scripts/star_scrap.gd")
 const Strip := preload("res://scripts/star_strip.gd")
 const ROPES := {"06H": Color(0.86, 0.80, 0.68)}      # はじけた時に、体がひもにほどけるキャラと、ひもの色
+const GEMS := ["03H"]                # 石の頭：段が進むと、ひびが走り、はじけた時に、かけらになって飛び散る
 # ほどけるひも：[向き（度。0＝前）, 高さ, 長さ, 横の速さ, 上の速さ, 残る秒]。乱数にせず、1本ずつ決める
 const ROPE_THROW := [[12, 1.35, 0.85, 3.6, 3.2, 3.0], [52, 1.10, 0.70, 4.6, 2.2, 2.6], [96, 1.50, 0.80, 3.0, 4.4, 3.2], [140, 1.20, 0.65, 4.2, 2.6, 2.5],
 	[188, 1.45, 0.90, 2.6, 4.9, 3.3], [226, 1.05, 0.70, 4.4, 2.0, 2.4], [268, 1.40, 0.80, 3.2, 4.0, 3.1], [312, 1.15, 0.75, 4.8, 2.4, 2.7], [338, 0.80, 0.60, 2.4, 5.4, 3.4]]
@@ -244,6 +245,8 @@ func _slip(who: int, level: int) -> void:
 	Wrap.of(body.vis).set_level(level)
 	if Wrap.STIFF.has(str(body.vis.tag)):     # 板のねじが外れて、ぶら下がる
 		_clank(at, -5.0)
+	if str(body.vis.tag) in GEMS:              # 石に、ぴきっとひびが走る
+		Sfx.play("bottle_break", at + Vector3(0, 0.8, 0), -13.0 + 2.5 * level)
 	if body == game.local_player():
 		_shake = maxf(_shake, 0.35 + 0.15 * level)
 
@@ -284,6 +287,9 @@ func _pop(who: int) -> void:
 	elif ROPES.has(str(body.vis.tag)):       # 毛ひもで組んだ筋肉とよろい：輪が抜けて飛び、ひもが、いっぺんにほどける
 		Scrap.spawn(game, body.vis, floor_y)
 		_unravel(body, floor_y)
+	elif str(body.vis.tag) in GEMS:          # 石の頭が砕けて、コートのボタンが飛ぶ
+		Scrap.spawn(game, body.vis, floor_y)
+		Sfx.play("glass_break", mid + Vector3(0, 0.8, 0), 1.0)
 	hat.pin = _on_head.bind(body)
 	hat.ball = _head_ball.bind(body)
 	if _hats.has(who) and is_instance_valid(_hats[who][0]):

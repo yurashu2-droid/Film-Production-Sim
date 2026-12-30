@@ -11,8 +11,10 @@ const BONES := {"head": "HEAD", "hand_l": "HAND.L", "hand_r": "HAND.R"}
 const GROW := {"head": 0.34, "hand_l": 0.42, "hand_r": 0.42}      # 骨で大きくする所が、どれだけ大きくなるか
 const STIFF := ["M02H"]             # 鉄の体：頭も手もふくらまない。代わりに、板が外れ、フォークが縮み、首が沈む（chopper_rig.gd）
 const LAST := 4
-const HANG := {"09H": 0.60, "02H": 0.46, "01H": 0.66, "06H": 0.0}             # 腹がふくらんだ時、首から下げた物が前へ出る角度
+const CRACK := [0.0, 0.22, 0.48, 0.74, 1.0]      # 段ごとの、石の頭のひび（探偵。star_gem.gdshader）
+const HANG := {"09H": 0.60, "02H": 0.46, "01H": 0.66, "06H": 0.0, "03H": 0.34}             # 腹がふくらんだ時、首から下げた物が前へ出る角度
 const LIFT := {"06H": ["BEARD.1", 0.46]}                          # 腹がふくらんだ時、上に乗って前へ出る骨（あごひげ）と、その角度
+const ELBOW := {"03H": Vector2(-0.52, 0.26)}                    # 立ち姿で帯に手をかけている左腕を、ふくらんだ腹が押し出す角度（前・外）
 const HEAD_BAND := 7
 const SPRING := 210.0
 const DAMP := 9.0                    # 弱め：3回くらい、ぼよぼよする
@@ -45,9 +47,19 @@ var _was := Vector3.ZERO
 var _speed := 0.0
 var _t := 0.0
 
+var _gem: ShaderMaterial              # 石の頭（探偵）。頭の今の置き方と、ひびを渡す
+var _crack := 0.0
+var _face := -1
+var _elbow := 0.0
 var _hung: Array = []                # 首から下げた物：[置き場所, 元の置き方, 首の前の場所]
 
 signal popped_out(part: String)          # その所が、ふくらみ始めた（音を鳴らす人へ）
+
+
+# 体の絵とは別に付いている絵（ロボットの画面とガラス・探偵の石の頭）
+static func apart(m: Node) -> bool:
+	var n := String(m.name)
+	return n.ends_with("_glass") or n.ends_with("_screen") or n.ends_with("_gem")
 
 
 static func has(tag: String) -> bool:
@@ -83,9 +95,14 @@ func _build(body: Node3D) -> void:
 	vis = body
 	var tag := str(vis.tag)
 	for m: MeshInstance3D in vis.skel.find_children("*", "MeshInstance3D", false, false):
-		if m.skin != null and m.mesh != null and m.mesh.get_surface_count() > 0 and not (String(m.name).ends_with("_glass") or String(m.name).ends_with("_screen")):
+		if m.skin != null and m.mesh != null and m.mesh.get_surface_count() > 0 and not apart(m) and _body == null:
 			_body = m
-			break
+		elif String(m.name).ends_with("_gem"):
+			_gem = ShaderMaterial.new()
+			_gem.shader = preload("res://shaders/star_gem.gdshader")
+			m.material_override = _gem
+			_face = vis.skel.find_bone("FACE")
+			vis.skel.skeleton_updated.connect(_turn_gem)
 	var swell: ArrayMesh = load("res://assets/cast/cast%s_swell.res" % tag)
 	if swell.surface_get_material(0) == null:
 		swell.surface_set_material(0, _body.mesh.surface_get_material(0))
@@ -121,6 +138,7 @@ func _build(body: Node3D) -> void:
 		pin.bone_name = e["bone"]
 		_pins.append([pin, vis.skel.get_bone_global_rest(vis.skel.find_bone(e["bone"])).affine_inverse()])
 	_was = vis.global_position
+	_crack = CRACK[level]
 	_ham = _ham_goal()
 	_sway()
 	_show()
@@ -141,12 +159,20 @@ const CHAINS := {
 		["CAPE0.1", "CAPE0.4", 5.0, 0.34, 1.6, 0.05, 0.10], ["CAPE1.1", "CAPE1.4", 5.0, 0.34, 1.6, 0.05, 0.10],
 		["CAPE2.1", "CAPE2.4", 5.0, 0.34, 1.6, 0.05, 0.10], ["CAPE3.1", "CAPE3.4", 5.0, 0.34, 1.6, 0.05, 0.10],
 	],
+	# 探偵の、床までの革のコート：前のふち・脇・背中の6本
+	"03H": [
+		["COAT0.1", "COAT0.3", 9.0, 0.28, 0.3, 0.05, 0.10], ["COAT1.1", "COAT1.3", 9.0, 0.28, 0.3, 0.05, 0.10],
+		["COAT2.1", "COAT2.3", 9.0, 0.28, 0.3, 0.05, 0.10], ["COAT3.1", "COAT3.3", 9.0, 0.28, 0.3, 0.05, 0.10],
+		["COAT4.1", "COAT4.3", 9.0, 0.28, 0.3, 0.05, 0.10], ["COAT5.1", "COAT5.3", 9.0, 0.28, 0.3, 0.05, 0.10],
+	],
 }
 # その時の当たり：[骨, 半径, 長さ, 骨からのずれ]。床は、いつも足元の高さ
 const BUMPERS := {
 	"06H": [["CHEST", 0.30, 0.95, Vector3(0, 0.36, 0.03)], ["BODY", 0.30, 0.70, Vector3(0, 0.05, 0.02)],
 		["THIGH.L", 0.24, 0.90, Vector3(0, 0.38, 0)], ["THIGH.R", 0.24, 0.90, Vector3(0, 0.38, 0)],
 		["SHIN.L", 0.23, 0.95, Vector3(0, 0.40, 0)], ["SHIN.R", 0.23, 0.95, Vector3(0, 0.40, 0)]],
+	"03H": [["THIGH.L", 0.15, 0.86, Vector3(0, 0.40, 0)], ["THIGH.R", 0.15, 0.86, Vector3(0, 0.40, 0)],
+		["SHIN.L", 0.13, 0.90, Vector3(0, 0.40, 0)], ["SHIN.R", 0.13, 0.90, Vector3(0, 0.40, 0)]],
 }
 
 
@@ -240,6 +266,7 @@ func set_level(to: int, now := false) -> void:
 				_strips.erase(n)
 	if now:
 		_ham = _ham_goal()
+		_crack = CRACK[level]
 	_show()
 
 
@@ -318,6 +345,7 @@ func _process(delta: float) -> void:
 			_v[part] += sin(_t * 13.0 + hash(part) % 7) * clampf(run - 1.0, 0.0, 4.0) * 9.0 * delta      # 走ると、たぷたぷ
 		_x[part] += _v[part] * minf(delta, 0.033)
 	_ham = move_toward(_ham, _ham_goal(), delta * 0.6)
+	_crack = move_toward(_crack, CRACK[level], delta * 2.6)          # ぴきっと走って、止まる
 	var moving := false
 	for n: int in _snap:
 		if float(_snap[n]) < SNAP:
@@ -362,6 +390,13 @@ func _show() -> void:
 		_strips[n].visible = vis.is_visible_in_tree() and not (hair_away if n == HEAD_BAND else inside)
 
 
+# 石の中の光は、骨組みの形の石で計算する：今の頭を、そこへ戻す行列を渡す
+func _turn_gem() -> void:
+	var skel: Skeleton3D = vis.skel
+	_gem.set_shader_parameter("to_rest", Projection(skel.get_bone_global_rest(_face) * skel.get_bone_global_pose(_face).affine_inverse()))
+	_gem.set_shader_parameter("crack", _crack)
+
+
 func _process_modification_with_delta(_delta: float) -> void:
 	var skel := get_skeleton()
 	if skel == null or vis == null:
@@ -374,6 +409,15 @@ func _process_modification_with_delta(_delta: float) -> void:
 		var up: Array = LIFT[str(vis.tag)]
 		var beard := skel.find_bone(up[0])
 		skel.set_bone_pose_rotation(beard, skel.get_bone_pose_rotation(beard) * Quaternion(Vector3.RIGHT, float(up[1]) * float(_x["belly"])))
+	if ELBOW.has(str(vis.tag)):
+		var at_belt: bool = str(vis.current) == "idle" and not bool(vis._hand_props.hidden)
+		_elbow = move_toward(_elbow, 1.0 if at_belt else 0.0, _delta * 6.0)
+		var push := _elbow * maxf(float(_x["belly"]), 0.0)
+		if push > 0.001:
+			var arm := skel.find_bone("UPPER_ARM.L")
+			var turn := Basis(Vector3.BACK, float(ELBOW[vis.tag].y) * push) * Basis(Vector3.RIGHT, float(ELBOW[vis.tag].x) * push)
+			var up_ := skel.get_bone_global_pose(skel.get_bone_parent(arm)).basis.orthonormalized()
+			skel.set_bone_pose_rotation(arm, (up_.inverse() * turn * skel.get_bone_global_pose(arm).basis.orthonormalized()).get_rotation_quaternion())
 	if level >= LAST and int(_bone["body"]) >= 0:
 		# もう持たない：体じゅうが、ぶるぶる
 		var shake := Vector3(sin(_t * 71.0), 0.0, cos(_t * 63.0)) * 0.012

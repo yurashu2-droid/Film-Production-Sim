@@ -160,12 +160,21 @@ func run() -> void:
 			await until_level(n, 240)
 		await frames(40)
 		check(tape.level_of(1) == 4 and float(tapes()._x["belly"]) > 0.6 and float(tapes()._x["head"]) > 0.6, "%s も、段が進むとふくらむ" % stars.UP[base])
+		if stars.UP[base] == "03H":              # 石の頭：ひびが頭じゅうに走り、中の光は、いまの頭の向きで計算する
+			var stone: ShaderMaterial = tapes()._gem
+			var face: int = me.vis.skel.find_bone("FACE")
+			var home: Transform3D = Transform3D(stone.get_shader_parameter("to_rest") as Projection) * me.vis.skel.get_bone_global_pose(face)
+			check(float(stone.get_shader_parameter("crack")) > 0.95 and home.origin.distance_to(me.vis.skel.get_bone_global_rest(face).origin) < 0.03, "石の頭に、ひびが走っている（%.2f）" % float(stone.get_shader_parameter("crack")))
+			var same := true
+			for seed_at: Vector3 in load("res://tools/build_star_tape.gd").CASTS["03H"]["shards"]:
+				same = same and ("vec3(%.3f, %.3f, %.3f)" % [seed_at.x, seed_at.y, seed_at.z]) in stone.shader.code
+			check(same, "ひびと、かけらの割れ目が、同じ場所")
 		tape.tape[1]["load"] = tape.LOAD[5] + 1.0
 		await frames(20)
 		check(str(me.vis.tag) == base, "%s も、はじけて元の姿に戻る" % stars.UP[base])
 		if ResourceLoader.exists("res://assets/cast/cast%s_scrap.res" % stars.UP[base]):
 			var scraps := func() -> Array: return game.get_children().filter(func(n: Node) -> bool: return n.get_script() == load("res://scripts/star_scrap.gd"))
-			var parts: int = {"M02H": 8, "06H": 20}[stars.UP[base]]       # 装甲板と前輪／毛ひもの輪と帯
+			var parts: int = {"M02H": 8, "06H": 20, "03H": 15}[stars.UP[base]]       # 装甲板と前輪／毛ひもの輪と帯／石のかけらとボタン
 			check(scraps.call().size() == 1 and scraps.call()[0].get_child_count() == parts, "%s は、部品が %d 個、外れて飛ぶ" % [stars.UP[base], parts])
 			await frames(300)
 			check(scraps.call().is_empty(), "外れた部品は、最後に残らない")

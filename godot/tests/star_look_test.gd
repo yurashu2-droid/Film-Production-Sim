@@ -170,6 +170,22 @@ func run() -> void:
 	await frames(180)
 	check(me.vis.skel.get_bone_pose_scale(hammer).x < 0.01, "and is gone again")
 
+	# ---- 石頭の探偵：手帳の特技はそのまま。決めの動きで、床までのコートがひろがる ----
+	game.host_ev("stars", [{1: ["02", "03", "09"]}])
+	game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find("03"))
+	await frames(20)
+	check(str(me.vis.tag) == "03H" and game.talent.cast_of(1) == "03" and me.vis.has("memo"), "the detective keeps his notebook")
+	var hem: int = me.vis.skel.find_bone("COAT0.3")
+	var still: Vector3 = me.vis.skel.get_bone_global_pose(hem).origin
+	game.host_ev("perform", [1, Stars.SHOWN_OFF["03H"]])
+	var wide := 0.0
+	for i in 60:
+		await frames(1)
+		var at: Vector3 = me.vis.skel.get_bone_global_pose(hem).origin
+		wide = maxf(wide, at.y - still.y)
+	check(str(me.vis.current) == "sweep" and wide > 0.25, "the long coat flies out when he turns to point (%s %.2f)" % [me.vis.current, wide])
+	await frames(60)
+
 	# ---- ロボット：おなかのランプはそのまま使える。長いフォークは、前に物があると縮む ----
 	game.host_ev("stars", [{1: ["02", "09", "M02"]}])
 	game.h_select_cast.rpc_id(1, game.PLAYER_CASTS.find("M02"))

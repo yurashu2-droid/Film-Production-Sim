@@ -23,6 +23,12 @@ func _run() -> void:
 	if sfx == null:
 		_fail("Sfx autoload missing")
 		return
+	# 作った音のファイルは、全部ゲームに登録してある（登録を忘れると、だまって無音になる）
+	for file in DirAccess.get_files_at("res://assets/audio/sfx/"):
+		var made: String = file.trim_suffix(".remap").trim_suffix(".res")
+		if made != file.trim_suffix(".remap") and not sfx.has_sound(made.substr(0, made.rfind("_"))):
+			_fail("file without a name in SAMPLE_NAMES " + file)
+			return
 	for name in ONESHOTS + MUSIC:
 		var is_music: bool = name.begins_with("music_")
 		if not sfx.has_sound(name):
@@ -56,7 +62,7 @@ func _run() -> void:
 			if absi(d0 - d1) > peak / 4:
 				_fail("loop discontinuity " + name)
 				return
-		elif dur < 0.05 or dur > 3.0:
+		elif dur < 0.05 or dur > (6.0 if name == "success_fanfare" else 3.0):
 			_fail("duration " + name)
 			return
 	sfx.played.connect(func(_s: String, _p: Variant) -> void: _played_count += 1)

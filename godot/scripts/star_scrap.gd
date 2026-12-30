@@ -3,6 +3,7 @@ extends Node3D
 ##   装甲板・下のフォーク：外へ飛ぶ → 床で一度はねる → 平らに寝る
 ##   前輪：ひとりで前へ転がっていく → おそくなってふらつく → くるくる回りながら、ぱたんと倒れる
 ##   毛ひもの輪（王様のハリウッドの姿 06H）：腕・すねから、1本ずつ外へ抜けて飛び、床で小さくはねて、ぺたんと寝る
+##   石の頭のかけらと、コートのボタン（探偵のハリウッドの姿 03H）：頭が砕けて四方へ、ボタンは前へぴんぴん飛ぶ
 ##   どれも、最後にひと回りふくらんでから、きゅっと縮んで消える（かけらは残さない）
 ## 部品の形は tools/build_star_tape.gd が、体の絵から骨ごとに切り出しておく（castM02H_scrap.res）
 # 飛ばし方：骨 → [横（体の右が −、左が ＋）, 前, 上, 回る速さ, 残る秒]。乱数にせず、1つずつ決める
@@ -18,7 +19,12 @@ const THROW := {
 	"SHIN.L0": [1.6, 2.9, 2.7, 6.0, 2.5], "SHIN.L2": [2.9, 1.9, 2.0, -5.0, 2.3], "SHIN.L4": [2.2, -1.8, 1.6, 5.0, 2.2],
 	"SHIN.R0": [-1.4, 3.1, 3.0, -6.0, 2.6], "SHIN.R2": [-3.1, 1.6, 1.8, 5.0, 2.4], "SHIN.R4": [-2.0, -2.0, 1.7, -5.0, 2.1],
 	"BELT": [0.5, 1.3, 6.4, 5.0, 3.2], "BUCKLE": [-0.7, 3.4, 3.8, 12.0, 2.9],
+	"GEM0": [1.2, 0.5, 6.8, 9.0, 3.3], "GEM1": [-1.5, -3.0, 4.4, -8.0, 2.8], "GEM2": [-3.9, 0.8, 4.0, 10.0, 2.7], "GEM3": [3.8, -1.2, 3.8, -9.0, 2.6], "GEM4": [-1.0, -1.8, 7.4, 7.0, 3.5],
+	"GEM5": [-1.1, 3.6, 5.4, -11.0, 3.0], "GEM6": [3.4, 1.8, 2.6, 8.0, 2.4], "GEM7": [1.6, 3.9, 3.4, 12.0, 2.6], "GEM8": [-2.6, 2.4, 2.2, -10.0, 2.3],
+	"BUTTON.L0": [1.5, 4.6, 3.6, 22.0, 2.4], "BUTTON.L1": [2.6, 5.2, 2.6, -24.0, 2.2], "BUTTON.L2": [1.0, 5.6, 2.0, 20.0, 2.0],
+	"BUTTON.R0": [-1.8, 4.2, 4.4, -22.0, 2.5], "BUTTON.R1": [-2.9, 4.8, 3.0, 24.0, 2.3], "BUTTON.R2": [-0.8, 6.0, 2.4, -20.0, 2.1],
 }
+const Wrap := preload("res://scripts/star_wrap.gd")
 const FALL := 13.0
 const ROLL := 3.4                  # 前輪が転がり出す速さ（m/秒）
 const ROLL_TIME := 1.7             # 転がっている秒。この後、倒れる
@@ -58,8 +64,10 @@ func _build(vis: Node3D, set_of: Resource, floor_y: float) -> void:
 	var skel: Skeleton3D = vis.skel
 	var skin_of: Material
 	for m: MeshInstance3D in skel.find_children("*", "MeshInstance3D", false, false):
-		if m.skin != null and skin_of == null and not (String(m.name).ends_with("_glass") or String(m.name).ends_with("_screen")):
+		if m.skin != null and skin_of == null and not Wrap.apart(m):
 			skin_of = near_clear(m.get_active_material(0))
+	var stone := ShaderMaterial.new()
+	stone.shader = preload("res://shaders/star_gem_shard.gdshader")
 	var face := vis.global_basis.orthonormalized()
 	var parts: Dictionary = set_of.get_meta("parts")
 	for bone_name: String in parts:
@@ -70,7 +78,7 @@ func _build(vis: Node3D, set_of: Resource, floor_y: float) -> void:
 		var x: Transform3D = skel.global_transform * skel.get_bone_global_pose(bone) * skel.get_bone_global_rest(bone).affine_inverse() * Transform3D(Basis.IDENTITY, row["at"])
 		var body := MeshInstance3D.new()
 		body.mesh = row["mesh"]
-		body.material_override = skin_of
+		body.material_override = stone if row.get("gem", false) else skin_of
 		add_child(body)
 		var size: Vector3 = (row["mesh"] as Mesh).get_aabb().size
 		var bit := {"name": bone_name, "node": body, "at": x.origin, "turn": x.basis.orthonormalized(), "size": x.basis.get_scale().x, "hits": 0, "wheel": bone_name == "WHEEL.F"}

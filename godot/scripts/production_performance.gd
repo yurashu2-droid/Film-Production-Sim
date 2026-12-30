@@ -23,7 +23,7 @@ const EFFECTS := {
 const ACTION_NAMES := {
 	"ACTION":"決めポーズ", "POSE":"決めポーズ", "GREETING":"あいさつ", "NOTES":"手帳の演技", "ON_DUTY":"警官の演技", "ORDER":"王様の演技",
 	"slate":"合図する", "flinch":"のけぞる", "draw":"取り出す", "stow":"しまう", "periscope":"見渡す", "wave":"手を振る", "hide":"隠れる",
-	"hat":"帽子を使う", "flap":"前髪をかき上げる", "rev":"エンジンをふかす", "hair":"髪をかき上げる", "memo":"メモする", "curtsy":"おじぎ", "rose":"花を差し出す", "halt":"止まれ！", "ticket":"切符を切る",
+	"hat":"帽子を使う", "sweep":"犯人を指さす", "flap":"前髪をかき上げる", "rev":"エンジンをふかす", "hair":"髪をかき上げる", "memo":"メモする", "curtsy":"おじぎ", "rose":"花を差し出す", "halt":"止まれ！", "ticket":"切符を切る",
 	"gavel":"裁きを下す", "plant":"大木づちを立てる", "shake":"振り回す", "clap":"拍手", "spin":"回転", "drift_in":"滑り込む",
 	"skill_double_flinch":"二度びっくり", "skill_slow_flinch":"大げさなのけぞり",
 }
