@@ -14,7 +14,9 @@ const LAST := 4
 const CRACK := [0.0, 0.22, 0.48, 0.74, 1.0]      # 段ごとの、石の頭のひび（探偵。star_gem.gdshader）
 const HANG := {"09H": 0.60, "02H": 0.46, "01H": 0.66, "06H": 0.0, "03H": 0.34}             # 腹がふくらんだ時、首から下げた物が前へ出る角度
 const LIFT := {"06H": ["BEARD.1", 0.46]}                          # 腹がふくらんだ時、上に乗って前へ出る骨（あごひげ）と、その角度
-const ELBOW := {"03H": Vector2(-0.52, 0.26)}                    # 立ち姿で帯に手をかけている左腕を、ふくらんだ腹が押し出す角度（前・外）
+const ELBOW := {"03H": Vector2(-0.68, 0.26)}                    # 立ち姿で帯に手をかけている左腕を、ふくらんだ腹が押し出す角度（前・外）
+# 長いすそ：脚が後ろへ上がったら（大きく跳ぶ・よじ登る）、その側のすそも持ち上げる（脚が背中を突き抜けないように）。[すその骨, 左脚の分, 右脚の分]
+const TRAIN := {"03H": [["COAT1", 0.9, 0.0], ["COAT2", 1.0, 0.6], ["COAT3", 0.6, 1.0], ["COAT4", 0.0, 0.9]]}
 const HEAD_BAND := 7
 const SPRING := 210.0
 const DAMP := 9.0                    # 弱め：3回くらい、ぼよぼよする
@@ -397,6 +399,16 @@ func _turn_gem() -> void:
 	_gem.set_shader_parameter("crack", _crack)
 
 
+# 骨の付け根から先を見て、真下からどれだけ後ろへ上がっているか（一番上がっている所）
+func _behind(skel: Skeleton3D, from: String, tips: Array) -> float:
+	var at := skel.get_bone_global_pose(skel.find_bone(from)).origin
+	var most := -PI
+	for tip: String in tips:
+		var way := skel.get_bone_global_pose(skel.find_bone(tip)).origin - at
+		most = maxf(most, atan2(-way.z, maxf(-way.y, 0.05)))
+	return most
+
+
 func _process_modification_with_delta(_delta: float) -> void:
 	var skel := get_skeleton()
 	if skel == null or vis == null:
@@ -418,6 +430,15 @@ func _process_modification_with_delta(_delta: float) -> void:
 			var turn := Basis(Vector3.BACK, float(ELBOW[vis.tag].y) * push) * Basis(Vector3.RIGHT, float(ELBOW[vis.tag].x) * push)
 			var up_ := skel.get_bone_global_pose(skel.get_bone_parent(arm)).basis.orthonormalized()
 			skel.set_bone_pose_rotation(arm, (up_.inverse() * turn * skel.get_bone_global_pose(arm).basis.orthonormalized()).get_rotation_quaternion())
+	if TRAIN.has(str(vis.tag)):
+		var legs := [_behind(skel, "THIGH.L", ["SHIN.L", "FOOT.L"]), _behind(skel, "THIGH.R", ["SHIN.R", "FOOT.R"])]
+		for row: Array in TRAIN[str(vis.tag)]:
+			var hem := skel.find_bone(str(row[0]) + ".1")
+			var now := _behind(skel, str(row[0]) + ".1", [str(row[0]) + ".3"])
+			var need := maxf((float(legs[0]) + 0.16) * float(row[1]), (float(legs[1]) + 0.16) * float(row[2])) - now
+			if need > 0.0:
+				var over := skel.get_bone_global_pose(skel.get_bone_parent(hem)).basis.orthonormalized()
+				skel.set_bone_pose_rotation(hem, (over.inverse() * Basis(Vector3.RIGHT, minf(need, 1.4)) * skel.get_bone_global_pose(hem).basis.orthonormalized()).get_rotation_quaternion())
 	if level >= LAST and int(_bone["body"]) >= 0:
 		# もう持たない：体じゅうが、ぶるぶる
 		var shake := Vector3(sin(_t * 71.0), 0.0, cos(_t * 63.0)) * 0.012
