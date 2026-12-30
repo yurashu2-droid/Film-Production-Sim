@@ -9,6 +9,7 @@ extends Control
 ## production_hud.gd が、この画面の直下の PanelContainer を紙（テープ留め）に塗り替えるので、直下には PanelContainer を置かない
 const UI := preload("res://scripts/ui/ui_theme.gd")
 const Talents := preload("res://scripts/cast_talents.gd")
+const Stars := preload("res://scripts/star_casts.gd")
 const Hanging := preload("res://scripts/ui/hanging_cast.gd")
 const Wardrobe := preload("res://scripts/ui/wardrobe_3d.gd")
 
@@ -227,7 +228,7 @@ func set_open(on: bool) -> void:
 		for part: Control in _talent_parts:
 			part.visible = game.get("talent") != null
 		var me: Node = game.local_player()
-		choose(game.PLAYER_CASTS.find(me.vis.tag))
+		choose(game.PLAYER_CASTS.find(Stars.base_of(me.vis.tag)))
 		# 開いたときは、引き出しの途中から始めない
 		for i in hangers.size():
 			hangers[i].pull = 1.0 if i == selected else 0.0

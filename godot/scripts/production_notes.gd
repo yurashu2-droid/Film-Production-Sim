@@ -6,6 +6,7 @@ var crew_total := 0.0         # つづきの間も入れた秒数（編集・「
 var moon_seconds := 0.0
 var cameos := {}
 var cameo_at := {}       # 映り込んだ人が、はっきり映った時刻（名前 → テイクの時刻。映った秒数が CAMEO_CLEAR を越えたとき）
+const Stars := preload("res://scripts/star_casts.gd")
 const CAMEO_CLEAR := 0.25
 var role_seen := {}      # 役の付いた物が、撮影カメラに映った秒数（物のID → 秒）
 
@@ -25,7 +26,7 @@ func crew_in_frame() -> Array:
 		if _acting(player):
 			continue        # 役に入っている人は、出演している（features/stand_ins.gd）
 		if _seen(player.vis.head_pos(), player.get_rid()) or _seen(player.vis.chest_pos(), player.get_rid()):
-			var index: int = game.PLAYER_CASTS.find(player.vis.tag)
+			var index: int = game.PLAYER_CASTS.find(Stars.base_of(player.vis.tag))
 			seen.append(game.PLAYER_NAMES[index] if index >= 0 else "スタッフ")
 	return seen
 

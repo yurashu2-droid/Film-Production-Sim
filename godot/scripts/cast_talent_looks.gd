@@ -129,6 +129,9 @@ static func prop_shawl(center: Vector3, half: Vector3, slip: float, dir: Vector2
 
 # ---- 止まれ！：背中の赤い札 ----
 
+# 札の根元（モデルの寸法）と、外へ開く角度。立てても、後ろからの視点の照準（頭の真上）には、かからない高さと位置
+const RACK_AT := {"02": [Vector3(-0.66, 1.2, -0.5), 0.0], "02H": [Vector3(-0.35, 1.72, -0.25), 0.16]}      # 02H は細いので、ベルトの右うしろに差す
+
 # up：1＝立っている（使える）〜 0＝倒れている（使ったばかり）
 static func show_paddle(vis: Node3D, up: float) -> void:
 	var rack: BoneAttachment3D = vis.skel.get_node_or_null("TalentPaddle")
@@ -140,8 +143,8 @@ static func show_paddle(vis: Node3D, up: float) -> void:
 		var rest: Transform3D = vis.skel.get_bone_global_rest(vis.skel.find_bone("BODY"))
 		var hinge := Node3D.new()
 		hinge.name = "Hinge"
-		# 体の右うしろ。立てても、後ろからの視点の照準（頭の真上）には、かからない高さと位置
-		hinge.transform = rest.affine_inverse() * Transform3D(Basis.IDENTITY, Vector3(-0.66, 1.2, -0.5))
+		var seat: Array = RACK_AT.get(str(vis.tag), RACK_AT["02"])
+		hinge.transform = rest.affine_inverse() * Transform3D(Basis(Vector3.BACK, seat[1]), seat[0])
 		rack.add_child(hinge)
 		var stick := MeshInstance3D.new()
 		var rod := CylinderMesh.new()

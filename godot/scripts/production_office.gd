@@ -429,7 +429,8 @@ const LOT := [
 	["gomibako", 81.5, -4.3, 0.5],
 	["jitensha_okiba", 83.2, 6.6, -PI * 0.5],
 	["kakiwari_tate", 91.75, 0.4, -PI * 0.5],
-	["shoumei_a", 88.7, -2.9, 0.7],
+	["gakuya_sha", 88.5, -4.4, -1.2],      # 楽屋の車（features/star_look.gd）。照明が、その戸を照らす
+	["shoumei_a", 83.9, -6.9, 1.30],
 	["shoumei_b", 88.3, 5.6, 2.5],
 	# 事務所と駐車場のあいだ
 	["keijiban", 69.2, 9.8, 0.0],
@@ -458,7 +459,7 @@ static func _lot(root: Node3D) -> void:
 	Parts.lamp(root, Vector3(44.0, 2.7, -11.0), 6.5, 1.0)       # 車庫の蛍光灯（拾い物の棚と、休けい所）
 	Parts.lamp(root, Vector3(56.2, 2.6, -11.0), 6.0, 0.9)
 	Parts.lamp(root, Vector3(80.6, 2.5, -2.1), 4.0, 0.9)        # 自販機
-	Parts.lamp(root, Vector3(89.6, 2.0, -1.5), 5.5, 0.9)        # 出しっぱなしの照明
+	Parts.lamp(root, Vector3(85.4, 2.2, -5.6), 5.5, 1.0)        # 楽屋の車の戸（出しっぱなしの照明）
 	_lamp_post(Vector3(64.0, 0, 6.4), root, true)
 	_lamp_post(Vector3(84.2, 0, 11.0), root, true)
 	_lamp_post(Vector3(70.4, 0, 33.5), root, false)

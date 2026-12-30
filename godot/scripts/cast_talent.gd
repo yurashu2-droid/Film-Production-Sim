@@ -25,6 +25,7 @@ const Talents := preload("res://scripts/cast_talents.gd")
 const Looks := preload("res://scripts/cast_talent_looks.gd")
 const Roles := preload("res://scripts/production_cast.gd")
 const Prop := preload("res://scripts/prop.gd")
+const Stars := preload("res://scripts/star_casts.gd")
 const NeckStretch := preload("res://scripts/neck_stretch.gd")
 const EVENTS := ["stow", "lamp", "note", "shawl", "halt", "neck", "hair", "talent_sync", "talent_take"]
 const BOX_HEAD := "09"
@@ -1323,7 +1324,7 @@ func _process(delta: float) -> void:
 			_show_stowed(vis, shown_stowed(who))
 		elif vis.tag == ROBOT:
 			_show_lamp(vis, shown_lamp(who))
-		elif vis.tag == HALT and Talents.ready(HALT):
+		elif Stars.base_of(vis.tag) == HALT and Talents.ready(HALT):
 			# 背中の赤い札：使える間は立っている。使うと倒れて、ゆっくり起き上がる
 			Looks.show_paddle(vis, halt_ready(who))
 		elif vis.tag == HAIR and Talents.ready(HAIR):

@@ -1,0 +1,169 @@
+extends SceneTree
+# 役者のハリウッドの姿（scripts/features/star_look.gd・star_bus.gd・star_ride.gd）の、画面なしの確認。
+#   楽屋の車で着替える・戻る / 入っている間は、体が動かず、外から見えない / 名簿が届いても、姿が戻らない / 特技・選ぶ画面・スタッフの名前は中の人のまま /
+#   物を持っている人・まだ姿の無いキャラは入れない / 取り直し・見返しで途中でやめても、壁の中に残らない / 表の抜け（動き・役の衣装）が無い
+#   bash tools/run_some.sh star_look_test
+const Stars := preload("res://scripts/star_casts.gd")
+var game: Node
+var look: Node
+var me: CharacterBody3D
+var place: Node3D
+var failed := false
+
+
+func check(ok: bool, what: String) -> void:
+	print("STAR_LOOK_CHECK ", what, " ", "OK" if ok else "FAIL")
+	failed = failed or not ok
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func to_door() -> void:
+	me.global_position = place.to_global(Vector3(-1.7, 0.05, 2.9))
+	me.velocity = Vector3.ZERO
+	me.aim_yaw = place.global_rotation.y
+	me.aim_pitch = -0.05
+	await frames(12)
+
+
+func until(t: float) -> void:
+	var bus: Node3D = place.get_node("StarBus")
+	for i in 900:
+		if not bus.busy() or bus.t >= t:
+			return
+		await physics_frame
+
+
+func run() -> void:
+	var CastVisual: GDScript = load("res://scripts/cast_visual.gd")
+	game = load("res://production_game.tscn").instantiate()
+	root.add_child(game)
+	current_scene = game
+	while not game.startup_complete:
+		await process_frame
+	await frames(10)
+	me = game.local_player()
+	look = game.hooks.feature("star_look")
+	check(look != null and game.hooks.problems().is_empty(), "the feature is registered")
+	check(look.buses().size() >= 1, "a dressing-room bus stands at the base")
+	place = look.buses()[0]
+
+	# ---- 表の抜け ----
+	for base: String in Stars.UP:
+		var up: String = Stars.UP[base]
+		var a: Node3D = CastVisual.new()
+		var b: Node3D = CastVisual.new()
+		game.add_child(a)
+		game.add_child(b)
+		a.setup(base)
+		b.setup(up)
+		var missing: Array = []
+		for clip: String in ["idle", "walk", "run", "jump", "crouch_idle", "crouch_walk", "carry_idle", "carry_walk", "onehand_idle", "onehand_walk", "run_start", "run_stop", "step_down", "hat"]:
+			if a.has(clip) and not b.has(clip):
+				missing.append(clip)
+		check(missing.is_empty() and b.has("hat"), "%s can do everything %s does %s" % [up, base, missing])
+		var acts: Array = game.performance.ACTION_NAMES.keys().filter(func(clip: String) -> bool: return b.has(clip))
+		check(not acts.is_empty(), "%s has a performance of its own %s" % [up, acts])
+		var wear: GDScript = load("res://scripts/role_wear.gd")
+		check(wear.FIT.has(up) and wear.CHEST.has(up) and load("res://scripts/role_wear_body.gd").TABLE.has(up), "%s has its own fit for the role costumes" % up)
+		check(b.height > a.height * 1.2, "%s is much taller (%.2f / %.2f m)" % [up, b.height, a.height])
+		check(Stars.base_of(up) == base and Stars.base_of(base) == base, "%s belongs to %s" % [up, base])
+		a.queue_free()
+		b.queue_free()
+
+	# ---- まだ姿の無いキャラ ----
+	game.h_select_cast.rpc_id(1, 0)
+	await frames(5)
+	await to_door()
+	check("まだ" in str(look.hook_hud(me, "", "").get("keys_all", "")), "a cast without a star look is told so")
+	look.hook_f(me)
+	await frames(5)
+	check(not look.running(1) and str(me.vis.tag) == "M02", "and stays as they are")
+
+	# ---- 着替える ----
+	game.h_select_cast.rpc_id(1, 5)
+	await frames(5)
+	await to_door()
+	check(look._facing(me) == place and "F" in str(look.hook_hud(me, "", "").get("keys_all", "")), "in front of the door: F is offered")
+	var carton: RigidBody3D = null
+	for p: Node in game.props.values():
+		if p is RigidBody3D and str(p.kind) == "carton":
+			carton = p
+	carton.set_holder(1, Vector3.ZERO)
+	me.held = carton.pid
+	look.h_star.rpc_id(1, place.global_position)
+	await frames(3)
+	check(not look.running(1), "with hands full: no")
+	carton.set_holder(0, Vector3.ZERO)
+	me.held = 0
+	await to_door()
+	check(look.hook_f(me), "F is used at the door")
+	await frames(3)
+	check(look.running(1) and me.vehicle_riding() and me.collision_layer == 0 and look._cam.current, "the bus takes over, and the own screen shows the bus from outside")
+	await until(2.0)
+	check(not me.vis.visible and str(me.vis.tag) == "02", "inside: not seen, still the old look")
+	await until(3.0)
+	check(str(me.vis.tag) == "02H" and not me.vis.visible, "the look changes inside")
+	await until(4.6)
+	var bus: Node3D = place.get_node("StarBus")
+	check(me.vis.visible and bus.door_at(bus.t) > 0.8 and place.to_local(me.global_position).z > 0.5, "comes out through the open door")
+	await until(99.0)
+	await frames(5)
+	check(str(me.vis.tag) == "02H" and look.starred(1), "dressed")
+	check(not me.vehicle_riding() and me.collision_layer != 0 and me.vis.visible and me.vis.scale.is_equal_approx(Vector3.ONE) and me.cam.current, "walks on their own again, on their own screen")
+	check(me.is_on_floor() and not me.test_move(me.global_transform.translated(Vector3(0, 0.05, 0)), Vector3.ZERO), "stands free of the steps and the bus")
+	check(not bus.busy() and is_zero_approx(bus.get_node("Body/Door").rotation.y), "the door is shut again")
+
+	# ---- 中の人は同じ ----
+	check(game.talent.cast_of(1) == "02" and me.vis.skel.get_node_or_null("TalentPaddle") != null, "the talent is still the frog's")
+	check(game.PLAYER_CASTS.find(Stars.base_of(str(me.vis.tag))) == 5, "the wardrobe opens at the frog")
+	game.ev("roster", [game._roster.duplicate(true)])
+	check(str(me.vis.tag) == "02H", "a new roster does not undress them, not even for a frame")
+	game.h_select_cast.rpc_id(1, 3)
+	await frames(4)
+	check(str(me.vis.tag) == game.PLAYER_CASTS[3], "another cast is the plain one")
+	game.h_select_cast.rpc_id(1, 5)
+	await frames(4)
+	check(str(me.vis.tag) == "02H", "back to the frog: the star look is kept")
+
+	# ---- 見返し ----
+	check(game.hooks.records("star"), "the bus is recorded")
+	var here := me.global_position
+	game.replaying = true
+	look.hook_event("star", [1, place.global_position, true])
+	await frames(5)
+	check(bus.busy() and not look.running(1) and me.global_position.distance_to(here) < 0.05, "in the replay only the bus moves; the body follows the record")
+	look._stop_all()
+	bus.stop()
+	game.replaying = false
+
+	# ---- 途中でやめる ----
+	await to_door()
+	look.hook_f(me)
+	await until(2.0)
+	check(not me.vis.visible, "going back: inside")
+	look.hook_retake()
+	await frames(5)
+	check(str(me.vis.tag) == "02" and me.vis.visible and not me.vehicle_riding() and me.collision_layer != 0 and not bus.busy(), "a retake in the middle: out of the bus, in the final look")
+	check(place.to_local(me.global_position).z > 1.9, "and not left inside the wall")
+
+	# ---- 戻る（最初から最後まで） ----
+	await to_door()
+	look.hook_f(me)
+	await until(99.0)
+	await to_door()
+	look.hook_f(me)
+	await until(4.0)
+	check(bus.door_at(bus.t) > 0.8 and not me.vis.visible, "going back: the door opens and nobody is there")
+	await until(99.0)
+	await frames(5)
+	check(str(me.vis.tag) == "02" and me.vis.visible and not look.starred(1), "the small frog is back")
+	print("STAR_LOOK_TEST_FAIL" if failed else "STAR_LOOK_TEST_OK")
+	quit(1 if failed else 0)

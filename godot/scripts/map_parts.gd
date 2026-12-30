@@ -28,6 +28,7 @@ static func has(part: String) -> bool:
 static func place(parent: Node3D, part: String, at: Vector3, yaw := 0.0, solid := true, shadow := true, look := 0, size := 1.0) -> Node3D:
 	var root := StaticBody3D.new() if solid else Node3D.new()
 	root.name = "Place_" + part
+	root.add_to_group("place_" + part)          # 仕組みが、置いてある場所を探せるように（楽屋の車など）
 	root.transform = Transform3D(Basis(Vector3.UP, yaw), at)
 	if solid:
 		(root as StaticBody3D).collision_layer = 1
