@@ -107,6 +107,8 @@ fi
 
 # Feature registration (scripts/feature_hooks.gd): run this first after touching a feature or a core file.
 script_case feature-hooks 90 'FEATURE_HOOKS_TEST_OK' feature_hooks_test.gd --fixed-fps 60
+# Two people in one padded robe (scripts/features/nininbaori.gd).
+script_case nininbaori 90 'NININBAORI_TEST_OK' nininbaori_test.gd --fixed-fps 60
 script_case cargo-packing 40 'CARGO_PACKING_TEST_OK' cargo_packing_test.gd
 script_case cargo-adhesive 40 'CARGO_ADHESIVE_TEST_OK' cargo_adhesive_test.gd
 script_case handling-physics 120 'HANDLING_PHYSICS_TEST_OK' handling_physics_test.gd
@@ -159,6 +161,9 @@ run_pair rig-net 100 'RIG_NET_TEST_OK' 'RIG_NET_TEST_OK'
 PAIR_HOST=(res://tests/rig_wagon_net_test.tscn -- --rigwagon-net-test-host)
 PAIR_CLIENT=(res://tests/rig_wagon_net_test.tscn -- --rigwagon-net-test-client)
 run_pair rigwagon-net 130 'RIGWAGON_NET_TEST_OK' 'RIGWAGON_NET_TEST_OK'
+PAIR_HOST=(res://tests/nininbaori_net_test.tscn -- --nininbaori-net-test-host)
+PAIR_CLIENT=(res://tests/nininbaori_net_test.tscn -- --nininbaori-net-test-client)
+run_pair nininbaori-net 130 'NININBAORI_NET_TEST_OK' 'NININBAORI_NET_TEST_OK'
 script_case camera-operation 35 'CAMERA_OPERATION_TEST_OK' camera_operation_test.gd
 script_case monitor-switcher 35 'MONITOR_SWITCHER_TEST_OK' monitor_switcher_test.gd
 PAIR_HOST=(res://tests/monitor_net_test.tscn -- --monitor-host)

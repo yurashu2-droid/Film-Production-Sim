@@ -47,21 +47,27 @@ const ORDER := ["adhesive", "cue_cards", "cargo_kit", "bomb_kit", "beats", "rope
 # 関数ごとの順番（順番で結果が変わる物）。書いてある仕組みが先。書いていない仕組みは、そのあとに ORDER の順で続く
 const ORDERS := {
 	# F：机の物 → 目の前の出前・荷物（後ろにパネルや箱があっても、案内どおりに受け取る）→ 役者を見て立ち位置を教える（バミリ）→ 仲間の頭の道具箱 → 接着剤の点（素手ではがす）→ つかんだロープの端 → つかんだ仕掛けのロープ → 爆弾の道具 → 箱とロープ → カンペ・等身大パネル。
+	# どてらの中（nininbaori）にいる間は、F も左クリックも、どてらの物が先
 	# どれも使わなければ、production_main.gd の残り（荷台に積む・台本・仕掛けを動かす・その場所の画面）へ回る
-	"hook_f": ["director", "walk_ins", "bami", "talent", "adhesive", "rope_grab", "rope_hands", "bomb_kit", "cargo_kit", "cue_cards"],
+	"hook_f": ["nininbaori", "director", "walk_ins", "bami", "talent", "adhesive", "rope_grab", "rope_hands", "bomb_kit", "cargo_kit", "cue_cards"],
 	# テイクを始める直前：試し運転で動いた仕掛けを元へ戻してから、ほかの仕組みが、いまの様子を覚える
 	"hook_take_ready": ["rig_run"],
 	"hook_depart": ["rig_run", "rig_sample", "rig_wagon"],
 	# 次の日の事務所：見本の部品をワゴンから外して組んでから、ワゴンの部品を掛け直す
 	"hook_office_ready": ["rig_sample", "rig_wagon"],
 	# 手ぶらの左クリック：立ち位置を教えている途中（床を指す）なら、それが先
-	"hook_click": ["bami"],
+	"hook_click": ["nininbaori", "bami"],
 	# 開いている画面：のぞき箱・発注 → 接着剤 → カンペを書く画面
 	"hook_input": ["director", "adhesive", "cue_cards"],
 	# 画面の案内：あとの仕組みが、前の仕組みの文を見て書き足す・差し替える
 	"hook_hud": ["bomb_kit", "cargo_kit", "rope_grab", "delivery_box", "company_sign"],
 	# 見返しの終わりだけは、場面の進み → 箱とロープ → 爆弾の順に戻す（run の3つ目に、この名前を渡す）
 	"hook_playback:off": ["beats", "cargo_kit", "bomb_kit"],
+}
+# いちばん最後に呼ぶ仕組み（ほかの仕組みが書いた文を、まるごと差し替える物）
+const LAST := {
+	# どてらの中では、手が何をつかんでいるかも、ほかの操作も、見えない・使えない
+	"hook_hud": ["nininbaori"],
 }
 # hook_ で始まるが、登録の関数ではない名前（荷台の「フック」の場所。cargo_kit.gd）。書きまちがいの確認から外す
 const NOT_HOOKS := ["hook_at"]
@@ -108,8 +114,9 @@ func feature(name: String) -> Object:
 # その関数を呼ぶ順の、仕組みの名前（その関数を持っている物だけ）
 func order_names(hook: String, order: String = "") -> Array:
 	var lead: Array = ORDERS.get(order if order != "" else hook, [])
+	var tail: Array = LAST.get(hook, [])
 	var out: Array = []
-	for list: Array in [lead, ORDER, _names]:
+	for list: Array in [lead, ORDER, _names.filter(func(n: String) -> bool: return n not in tail), tail]:
 		for name: String in list:
 			if name not in out and _features.has(name) and is_instance_valid(_features[name]) and _features[name].has_method(hook):
 				out.append(name)
