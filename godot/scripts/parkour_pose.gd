@@ -556,7 +556,8 @@ func _apply(s: Skeleton3D, pose: Dictionary) -> void:
 			var rest := s.get_bone_rest(bone)
 			s.set_bone_pose_position(bone, rest.origin)
 			s.set_bone_pose_rotation(bone, rest.basis.get_rotation_quaternion())
-			s.set_bone_pose_scale(bone, rest.basis.get_scale())
+			if s.get_bone_name(bone) not in HandProps.BONES:      # 外してある手の小道具は、外したまま
+				s.set_bone_pose_scale(bone, rest.basis.get_scale())
 	tall = float(pose.tall)
 	var lean: Vector3 = pose.root
 	var turn := Basis.from_euler(Vector3(deg_to_rad(lean.x), deg_to_rad(lean.y), deg_to_rad(lean.z)))
@@ -708,6 +709,7 @@ func _face(s: Skeleton3D, bone: int, want: Basis) -> void:
 	s.set_bone_pose_rotation(bone, (up.inverse() * want).get_rotation_quaternion())
 
 
+const HandProps := preload("res://scripts/hand_props_hide.gd")
 const WRIST := 1.06                 # 腕を伸ばす時に、手首がひじから離れてよい割合（袖が手袋の中に入っている分まで）
 
 

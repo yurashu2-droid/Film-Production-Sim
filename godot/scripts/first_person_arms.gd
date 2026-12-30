@@ -40,7 +40,7 @@ static func place(arms: Node3D, pl: Node3D, delta: float) -> void:
 	arms.call("step_hands", pl, delta)
 
 
-# いまの見せ方："bare"＝手ぶら（立ち姿の手を画面の下に）/ "act"＝身ぶり / "move"＝殺陣 / "true"＝本体の腕と同じ所 / "none"＝出さない
+# いまの見せ方："bare"＝手ぶら（立ち姿の手を画面の下に）/ "act"＝身ぶり / "move"＝殺陣 / "true"＝本体の腕と同じ所 / "grip"＝縁につかまる / "none"＝出さない
 #               "reach"＝持っている物へ向け直す
 static func _mode(side: String, pl: Node3D) -> String:
 	var vis: Node3D = pl.vis
@@ -58,25 +58,17 @@ static func _mode(side: String, pl: Node3D) -> String:
 	var motion: String = vis.current
 	if motion.begins_with("carry_") or motion.begins_with("onehand_"):
 		return "true"
-	# 殺陣のこぶしは、本体の腕の動きをそのまま見せる。縁につかまる・手をつく時は、本体の手と同じ所（本当に触っている所）。
+	# 殺陣のこぶしは、本体の腕の動きをそのまま見せる。縁につかまる・手をつく時は、本体の手を、縁に沿って外へずらした所。
 	# 滑り込み・転がり・吹っ飛びは、体ごと回るので見せない
 	var pose: Node = vis.skel.get_node_or_null("ParkourPose")
 	if pose != null and float(pose.weight) > 0.3:
 		if str(pose.mode) in PUNCHES:
 			return "move"
 		if str(pose.mode) in GRIPS:
-			return "true"
+			return "grip"
 	if pl.has_method("performance_active") and pl.performance_active():
 		return "act"
 	return "bare"
-
-
-# 持っている物のほうへ向け直す時の、ずらし方（世界の座標での変換）
-static func _shift_reach(pl: Node3D, side: String) -> Transform3D:
-	var prop: Node3D = pl.game.props.get(pl.held) if pl.held != 0 else null
-	if prop != null and is_instance_valid(prop):
-		return _point_at(pl, side, _reach(pl, prop, side, prop.kind in pl.vis.ONE_HAND_PROPS))
-	return Transform3D.IDENTITY
 
 
 # 視線の向きは、マウスの値（aim_yaw / aim_pitch）ではなく、実際のカメラの向きから取る。

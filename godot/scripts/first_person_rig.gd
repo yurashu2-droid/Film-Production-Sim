@@ -35,6 +35,8 @@ var vis: Node3D
 var skel: Skeleton3D                    # 本体の骨組み
 var pl: Node3D
 var rows := {}                          # "L"・"R" → {arm, bones, root, hand, idle, last, mode, from, blend}
+const HandProps := preload("res://scripts/hand_props_hide.gd")
+const GRIP_OUT := 0.85                  # つかまる手の、左右の位置（画面の角を1として）
 var _fixed := Transform3D.IDENTITY      # 骨組み → 体（vis）。伸び縮みを除いた、もとの大きさ
 var _amount := 0.0
 var _phase := 0.0
@@ -205,8 +207,9 @@ func _shape(row: Dictionary, side: String, mode: String) -> Dictionary:
 	var out := {}
 	var last: Dictionary = row["last"]
 	var home := skel.global_transform.affine_inverse()
-	if mode == "bare":
-		var mount := home * _mount(row, side, true) * _fixed
+	if mode == "bare" or mode == "reach":
+		# 物へ向ける時も、立ち姿の腕を使う（本体の腕は、着地や身ぶりで大きく動くので、そのまま向けると画面をふさぐ）
+		var mount := home * (_to_prop(row, side) if mode == "reach" else _mount(row, side, true)) * _fixed
 		var idle: Dictionary = row["idle"]
 		var grown: float = row["grown"]
 		var wrist: Vector3 = (idle[row["hand"]] as Transform3D).origin
@@ -220,8 +223,8 @@ func _shape(row: Dictionary, side: String, mode: String) -> Dictionary:
 		return out
 	var shift := Transform3D.IDENTITY
 	match mode:
-		"reach":
-			shift = home * Arms._shift_reach(pl, side) * skel.global_transform
+		"grip":
+			shift = home * _along_edge(pl, side, skel.global_transform * (last[row["hand"]] as Transform3D).origin) * skel.global_transform
 		"act":
 			shift = home * Arms._shift_act(pl, side, row, float(LOW.get(str(vis.tag), 0.0))) * skel.global_transform
 		"move":
@@ -232,7 +235,37 @@ func _shape(row: Dictionary, side: String, mode: String) -> Dictionary:
 			shift = home * _mount(row, side, false) * Transform3D(Basis.IDENTITY, still - root) * body
 	for b: int in row["bones"]:
 		out[b] = shift * (last[b] as Transform3D)
+		if mode == "grip" and skel.get_bone_name(b) in HandProps.BONES:
+			var x: Transform3D = out[b]
+			out[b] = Transform3D(x.basis.scaled_local(Vector3.ONE * 0.001), x.origin)      # つかまる手に、小道具は映さない（目の前をふさぐ）
 	return out
+
+
+# 持っている物へ：手ぶらの腕を、肩のまわりに回して、手首を物のほうへ向ける
+func _to_prop(row: Dictionary, side: String) -> Transform3D:
+	var mount := _mount(row, side, true)
+	var prop: Node3D = pl.game.props.get(pl.held) if pl.held != 0 else null
+	if prop == null or not is_instance_valid(prop):
+		return mount
+	var root: Vector3 = mount * (_fixed * (row["idle"][row["root"]] as Transform3D).origin)
+	var wrist: Vector3 = mount * (_fixed * (row["idle"][row["hand"]] as Transform3D).origin)
+	var to: Vector3 = Arms._reach(pl, prop, side, prop.kind in vis.ONE_HAND_PROPS) - root
+	if to.length() < 0.05 or wrist.distance_to(root) < 0.05:
+		return mount
+	var turn := Basis(Quaternion((wrist - root).normalized(), to.normalized()))
+	# 物が腕の長さより近い時は、その分だけ腕を引く（手が物を通りこして、目の前に出ないように）
+	var back: Vector3 = -to.normalized() * maxf(0.0, wrist.distance_to(root) - to.length())
+	return Transform3D(turn, root + back) * Transform3D(Basis.IDENTITY, -root) * mount
+
+
+# 縁につかまる・手をつく時：縁は横にまっすぐなので、手を縁に沿って外へずらしても、つかんだまま。画面の左右の角のほうへ寄せる
+# （体の手の幅のままだと、太い腕が2本、画面の真ん中をふさぐ）
+func _along_edge(player: Node3D, side: String, hand: Vector3) -> Transform3D:
+	var frame := Basis(Vector3.UP, Arms._view_yaw(player) + PI)
+	var from: Vector3 = frame.inverse() * (hand - (player.cam as Camera3D).global_position)      # 左の手が +X の側
+	var way := 1.0 if side == "L" else -1.0
+	var want: float = Arms._corner(player, clampf(from.z, 0.35, 0.9)) * GRIP_OUT
+	return Transform3D(Basis.IDENTITY, frame * Vector3(way * maxf(0.0, want - from.x * way), 0.0, 0.0))
 
 
 # 立ち姿の体（足元が原点、+Z が正面）→ 世界。stir＝手ぶらの時（腕を起こして、揺れも付ける）。肩を目の少し下に置き、腕を前へ起こして、手が画面の下に少し見えるようにする
