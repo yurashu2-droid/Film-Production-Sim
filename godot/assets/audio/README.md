@@ -46,6 +46,13 @@
 - 加工：割れた瞬間の太い当たりに、`impactGlass` の高さ違いを少しずつ遅らせて重ね、破片が床に落ちる細かい音を後ろへ散らす。びんは短く、高く。
 - 使用箇所：窓・板ガラス・びん（`scripts/features/candy_glass.gd`）。
 
+### 体に巻いたテープの音（`tape_rip_0..3`・`tape_boing_0..2`・`tape_burst_0..1`）
+
+- 配布元・作者・ライセンス：Kenney の Impact Sounds 1.0 と Interface Sounds 1.0（どちらも CC0）。作り方は `godot/tools/build_sfx.gd`（`_tape()`。`-- --only=tape_` で、この音だけ作り直せる）。
+- 加工：rip＝`scratch` を低くして、だんだん高く速く並べ、最後に `impactPlank` を軽く当てる。boing＝`bong`・`pluck` の高さをゆらして落ち着かせる。burst＝`impactPunch_heavy`・`impactPlank`・`impactSoft_heavy` を重ね、あとから rip と boing を続ける。
+- `tape_boing` は、UVI のコントラバスで作った版を `sfx_local/` に置いて、そちらを先に使う（再配布できないので、公開リポジトリには入れない）。無い環境では、上の CC0 の音で鳴る。
+- 使用箇所：ハリウッドの姿のテープ（`scripts/features/star_tape.gd`）。
+
 ## まだ合成音のままの音
 
 本番中の BGM（confession・reunion・tension）。それ以外も、下の効果音ラボの音が無い環境では合成音で鳴る（爆発、怪獣の鳴き声、カウントダウンなど）。

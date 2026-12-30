@@ -1,0 +1,356 @@
+extends SceneTree
+## ハリウッドの姿（star_casts.gd）の体に巻くテープと、「ふくらむ体」を作る。体の絵（castNNH_game.glb）を作り直したら、もう一度流す
+##   godot --headless --path godot --script res://tools/build_star_tape.gd
+## 書き出す物（どちらも、体と同じ骨で動く）：
+##   assets/cast/cast02H_swell.res  体と同じ絵に、ふくらむ形を足した物（ham_* ＝テープの間だけはみ出す / full_* ＝テープが切れて、まんまる）
+##   assets/cast/cast02H_tape.res   巻いたテープ。UV2 = [帯の番号, 帯の始まり 0 → 終わり 1]。はがれた端を付ける所は meta "ends"
+const TAPE_W := 0.105               # テープの幅（素材の大きさで。約 6.5cm）
+const LIFT := 0.014                 # 体から浮かせる厚み
+const PINCH := 0.075                # 食い込みの幅
+
+# キャラごとの表。part＝ふくらむ所。axis＝その真ん中の線、bumps＝[線の上の位置, 幅, ふくらむ量]
+const CASTS := {
+	"02H": {
+		"parts": {
+			"belly": {"bones": ["BODY", "CHEST"], "at": Vector3(0, 0, 0.0), "axis": Vector3.UP, "bumps": [[2.04, 0.25, 0.38], [1.70, 0.13, 0.05]], "front": 0.42},
+			"arm_l": {"bones": ["UPPER_ARM.L", "FOREARM.L", "HAND.L"], "at": Vector3(0, 2.625, 0.0), "axis": Vector3.RIGHT, "bumps": [[0.64, 0.17, 0.17], [1.08, 0.15, 0.14]], "front": 0.0},
+			"arm_r": {"bones": ["UPPER_ARM.R", "FOREARM.R", "HAND.R"], "at": Vector3(0, 2.625, 0.0), "axis": Vector3.LEFT, "bumps": [[0.64, 0.17, 0.17], [1.08, 0.15, 0.14]], "front": 0.0},
+			"leg_l": {"bones": ["THIGH.L", "SHIN.L"], "at": Vector3(0.19, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.16, 0.21, 0.09], [0.60, 0.15, 0.12]], "front": 0.0},
+			"leg_r": {"bones": ["THIGH.R", "SHIN.R"], "at": Vector3(-0.19, 0, 0.0), "axis": Vector3.UP, "bumps": [[1.16, 0.21, 0.09], [0.60, 0.15, 0.12]], "front": 0.0},
+		},
+		# 帯：ring＝ぐるりと巻く [part, 線の上の位置, かたむき, 巻き始めの角度（度。0＝正面側）, 巻く角度]。back＝背中に貼る [始まり, 終わり]
+		"bands": [
+			{"ring": ["arm_l", 0.60, 0.10, 20.0, 385.0]},
+			{"ring": ["arm_l", 1.06, -0.07, -40.0, 385.0]},
+			{"ring": ["arm_r", 0.66, -0.12, 30.0, 385.0]},
+			{"ring": ["leg_r", 1.22, 0.10, -30.0, 385.0]},
+			{"ring": ["belly", 2.11, 0.07, 40.0, 390.0]},
+			{"ring": ["belly", 1.97, -0.06, -35.0, 390.0]},
+			{"ring": ["leg_l", 0.63, 0.08, 25.0, 385.0]},
+			{"ring": ["head", 3.17, 0.03, 62.0, 236.0]},
+			{"back": [Vector2(-0.31, 2.68), Vector2(0.27, 2.18)]},
+			{"back": [Vector2(0.32, 2.65), Vector2(-0.25, 2.22)]},
+		],
+		"head": {"bones": ["HEAD", "FACE", "JAW", "EYE.L", "EYE.R", "LID.L", "LID.R"], "at": Vector3(0, 0, 0.03), "axis": Vector3.UP},
+	},
+}
+const STEPS := 44                   # 帯の長さ方向の分け方
+const ROWS := 3
+
+var _vert: PackedVector3Array
+var _nor: PackedVector3Array
+var _bones: PackedInt32Array
+var _weights: PackedFloat32Array
+var _index: PackedInt32Array
+var _names: PackedStringArray
+var _spec: Dictionary
+
+
+func _initialize() -> void:
+	for tag: String in CASTS:
+		_make(tag)
+	print("STAR_TAPE_OK")
+	quit()
+
+
+func _make(tag: String) -> void:
+	_spec = CASTS[tag]
+	var model: Node = (load("res://assets/cast/cast%s_game.glb" % tag) as PackedScene).instantiate()
+	var body: MeshInstance3D = model.find_children("*", "MeshInstance3D", true, false)[0]
+	var arrays: Array = (body.mesh as ArrayMesh).surface_get_arrays(0)
+	_vert = arrays[Mesh.ARRAY_VERTEX]
+	_nor = arrays[Mesh.ARRAY_NORMAL]
+	_bones = arrays[Mesh.ARRAY_BONES]
+	_weights = arrays[Mesh.ARRAY_WEIGHTS]
+	_index = arrays[Mesh.ARRAY_INDEX]
+	_names = PackedStringArray()
+	for i in body.skin.get_bind_count():
+		_names.append(String(body.skin.get_bind_name(i)))
+	var parts: Dictionary = _spec["parts"]
+	var shapes := ArrayMesh.new()
+	shapes.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var kinds: Array = []
+	for part: String in parts:
+		for kind: String in ["ham", "full"]:
+			kinds.append([part, kind])
+			shapes.add_blend_shape("%s_%s" % [kind, part])
+	var moved: Array = []                 # 形ごとの、頂点の動き
+	var blends: Array = []
+	for k: Array in kinds:
+		var pos := PackedVector3Array(_vert)
+		var nor := PackedVector3Array(_nor)
+		var shift := PackedVector3Array()
+		shift.resize(_vert.size())
+		for i in _vert.size():
+			var w := _weight(i, parts[k[0]]["bones"])
+			if w < 0.001:
+				continue
+			var p := _vert[i]
+			var d := _swell(p, k[0], k[1]) * w
+			if d.length() < 0.00001:
+				continue
+			shift[i] = d
+			pos[i] = p + d
+			var h := 0.004
+			var j := Basis(Vector3.RIGHT + (_swell(p + Vector3(h, 0, 0), k[0], k[1]) * w - d) / h, Vector3.UP + (_swell(p + Vector3(0, h, 0), k[0], k[1]) * w - d) / h, Vector3.BACK + (_swell(p + Vector3(0, 0, h), k[0], k[1]) * w - d) / h)
+			if absf(j.determinant()) > 0.05:
+				nor[i] = (j.inverse().transposed() * _nor[i]).normalized()
+		moved.append(shift)
+		var b: Array = []
+		b.resize(Mesh.ARRAY_MAX)
+		b[Mesh.ARRAY_VERTEX] = pos
+		b[Mesh.ARRAY_NORMAL] = nor
+		if arrays[Mesh.ARRAY_TANGENT] != null:
+			b[Mesh.ARRAY_TANGENT] = arrays[Mesh.ARRAY_TANGENT]
+		blends.append(b)
+	shapes.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, blends)
+	ResourceSaver.save(shapes, "res://assets/cast/cast%s_swell.res" % tag, ResourceSaver.FLAG_COMPRESS)
+	_tape(tag, kinds, moved)
+	model.free()
+
+
+func _weight(i: int, bones: Array) -> float:
+	var sum := 0.0
+	for k in 4:
+		if _names[_bones[i * 4 + k]] in bones:
+			sum += _weights[i * 4 + k]
+	return sum
+
+
+# 帯が食い込む所（1＝帯の真下）
+func _pinch(p: Vector3, part: String) -> float:
+	var sum := 0.0
+	for band: Dictionary in _spec["bands"]:
+		if band.has("ring") and str(band["ring"][0]) == part:
+			sum = maxf(sum, exp(-pow(_along(p, band["ring"]) / PINCH, 2.0)))
+	return sum
+
+
+# 帯の真ん中から、線の向きにどれだけ離れているか
+func _along(p: Vector3, ring: Array) -> float:
+	var part: Dictionary = _spec["parts"].get(ring[0], _spec.get(ring[0], {}))
+	var axis: Vector3 = part["axis"]
+	var rel: Vector3 = p - (part["at"] as Vector3)
+	var flat := rel - axis * rel.dot(axis)
+	return rel.dot(axis) - float(ring[1]) - float(ring[2]) * (flat.normalized().dot(_side(axis)) if flat.length() > 0.001 else 0.0)
+
+
+static func _side(axis: Vector3) -> Vector3:
+	return Vector3.UP if absf(axis.y) < 0.5 else Vector3.RIGHT
+
+
+func _swell(p: Vector3, name: String, kind: String) -> Vector3:
+	var part: Dictionary = _spec["parts"][name]
+	var axis: Vector3 = part["axis"]
+	var rel: Vector3 = p - (part["at"] as Vector3)
+	var s := rel.dot(axis)
+	var flat := rel - axis * s
+	var r := flat.length()
+	if r < 0.001:
+		return Vector3.ZERO
+	var out := flat / r
+	var size := 0.0
+	for b: Array in part["bumps"]:
+		size += float(b[2]) * exp(-pow((s - float(b[0])) / float(b[1]), 2.0))
+	size *= 1.0 + float(part["front"]) * out.z                       # 腹は前へ多く出る
+	size *= smoothstep(0.0, 0.10, r)
+	if kind == "ham":
+		var cut := _pinch(p, name)
+		return out * (size * 0.52 * (1.0 - cut) - 0.042 * cut * smoothstep(0.05, 0.12, r))
+	return out * size
+
+
+# ---- テープ ----
+
+func _tape(tag: String, kinds: Array, moved: Array) -> void:
+	var pos := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var index := PackedInt32Array()
+	var shift: Array = []
+	for k in kinds:
+		shift.append([])                  # ふつうの Array（Packed は、as で取り出すと写しになる）
+	var ends: Array = []
+	var bands: Array = _spec["bands"]
+	for n in bands.size():
+		var band: Dictionary = bands[n]
+		var grid: Array = _ring(band["ring"]) if band.has("ring") else _patch(band["back"])
+		var first := pos.size()
+		var length := 0.0
+		# 三角の表が、体の外を向く回り方（逆だと、光が裏から当たって暗くなる）
+		var c0: Dictionary = grid[STEPS / 2][0]
+		var outward: bool = ((grid[STEPS / 2 + 1][0]["p"] as Vector3) - (c0["p"] as Vector3)).cross((grid[STEPS / 2][1]["p"] as Vector3) - (c0["p"] as Vector3)).dot(c0["n"]) > 0.0
+		for i in STEPS + 1:
+			if i > 0:
+				length += (grid[i][1]["p"] as Vector3).distance_to(grid[i - 1][1]["p"])
+			for row in ROWS:
+				var c: Dictionary = grid[i][row]
+				pos.append(c["p"])
+				var a: Vector3 = (grid[mini(i + 1, STEPS)][row]["p"] as Vector3) - (grid[maxi(i - 1, 0)][row]["p"] as Vector3)
+				var b: Vector3 = (grid[i][mini(row + 1, ROWS - 1)]["p"] as Vector3) - (grid[i][maxi(row - 1, 0)]["p"] as Vector3)
+				var up := b.cross(a).normalized()
+				nor.append(up if up.dot(c["n"]) >= 0.0 else -up)
+				uv.append(Vector2(length, float(row) / float(ROWS - 1)))
+				uv2.append(Vector2(float(n) + 0.5, float(i) / float(STEPS)))
+				# 骨と、ふくらむ動きは、真下の体の三角から写す
+				var mix := {}
+				var tri: Array = c["tri"]
+				for q in 3:
+					for k in 4:
+						var bone := _bones[int(tri[q]) * 4 + k]
+						mix[bone] = float(mix.get(bone, 0.0)) + _weights[int(tri[q]) * 4 + k] * float(c["w"][q])
+				var order: Array = mix.keys()
+				order.sort_custom(func(x: int, y: int) -> bool: return mix[x] > mix[y])
+				var total := 0.0
+				for k in 4:
+					total += float(mix[order[k]]) if k < order.size() else 0.0
+				for k in 4:
+					bones.append(int(order[k]) if k < order.size() else 0)
+					weights.append(float(mix[order[k]]) / total if k < order.size() else 0.0)
+				for s in kinds.size():
+					var d := Vector3.ZERO
+					for q in 3:
+						d += (moved[s] as PackedVector3Array)[int(tri[q])] * float(c["w"][q])
+					(shift[s] as Array).append(d)
+				if i < STEPS and row < ROWS - 1:
+					var at := first + i * ROWS + row
+					index.append_array([at, at + 1, at + ROWS, at + 1, at + ROWS + 1, at + ROWS] if outward else [at, at + ROWS, at + 1, at + 1, at + ROWS, at + ROWS + 1])
+		# はがれた端を付ける所（帯の途中）
+		var hold := int(STEPS * (0.30 if band.has("ring") else 0.45))
+		var mid: Dictionary = grid[hold][1]
+		var along: Vector3 = ((grid[hold + 1][1]["p"] as Vector3) - (grid[hold - 1][1]["p"] as Vector3)).normalized()
+		var part := str(band["ring"][0]) if band.has("ring") else "belly"
+		var push := Vector3.ZERO                # まんまるになった時に、押し出される分
+		for s in kinds.size():
+			if kinds[s] == [part, "full"]:
+				push = shift[s][first + hold * ROWS + 1]
+		ends.append({"part": part, "push": push, "at": mid["p"], "along": along, "out": nor[first + hold * ROWS + 1], "cut": float(hold) / STEPS, "bone": _names[bones[(first + hold * ROWS + 1) * 4]], "long": length})
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = pos
+	arrays[Mesh.ARRAY_NORMAL] = nor
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	arrays[Mesh.ARRAY_INDEX] = index
+	var out := ArrayMesh.new()
+	out.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var blends: Array = []
+	for s in kinds.size():
+		out.add_blend_shape("%s_%s" % [kinds[s][1], kinds[s][0]])
+		var there := PackedVector3Array(pos)
+		for i in there.size():
+			there[i] += shift[s][i]
+		var b: Array = []
+		b.resize(Mesh.ARRAY_MAX)
+		b[Mesh.ARRAY_VERTEX] = there
+		b[Mesh.ARRAY_NORMAL] = nor
+		blends.append(b)
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, blends)
+	out.set_meta("ends", ends)
+	ResourceSaver.save(out, "res://assets/cast/cast%s_tape.res" % tag, ResourceSaver.FLAG_COMPRESS)
+	print("TAPE ", tag, " verts ", pos.size(), " bands ", bands.size())
+
+
+# その所の骨が付いた三角だけの、当たり
+func _surface(bones: Array) -> Array:
+	var faces := PackedVector3Array()
+	var from := PackedInt32Array()
+	for t in _index.size() / 3:
+		var w := 0.0
+		for q in 3:
+			w += _weight(_index[t * 3 + q], bones)
+		if w < 1.4:
+			continue
+		for q in 3:
+			faces.append(_vert[_index[t * 3 + q]])
+		from.append(t)
+	var tm := TriangleMesh.new()
+	tm.create_from_faces(faces)
+	return [tm, from]
+
+
+func _cell(hit: Dictionary, from: PackedInt32Array) -> Dictionary:
+	var t := from[int(hit["face_index"])]
+	var tri := [_index[t * 3], _index[t * 3 + 1], _index[t * 3 + 2]]
+	var w := Geometry3D.get_triangle_barycentric_coords(hit["position"], _vert[tri[0]], _vert[tri[1]], _vert[tri[2]])
+	return {"p": hit["position"], "n": hit["normal"], "tri": tri, "w": [w.x, w.y, w.z]}
+
+
+func _ring(ring: Array) -> Array:
+	var part: Dictionary = _spec["parts"].get(ring[0], _spec.get(ring[0], {}))
+	var axis: Vector3 = part["axis"]
+	var side := _side(axis)
+	var fore := side.cross(axis).normalized()
+	if fore.z < 0.0:
+		fore = -fore
+	var found := _surface(part["bones"])
+	var tm: TriangleMesh = found[0]
+	var grid: Array = []
+	var far: Array = []
+	for i in STEPS + 1:
+		var a := deg_to_rad(float(ring[3]) + float(ring[4]) * float(i) / STEPS)
+		var out: Vector3 = fore * cos(a) + side * sin(a)
+		var cells: Array = []
+		var rs: Array = []
+		for row in ROWS:
+			var s: float = float(ring[1]) + float(ring[2]) * out.dot(side) + TAPE_W * (float(row) / (ROWS - 1) - 0.5)
+			var mid: Vector3 = (part["at"] as Vector3) + axis * s
+			var hit: Dictionary = tm.intersect_ray(mid + out * 0.75, -out)
+			if hit.is_empty():
+				push_error("帯が体に当たらない %s %d" % [ring, i])
+				hit = {"position": mid + out * 0.2, "normal": out, "face_index": 0}
+			var c := _cell(hit, found[1])
+			c["mid"] = mid
+			c["out"] = out
+			cells.append(c)
+			rs.append((hit["position"] - mid).dot(out))
+		grid.append(cells)
+		far.append(rs)
+	# 張ったテープは、くぼみに沿わず、まっすぐ渡る
+	for pass_i in 40:
+		for i in range(1, STEPS):
+			for row in ROWS:
+				far[i][row] = maxf(far[i][row], (float(far[i - 1][row]) + float(far[i + 1][row])) * 0.5)
+	for i in STEPS + 1:
+		var turned := float(ring[4]) * float(i) / STEPS
+		for row in ROWS:
+			var c: Dictionary = grid[i][row]
+			c["p"] = (c["mid"] as Vector3) + (c["out"] as Vector3) * (lerpf(far[i][row], maxf(maxf(far[i][0], far[i][1]), far[i][2]), 0.6) + LIFT + (0.008 if turned > 360.0 else 0.0))
+	return grid
+
+
+func _patch(line: Array) -> Array:
+	var found := _surface(_spec["parts"]["belly"]["bones"])
+	var tm: TriangleMesh = found[0]
+	var a: Vector2 = line[0]
+	var b: Vector2 = line[1]
+	var across := (b - a).normalized().orthogonal() * TAPE_W
+	var grid: Array = []
+	var far: Array = []
+	for i in STEPS + 1:
+		var cells: Array = []
+		var rs: Array = []
+		for row in ROWS:
+			var q := a.lerp(b, float(i) / STEPS) + across * (float(row) / (ROWS - 1) - 0.5)
+			var hit: Dictionary = tm.intersect_ray(Vector3(q.x, q.y, -0.9), Vector3.BACK)
+			if hit.is_empty():
+				push_error("背中の帯が体に当たらない %s %d" % [line, i])
+				hit = {"position": Vector3(q.x, q.y, -0.2), "normal": Vector3.FORWARD, "face_index": 0}
+			cells.append(_cell(hit, found[1]))
+			rs.append(-float((hit["position"] as Vector3).z))
+		grid.append(cells)
+		far.append(rs)
+	for pass_i in 40:
+		for i in range(1, STEPS):
+			for row in ROWS:
+				far[i][row] = maxf(far[i][row], (float(far[i - 1][row]) + float(far[i + 1][row])) * 0.5)
+	for i in STEPS + 1:
+		for row in ROWS:
+			var c: Dictionary = grid[i][row]
+			c["p"] = Vector3(c["p"].x, c["p"].y, -(float(far[i][row]) + LIFT))
+	return grid

@@ -16,6 +16,8 @@ const INTERFACE := "res://../tools/diagnostics/kenney_interface-sounds/Audio/"
 const UVI_WHOOSH := "res://../tools/diagnostics/uvi_whoosh/all_wav/"
 # UVI の robot を鍵60で2.5秒鳴らした音（作り方は assets/audio/README.md）
 const UVI_ROBOT := "res://../tools/diagnostics/uvi_misc/out_robot/robot_hold60.wav"
+# UVI のコントラバス（gipsy_double_bass）を鍵38で1.1秒鳴らした音
+const UVI_BASS := "res://../tools/diagnostics/uvi_tape/bass.wav"
 # UVI の PSP Hot Rod Kit を1打ずつ鳴らした音（kick・snare・crash。強さ127）。爆発の「ドン」「シャー」に使う
 const UVI_KIT := "res://../tools/diagnostics/new_se/wav_x/"
 
@@ -35,6 +37,12 @@ func _init() -> void:
 		if flag.begins_with("--only="):
 			_only = flag.get_slice("=", 1)
 	_out = OUT
+	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(INTERFACE)):
+		_tape()
+	if _only.begins_with("tape_"):       # 「-- --only=tape_」：テープの音だけ、すぐ終わる
+		print("BUILD_SFX_OK ", _report)
+		quit()
+		return
 	_impacts()
 	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(INTERFACE)):
 		_interface()
@@ -121,6 +129,67 @@ func _impacts() -> void:
 		save("bump", i, b, 0.78)
 	_glass()
 	_moves()
+
+
+# 体に巻いたテープ（features/star_tape.gd）。Kenney の Interface Sounds・Impact Sounds（CC0）だけで作る。
+#   tape_rip＝ビリッとはがれる／tape_boing＝引きしめていた体が、ぼよんと戻る／tape_burst＝ばちん、と全部はじける
+func _tape() -> void:
+	for i in 4:
+		var b := buf(0.5)
+		_scratch(b, i, 0.0, 1.0)
+		mix(b, highpass(pitch(src(IMPACT + "impactPlank_medium_%03d.ogg" % i), 1.7), 900.0), 0.17, 0.5)
+		fade_out(b, 0.24, 0.16)
+		save("tape_rip", i, b, 0.55)
+	for i in 3:
+		var b := buf(1.0)
+		mix(b, _wobble(src(INTERFACE + "bong_001.ogg"), 0.50 + 0.05 * i, 0.30, 8.5), 0.0, 1.0)
+		mix(b, _wobble(src(INTERFACE + "pluck_00%d.ogg" % (1 + i % 2)), 0.42 + 0.04 * i, 0.30, 8.5), 0.0, 0.6)
+		mix(b, lowpass(pitch(src(IMPACT + "impactSoft_medium_%03d.ogg" % i), 0.75), 900.0), 0.0, 0.5)
+		fade_out(b, 0.45, 0.4)
+		save("tape_boing", i, b, 0.6)
+	for i in 2:
+		var b := buf(1.1)
+		mix(b, pitch(src(IMPACT + "impactPunch_heavy_%03d.ogg" % i), 0.85), 0.0, 1.0)
+		mix(b, highpass(pitch(src(IMPACT + "impactPlank_medium_%03d.ogg" % (i + 1)), 1.45), 500.0), 0.0, 1.0)
+		mix(b, lowpass(pitch(src(IMPACT + "impactSoft_heavy_%03d.ogg" % i), 0.6), 500.0), 0.0, 0.8)
+		_scratch(b, i, 0.03, 0.7)
+		_scratch(b, i + 2, 0.13, 0.5)
+		mix(b, _wobble(src(INTERFACE + "bong_001.ogg"), 0.72, 0.35, 10.0), 0.10, 0.5)
+		fade_out(b, 0.6, 0.4)
+		save("tape_burst", i, b, 0.85)
+	# UVI のコントラバス（gipsy_double_bass、鍵38）があれば、「ぼよよん」はそちらで（再配布できないので sfx_local）
+	var bass := src(UVI_BASS) if FileAccess.file_exists(ProjectSettings.globalize_path(UVI_BASS)) else PackedFloat32Array()
+	if bass.is_empty():
+		return
+	bass = trim_head(bass)
+	_out = OUT_LOCAL
+	for i in 3:
+		var b := buf(1.0)
+		mix(b, _wobble(bass, 1.35 + 0.14 * i, 0.42, 7.5 + 0.6 * i), 0.0, 1.0)
+		mix(b, lowpass(pitch(src(IMPACT + "impactSoft_medium_%03d.ogg" % i), 0.8), 900.0), 0.0, 0.25)
+		fade_out(b, 0.45, 0.45)
+		save("tape_boing", i, b, 0.6)
+	_out = OUT
+
+
+# ビリビリビリ：引っかく音を低くして、だんだん高く、だんだん速く並べる
+func _scratch(b: PackedFloat32Array, i: int, at: float, gain: float) -> void:
+	var t := at
+	for j in 6:
+		mix(b, highpass(pitch(src(INTERFACE + "scratch_00%d.ogg" % (1 + (i + j) % 5)), 0.62 + 0.09 * j), 420.0), t, gain * (0.55 + 0.09 * j))
+		t += 0.042 - 0.004 * j
+
+
+# 高さが、ゆれながら落ち着く
+func _wobble(b: PackedFloat32Array, base: float, depth: float, rate: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var at := 0.0
+	while at < b.size() - 1:
+		var t := out.size() / float(RATE)
+		var k := int(at)
+		out.append(lerpf(b[k], b[k + 1], at - k))
+		at += base * (1.0 + depth * sin(TAU * rate * t) * exp(-4.5 * t))
+	return out
 
 
 # 飴ガラスが割れる：最初の「バン」＋大きな破片の「ガシャーン」＋遅れて床に落ちる、細かい「チャリチャリ」（板）。
@@ -833,7 +902,7 @@ func save_loop(name: String, b: PackedFloat32Array, level: float, blend_sec: flo
 
 
 func save(name: String, index: int, b: PackedFloat32Array, peak: float) -> void:
-	if _only != "" and name != _only:
+	if _only != "" and name != _only and not (_only == "tape_" and name.begins_with("tape_")):
 		return
 	# 頭の無音を詰め、音量をそろえ、出だしのプチ音を消す
 	var first := 0

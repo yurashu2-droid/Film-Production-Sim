@@ -1,7 +1,7 @@
 extends RefCounted
 # 一人称で見える「自分の手と腕」。
 # キャラの体は1枚のメッシュなので、その中から左腕・右腕の三角形だけを抜き出した写しを2つ作り、
-# 本体と同じ骨（Skeleton3D）で動かす。骨が同じなので、歩く・持つ・ロープをつかむ腕の動きは本体とぴったり同じ。
+# 自分専用の骨組み（first_person_rig.gd）で動かす。物を持つ間は本体の腕と同じ形、手ぶらの間は立ち姿の手に小さな揺れだけを付ける。
 # 写しは自分の視点カメラにだけ映る層（LAYER）に置く。撮影カメラや他人の画面には、今までどおり本体だけが映る。
 #
 # 置き場所だけは、視点に合わせて腕ごとにずらす（骨は動かさないので、本体の見た目は変わらない）：
@@ -20,41 +20,28 @@ const ARM_ROOT := "UPPER_ARM."
 const DROP := 0.36              # 肩の高さ（目から下へ。m）
 const DIP := 0.64               # 手首が来る角度（水平から下へ。約37度＝まっすぐ前を見て、画面の下の端あたり）
 const AHEAD := 0.10             # 前へ出す長さ（m）
-const SIDE := 0.24              # 手首の左右の位置（まん中から。m）
-const SHOULDER := 0.46          # 肩の左右の位置（まん中から。m）。手首より外に置いて、腕を「ハ」の字に開く（体のまん中から生えて見えないように）
-const SWING := 0.25             # 腕の振り（前後・左右）を、どれだけ見せるか（1＝そのまま。そのままだと、振った腕が顔の前を横切る）
+const CORNER := 1.0             # 手首の左右の位置（画面の半分の幅を1として）。手は、画面の左下・右下の角から出る
+#                                 （2026-12-30 ユーザー：真ん中によりすぎている。左右は画面の角から出るくらいじゃないと目障りだし、体制的にも変）
+# 手が大きい・腕が長いキャラは、手首を角に置いても、手の先が真ん中へ出てくる。その分、さらに外へ（m）
+const WIDE := {"01": 0.17, "02": 0.04, "02H": 0.06, "06": 0.06, "09": 0.05}
+const INWARD := 0.05            # 肩は、手首よりこれだけ外（m）。腕は、ほぼまっすぐ前を向く
+const SHOULDER := 0.46          # 肩の左右の位置（まん中から。m）。物へ向け直す時と、こぶしを出す時
+const SWING := 0.18             # 身ぶりの腕の振り（前後・左右）を、どれだけ見せるか（1＝そのまま。そのままだと、振った腕が顔の前を横切る）
 const LOOK := 0.6               # 見上げ・見下ろしに、腕がどれだけついて来るか（1＝画面に貼りつく / 0＝ついて来ない）
-const FOLLOW := 6.0             # 見せ方を切り替える速さ（毎秒）
+const PUNCHES := ["punch", "upper"]             # こぶしを見せる動き（parkour_pose.gd）
+const GRIPS := ["hang", "climb", "vault"]       # 縁や台に手が付いている動き
 # 小物の手持ち（G。prop.gd の hand_held）の間は、腕を出さない（"none"）。両手で顔の前の小物へ伸ばすと、太い腕が画面の手前をふさぐ
 
 static var _cache: Dictionary = {}       # キャラ・部品・左右 → 腕だけのメッシュ（素材ごとに一度だけ作る）
 
 
-# 毎コマ：写しの置き場所を決める
+# 毎コマ：手の見せ方と、揺れを進める（形を決めるのは first_person_rig.gd）
 static func place(arms: Node3D, pl: Node3D, delta: float) -> void:
-	var source := arms.get_node_or_null(arms.get_meta("source") as NodePath) as MeshInstance3D
-	if source == null:
-		return
-	for arm: MeshInstance3D in arms.get_children():
-		# 見せ方（手ぶら・物へ寄せる・本体のまま）が変わったときだけ、前の見せ方から滑らかに移る。
-		# 同じ見せ方の間は、毎コマの計算をそのまま使う（遅らせると、腕の振りを打ち消す分が遅れて、腕が暴れる）
-		var mode := _mode(str(arm.name), pl)
-		if mode != str(arm.get_meta("mode", mode)):
-			arm.set_meta("from", arm.get_meta("mode"))
-			arm.set_meta("blend", 0.0)
-		arm.set_meta("mode", mode)
-		arm.visible = mode != "none"
-		if mode == "none":
-			continue
-		var shift: Transform3D = _shift(arm, pl, mode)
-		var blend: float = minf(1.0, float(arm.get_meta("blend", 1.0)) + delta * FOLLOW)
-		arm.set_meta("blend", blend)
-		if blend < 1.0:
-			shift = _shift(arm, pl, str(arm.get_meta("from"))).interpolate_with(shift, smoothstep(0.0, 1.0, blend))
-		arm.global_transform = shift * source.global_transform
+	arms.call("step_hands", pl, delta)
 
 
-# いまの見せ方："bare"＝手ぶら（腕を前へ起こす）/ "reach"＝持っている物へ寄せる / "true"＝本体の腕と同じ所
+# いまの見せ方："bare"＝手ぶら（立ち姿の手を画面の下に）/ "act"＝身ぶり / "move"＝殺陣 / "true"＝本体の腕と同じ所 / "none"＝出さない
+#               "reach"＝持っている物へ向け直す
 static func _mode(side: String, pl: Node3D) -> String:
 	var vis: Node3D = pl.vis
 	var game: Node = pl.game
@@ -71,17 +58,24 @@ static func _mode(side: String, pl: Node3D) -> String:
 	var motion: String = vis.current
 	if motion.begins_with("carry_") or motion.begins_with("onehand_"):
 		return "true"
+	# 殺陣のこぶしは、本体の腕の動きをそのまま見せる。縁につかまる・手をつく時は、本体の手と同じ所（本当に触っている所）。
+	# 滑り込み・転がり・吹っ飛びは、体ごと回るので見せない
+	var pose: Node = vis.skel.get_node_or_null("ParkourPose")
+	if pose != null and float(pose.weight) > 0.3:
+		if str(pose.mode) in PUNCHES:
+			return "move"
+		if str(pose.mode) in GRIPS:
+			return "true"
+	if pl.has_method("performance_active") and pl.performance_active():
+		return "act"
 	return "bare"
 
 
-# その見せ方での、ずらし方（世界の座標での変換。何もしない＝本体の腕と同じ所）
-static func _shift(arm: MeshInstance3D, pl: Node3D, mode: String) -> Transform3D:
-	if mode == "bare":
-		return _bare(arm, pl)
-	if mode == "reach":
-		var prop: Node3D = pl.game.props.get(pl.held) if pl.held != 0 else null
-		if prop != null and is_instance_valid(prop):
-			return _point_at(pl, str(arm.name), _reach(pl, prop, str(arm.name), prop.kind in pl.vis.ONE_HAND_PROPS))
+# 持っている物のほうへ向け直す時の、ずらし方（世界の座標での変換）
+static func _shift_reach(pl: Node3D, side: String) -> Transform3D:
+	var prop: Node3D = pl.game.props.get(pl.held) if pl.held != 0 else null
+	if prop != null and is_instance_valid(prop):
+		return _point_at(pl, side, _reach(pl, prop, side, prop.kind in pl.vis.ONE_HAND_PROPS))
 	return Transform3D.IDENTITY
 
 
@@ -155,44 +149,44 @@ static func _reach(pl: Node3D, prop: Node3D, side: String, one: bool) -> Vector3
 	return target
 
 
-# 手ぶらのとき：体の向きではなく視線の向きに合わせ、腕を前へ起こして、手が画面の下に少し見えるようにする。
-# 歩く・走る・身ぶりの腕の振りは、そのまま出る
-static func _bare(arm: MeshInstance3D, pl: Node3D) -> Transform3D:
+# 身ぶりの間：体の向きではなく視線の向きに合わせ、腕を前へ起こす。腕の振りは、控えめに見せる。
+# row は first_person_rig.gd の腕の表（idle＝立ち姿 / last＝このコマに描かれる本体の腕。どちらも、骨組みの向きでの場所）
+static func _shift_act(pl: Node3D, side: String, row: Dictionary, low: float) -> Transform3D:
 	var vis: Node3D = pl.vis
 	var skel: Skeleton3D = vis.skel
-	var side := str(arm.name)
-	var b_arm := skel.find_bone(ARM_ROOT + side)
-	var b_hand := skel.find_bone("HAND." + side)
-	if b_arm < 0 or b_hand < 0:
-		return Transform3D.IDENTITY
 	# 体の正面は +Z。右手は -X の側にある
 	var body := Transform3D(Basis(Vector3.UP, vis.global_rotation.y), pl.global_position)
 	var frame := Transform3D(Basis(Vector3.UP, _view_yaw(pl) + PI), pl.global_position)
 	var to_body: Transform3D = body.affine_inverse() * skel.global_transform
-	var shoulder: Vector3 = to_body * skel.get_bone_global_pose(b_arm).origin
+	var shoulder: Vector3 = to_body * (row["last"][row["root"]] as Transform3D).origin
+	var hand: Vector3 = to_body * (row["last"][row["hand"]] as Transform3D).origin
 	var eye_y: float = pl.cam.global_position.y - pl.global_position.y
-	var hand: Vector3 = to_body * skel.get_bone_global_pose(b_hand).origin
-	var reach := Vector2(hand.z - shoulder.z, shoulder.y - hand.y)        # 肩から手首へ（前・下）
-	var hang: float = reach.angle()                                       # 腕の傾き（水平から下へ。真下で90度）
-	# 立っているときの腕（傾き・長さ・手首の左右）を覚える。歩く・走る・身ぶりは、そこからの振れとして見せる
-	if vis.current == "idle" or not arm.has_meta("rest"):
-		var rest_now := Vector3(hand.x, hang, maxf(reach.length(), 0.1))
-		arm.set_meta("rest", (arm.get_meta("rest", rest_now) as Vector3).lerp(rest_now, 0.1))
-	var rest: Vector3 = arm.get_meta("rest")
+	var hang: float = Vector2(hand.z - shoulder.z, shoulder.y - hand.y).angle()        # 腕の傾き（水平から下へ。真下で90度）
+	var still_root: Vector3 = to_body * (row["idle"][row["root"]] as Transform3D).origin
+	var still_hand: Vector3 = to_body * (row["idle"][row["hand"]] as Transform3D).origin
+	var still := Vector2(still_hand.z - still_root.z, still_root.y - still_hand.y)
 	# 見せたい傾き＝画面の下に手が来る傾き＋腕の振り（控えめに）。そこまで、肩のまわりに起こす
-	var tilt: float = hang - (_slope(rest.z) + (hang - rest.y) * SWING)
+	var tilt: float = hang - (_slope(maxf(still.length(), 0.1)) + angle_difference(still.angle(), hang) * SWING)
 	# 肩のまわりに起こしてから、上から見て「ハ」の字に開く（右手は -X の側。肩を外へ、手首を内へ）
-	# 腕の長さや太さはキャラごとに違うので、角度ではなく「肩は SHOULDER、手首は SIDE」になる向きを求める
+	# 腕の長さや太さはキャラごとに違うので、角度ではなく「手首は画面の角、肩はその少し外」になる向きを求める
 	var lifted: Vector3 = Basis(Vector3.RIGHT, -tilt) * (hand - shoulder)
 	var flat := maxf(Vector2(lifted.x, lifted.z).length(), 0.05)
 	# 肩は動かさない。腕の左右の振りは、手の側だけに出す
-	var open: float = (SHOULDER - SIDE if side == "R" else SIDE - SHOULDER) + (hand.x - rest.x) * SWING      # 肩から手首への、左右の向き（内へ）
+	var root := _corner(pl, AHEAD + lifted.z) + INWARD
+	var open: float = (INWARD if side == "R" else -INWARD) + (hand.x - still_hand.x) * SWING      # 肩から手首への、左右の向き（内へ）
 	var splay: float = asin(clampf(open / flat, -0.85, 0.85)) - atan2(lifted.x, lifted.z)
 	var turn := Basis(Vector3.UP, splay) * Basis(Vector3.RIGHT, -tilt)
-	var raise := Transform3D(Basis.IDENTITY, Vector3(-SHOULDER if side == "R" else SHOULDER, eye_y - DROP, AHEAD)) * Transform3D(turn, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -shoulder)
+	var raise := Transform3D(Basis.IDENTITY, Vector3(-root if side == "R" else root, eye_y - DROP - low, AHEAD)) * Transform3D(turn, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -shoulder)
 	var eye := Vector3(0.0, eye_y, 0.0)
 	var look := Transform3D(Basis.IDENTITY, eye) * Transform3D(Basis(Vector3.RIGHT, -_view_pitch(pl) * LOOK), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -eye)
 	return frame * look * raise * body.affine_inverse()
+
+
+# 目から depth だけ前にある手首が、画面の左右の角に来る所（まん中から。m）。画面の横長さに合わせる
+static func _corner(pl: Node3D, depth: float) -> float:
+	var size: Vector2 = pl.get_viewport().get_visible_rect().size
+	var wide := clampf(size.x / maxf(size.y, 1.0), 1.25, 2.0)
+	return clampf(maxf(depth, 0.2) * tan(deg_to_rad((pl.cam as Camera3D).fov) * 0.5) * wide * CORNER, 0.3, 0.9) + float(WIDE.get(str(pl.vis.tag), 0.0))
 
 
 # 長さ length の腕を、肩（目から DROP 下・AHEAD 前）から伸ばしたとき、手首が DIP の角度に見える腕の傾き（水平から下へ）
@@ -227,12 +221,12 @@ static func build(vis: Node3D) -> Node3D:
 			source = mesh
 	if source == null:
 		return null
-	var arms := Node3D.new()
+	var arms: Skeleton3D = load("res://scripts/first_person_rig.gd").new()
 	arms.name = NODE_NAME
 	arms.visible = false
-	source.get_parent().add_child(arms)
-	arms.set_meta("source", NodePath("../" + str(source.name)))
-	var to_skel := NodePath("../" + str(source.skeleton))
+	skel.add_child(arms)
+	arms.call("setup", vis)
+	arms.set_meta("source", arms.get_path_to(source))
 	for side: String in SIDES:
 		var cut: ArrayMesh = _arm_mesh(vis.tag, source, skel, side)
 		if cut == null:
@@ -245,8 +239,7 @@ static func build(vis: Node3D) -> Node3D:
 		# 影は本体が落とす（写しまで落とすと二重になる）
 		arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		arms.add_child(arm)
-		arm.transform = source.transform
-		arm.skeleton = to_skel
+		arm.skeleton = NodePath("..")
 	match_look(arms)
 	return arms
 

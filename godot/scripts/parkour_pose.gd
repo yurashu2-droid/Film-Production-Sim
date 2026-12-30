@@ -708,6 +708,9 @@ func _face(s: Skeleton3D, bone: int, want: Basis) -> void:
 	s.set_bone_pose_rotation(bone, (up.inverse() * want).get_rotation_quaternion())
 
 
+const WRIST := 1.06                 # 腕を伸ばす時に、手首がひじから離れてよい割合（袖が手袋の中に入っている分まで）
+
+
 # 手を、縁の上の点に当てる（ひじは外と下へ曲げる）。amount で、もとの形と混ぜる。届かない時は、腕を少し伸ばす
 func _reach(s: Skeleton3D, tag: String, target: Vector3, amount: float, out: float, most: float = 1.6) -> void:
 	var a := s.find_bone("UPPER_ARM." + tag)
@@ -723,11 +726,13 @@ func _reach(s: Skeleton3D, tag: String, target: Vector3, amount: float, out: flo
 	var gap := goal - from
 	var need := gap.length() / maxf(l1 + l2, 0.001)
 	if need > 0.98:
-		var longer := minf(need / 0.98, most)
-		s.set_bone_pose_position(b, s.get_bone_pose_position(b) * longer)
-		s.set_bone_pose_position(c, s.get_bone_pose_position(c) * longer)
-		l1 *= longer
-		l2 *= longer
+		# 伸ばすのは、ほとんど、ひじから上。手首を離すと、手袋と袖が別の部品のキャラは、手袋が腕から抜けて見える
+		var whole := (l1 + l2) * minf(need / 0.98, most)
+		var fore := l2 * minf(whole / (l1 + l2), WRIST)
+		s.set_bone_pose_position(b, s.get_bone_pose_position(b) * ((whole - fore) / l1))
+		s.set_bone_pose_position(c, s.get_bone_pose_position(c) * (fore / l2))
+		l1 = whole - fore
+		l2 = fore
 	var distance := clampf(gap.length(), absf(l1 - l2) + 0.001, l1 + l2 - 0.001)
 	var way := gap.normalized()
 	var pole := Vector3(out * 0.8, -0.6, -0.2)

@@ -148,18 +148,19 @@ func arms_only() -> bool:
 
 # 画面に見える手首の場所（写しはずらして置くので、本体の手首とは違う所に来る）
 func shown_wrist(side: String) -> Vector3:
-	var skel: Skeleton3D = me.vis.skel
-	var arm: MeshInstance3D = me.arms.get_node(side)
-	var body: MeshInstance3D = me.arms.get_node(me.arms.get_meta("source") as NodePath)
-	var real: Vector3 = skel.global_transform * skel.get_bone_global_pose(skel.find_bone("HAND." + side)).origin
-	return arm.global_transform * body.global_transform.affine_inverse() * real
+	return me.arms.drawn(side)[1]         # 写しは、自分専用の骨で動く（first_person_rig.gd）
+
+
+# 写しの腕の付け根が、実際に描かれている場所
+func shown_root(side: String) -> Vector3:
+	return me.arms.drawn(side)[0]
 
 
 # 手首が、視点の前・画面の下の側にあるか（左右とも）
 func hands_in_front() -> bool:
 	for side: String in ["L", "R"]:
 		var local: Vector3 = me.cam.global_transform.affine_inverse() * shown_wrist(side)
-		if local.z > -0.15 or local.z < -1.0 or local.y > 0.0 or absf(local.x) > 0.5:
+		if local.z > -0.15 or local.z < -1.0 or local.y > 0.0 or absf(local.x) > 0.9:      # 手は、画面の左右の角から出る（fp_hands_test.gd）
 			print("VIEW hand ", me.vis.tag, " ", side, " ", local)
 			return false
 	return true

@@ -14,7 +14,7 @@ const SAMPLE_NAMES := ["pickup", "drop", "thump", "load", "fix", "unfix", "gate"
 	"ui_hover", "ui_press", "robot_tire", "robot_motor", "robot_land", "menu_open", "menu_close",
 	"explosion_big", "explosion_huge",
 	"rig_ding1", "rig_ding2", "rig_ding3", "rig_ding4", "rig_ding5", "rig_ding6", "rig_tick", "rig_wind", "rig_punch", "rig_lever", "rig_rewind", "rig_horn",
-	"crowd_oh", "crowd_hm", "crowd_aww"]
+	"crowd_oh", "crowd_hm", "crowd_aww", "tape_rip", "tape_boing", "tape_burst"]
 const MAX_TAKES := 6
 # UVI の音色で作った曲（tools/bgm/bgm.py → godot/tools/build_music.gd）。UVI の利用条件で、音そのものの再配布はできないので
 # 公開リポジトリには無い（.gitignore 済み）。無い環境では、その曲は鳴らない（合成音の曲だけになる）

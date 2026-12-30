@@ -13,7 +13,7 @@ const LOOK := 0.80                 # 戸を見ている、とみなす向き（�
 var game: Node
 var stars := {}                    # 誰 → [ハリウッドの姿にしたキャラ（ふだんのタグ）…]
 var _runs := {}                    # 誰 → {place, bus, ride, up, base, done}
-var _films := {}                   # 見返しの中で車に入っている人：誰 → {place, bus, up, base}
+var _films := {}                   # 見返しの中で車に入っている人：誰 → {place, bus}
 var _cam: Camera3D
 
 
@@ -173,7 +173,7 @@ func _begin(who: int, at: Vector3, up: bool) -> void:
 		# 見返し：体は記録どおりに動く。車と、体の見え方だけを動かす
 		var body := _film_body(who)
 		if body != null:
-			_films[who] = {"place": place, "bus": bus, "up": up, "base": Stars.base_of(str(body.vis.tag))}
+			_films[who] = {"place": place, "bus": bus}
 		return
 	if pl == null:
 		return
@@ -222,7 +222,7 @@ func _film_body(who: int) -> Node3D:
 	return (game.replay_doubles as Dictionary).get(who, game.players.get(who))
 
 
-# 見返しの体は、1コマ目の姿のまま動く（main.gd の replay_casts）ので、中で着替えた所で、ここで替える
+# 見返しの体は、記録の姿に合わせて、自分で替わる（player.gd・premiere.gd の apply_state）。ここでは、戸口を通る間の見え方だけ
 func _film(who: int) -> void:
 	var film: Dictionary = _films[who]
 	var body := _film_body(who)
@@ -230,9 +230,6 @@ func _film(who: int) -> void:
 		_films.erase(who)
 		return
 	var bus: Node3D = film["bus"]
-	var want: String = Stars.up_of(film["base"]) if film["up"] else str(film["base"])
-	if (bus.t < 0.0 or bus.t >= float(Bus.T[film["up"]]["swap"])) and body.has_method("set_cast") and str(body.vis.tag) != want and Stars.base_of(str(body.vis.tag)) == str(film["base"]):
-		body.set_cast(want)
 	if bus.t < 0.0:
 		_films.erase(who)
 		Ride.plain(body.vis)
